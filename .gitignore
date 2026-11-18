@@ -1,0 +1,42 @@
+# Godot 4+ generated files
+.godot/
+.import/
+export.cfg
+export_presets.cfg
+*.translation
+
+# Godot .NET generated files
+.mono/
+data_*/
+mono_crash.*.json
+
+# Export outputs
+build/
+dist/
+exports/
+*.pck
+*.zip
+*.exe
+*.x86_64
+*.apk
+*.aab
+*.ipa
+*.app/
+
+# Git conflict and backup artifacts
+*.orig
+*.rej
+*.bak
+
+# Editors and internal tooling
+.vscode/
+.idea/
+.codeartsdoer/
+.arts/
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*~
