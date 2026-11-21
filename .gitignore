@@ -2,7 +2,7 @@
 .godot/
 .import/
 export.cfg
-export_presets.cfg
+
 *.translation
 
 # Godot .NET generated files
@@ -33,6 +33,7 @@ exports/
 .idea/
 .codeartsdoer/
 .arts/
+.resultverify/
 
 # Operating system artifacts
 .DS_Store
@@ -40,3 +41,9 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 *~
+
+# Local secrets & logs
+.env
+*.env
+*.log
+settings.cfg

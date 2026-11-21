@@ -1,0 +1,508 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/character_select_screen.gd" id="1_script"]
+[ext_resource type="FontFile" path="res://assets/fonts/SourceHanSansSC-Bold.otf" id="2_bold"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_decor"]
+bg_color = Color(0.91, 0.95, 0.86, 1)
+corner_radius_top_left = 290
+corner_radius_top_right = 290
+corner_radius_bottom_right = 290
+corner_radius_bottom_left = 290
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_info"]
+bg_color = Color(0.925, 0.945, 0.895, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="CharacterSelectScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.98, 0.974, 0.941, 1)
+
+[node name="DecorTopRight" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -540.0
+offset_top = -200.0
+offset_right = 40.0
+offset_bottom = 380.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_decor")
+
+[node name="DecorBottomLeft" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_top = -380.0
+offset_right = 220.0
+offset_bottom = 60.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_decor")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 64
+theme_override_constants/margin_top = 36
+theme_override_constants/margin_right = 64
+theme_override_constants/margin_bottom = 32
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="VBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Crumb" type="Label" parent="Margin/Layout/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+text = "TOKEN 花园 / 角色选择"
+
+[node name="Title" type="Label" parent="Margin/Layout/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 46
+text = "今天，谁来守住花园？"
+
+[node name="Subtitle" type="Label" parent="Margin/Layout/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 22
+text = "选择你的角色。四位伙伴拥有相同的初始能力。"
+
+[node name="Cards" type="HBoxContainer" parent="Margin/Layout"]
+custom_minimum_size = Vector2(0, 340)
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="CharacterCard_gpt" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/CharacterCard_gpt"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PortraitHolder" type="Control" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column"]
+clip_contents = true
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Backdrop" type="Panel" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Fallback" type="Label" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column/PortraitHolder"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 72
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 30
+text = "GPT"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoleTitle" type="Label" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 19
+text = "白龙少女"
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/CharacterCard_gpt/Margin/Column/Footer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+
+[node name="CharacterCard_claude" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/CharacterCard_claude"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/CharacterCard_claude/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PortraitHolder" type="Control" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column"]
+clip_contents = true
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Backdrop" type="Panel" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Fallback" type="Label" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column/PortraitHolder"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 72
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 30
+text = "Claude"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoleTitle" type="Label" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 19
+text = "星芒书使"
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/CharacterCard_claude/Margin/Column/Footer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+
+[node name="CharacterCard_grok" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/CharacterCard_grok"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/CharacterCard_grok/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PortraitHolder" type="Control" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column"]
+clip_contents = true
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Backdrop" type="Panel" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Fallback" type="Label" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column/PortraitHolder"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 72
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 30
+text = "Grok"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoleTitle" type="Label" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 19
+text = "皇冠战姬"
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/CharacterCard_grok/Margin/Column/Footer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+
+[node name="CharacterCard_deepseek" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/CharacterCard_deepseek"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PortraitHolder" type="Control" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column"]
+clip_contents = true
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Backdrop" type="Panel" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column/PortraitHolder"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Fallback" type="Label" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column/PortraitHolder"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 72
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 30
+text = "DeepSeek"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RoleTitle" type="Label" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 19
+text = "鲸尾女仆"
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/CharacterCard_deepseek/Margin/Column/Footer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+
+[node name="InfoBar" type="PanelContainer" parent="Margin/Layout"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_info")
+
+[node name="InfoMargin" type="MarginContainer" parent="Margin/Layout/InfoBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 12
+
+[node name="InfoRow" type="HBoxContainer" parent="Margin/Layout/InfoBar/InfoMargin"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FairLabel" type="Label" parent="Margin/Layout/InfoBar/InfoMargin/InfoRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.27, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 20
+text = "公平起跑"
+
+[node name="Spacer" type="Control" parent="Margin/Layout/InfoBar/InfoMargin/InfoRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="DetailLabel" type="Label" parent="Margin/Layout/InfoBar/InfoMargin/InfoRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 18
+text = "生命 3  /  Token 容量 1  /  爆炸范围 3 格（含中心）  /  2 秒引爆"
+
+[node name="Gap" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="BackButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 56)
+layout_mode = 2
+focus_mode = 2
+text = "返回"
+
+[node name="HintLabel" type="Label" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "17 × 15 格 · 无时间限制"
+
+[node name="ConfirmButton" type="Button" parent="Margin/Layout/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 56)
+layout_mode = 2
+focus_mode = 2
+text = "选择地图"

@@ -1,0 +1,15 @@
+#################
+#S..CC.C#C.CC..S#
+#.#CC.#C.CC#C.#.#
+#CC.C#..C.#.CCC.#
+#.C#.CC#C..C.#CC#
+#C..C.B..#CC.C..#
+#.#CC.#C.C..#C#C#
+#C.C.#..B.C#.C.C#
+#.CC#..C#CC..#CC#
+#C.#.CC..#.CC..C#
+#CC.C.#C.C.#CC#.#
+#.C#CC..#C.C..CC#
+#.#.C#CC.C#.CC#.#
+#S..CC.C#C.CC..S#
+#################

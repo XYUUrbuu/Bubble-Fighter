@@ -1,0 +1,501 @@
+class_name Bot extends Player
+
+const DECISION_SECONDS: float = 0.20
+const MAX_BFS_VISITS: int = 255
+const DIRECTIONS: Array[Vector2i] = [
+	Vector2i.LEFT,
+	Vector2i.RIGHT,
+	Vector2i.UP,
+	Vector2i.DOWN,
+]
+
+@export var default_character_id: StringName = &"gpt"
+
+enum State { IDLE, ESCAPE, COLLECT, CLEAR_CRATE, HUNT, WANDER }
+
+var state: int = State.IDLE
+var difficulty: StringName = &"normal"
+var total_distance: float = 0.0
+var tokens_placed: int = 0
+
+var _actors: Array = []
+var _pickups: PickupSystem = null
+var _configured: bool = false
+var _decision_remaining: float = 0.0
+var _decision_interval: float = Constants.BOT_NORMAL_DECISION_SECONDS
+var _speed_scale: float = Constants.BOT_NORMAL_SPEED_SCALE
+var _path: Array[Vector2i] = []
+var _rng := RandomNumberGenerator.new()
+var _bot_kick_cooldown: float = 0.0
+
+
+func _ready() -> void:
+	# 场景里显式配置的 character_id 优先，否则使用 Bot 的默认身份。
+	var scene_id: StringName = character_id
+	if scene_id == CharacterCatalog.DEFAULT_ID:
+		scene_id = default_character_id
+	apply_character(scene_id)
+	apply_difficulty(Session.bot_difficulty)
+	super._ready()
+
+
+func apply_difficulty(difficulty_id: StringName) -> void:
+	difficulty = difficulty_id if Session.is_valid_bot_difficulty(difficulty_id) else &"normal"
+	match difficulty:
+		&"easy":
+			_decision_interval = Constants.BOT_EASY_DECISION_SECONDS
+			_speed_scale = Constants.BOT_EASY_SPEED_SCALE
+		&"hard":
+			_decision_interval = Constants.BOT_HARD_DECISION_SECONDS
+			_speed_scale = Constants.BOT_HARD_SPEED_SCALE
+		_:
+			_decision_interval = Constants.BOT_NORMAL_DECISION_SECONDS
+			_speed_scale = Constants.BOT_NORMAL_SPEED_SCALE
+
+
+func get_current_speed() -> float:
+	return super.get_current_speed() * _speed_scale
+
+
+func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void:
+	_actors = actors.duplicate()
+	_pickups = pickups
+	_rng.seed = seed_value
+	_path.clear()
+	_decision_remaining = 0.0
+	state = State.IDLE
+	grid_step_active = false
+	step_target_cell = grid_position
+	_configured = true
+
+
+func _physics_process(delta: float) -> void:
+	_visual_elapsed += delta
+	_sync_shield_visual()
+	_update_invincibility(delta)
+	update_boost(delta)
+	_laser_cooldown_remaining = maxf(_laser_cooldown_remaining - delta, 0.0)
+	_bot_kick_cooldown = maxf(_bot_kick_cooldown - delta, 0.0)
+	if not alive or not controls_enabled or not _configured:
+		_settle_grid_step()
+		velocity = Vector2.ZERO
+		if alive:
+			_update_animation(false)
+		return
+	if _board == null or _tokens == null or _board.grid == null:
+		_settle_grid_step()
+		velocity = Vector2.ZERO
+		_update_animation(false)
+		return
+
+	_decision_remaining = maxf(_decision_remaining - delta, 0.0)
+	# 步进中不重新决策，路径只在到达格中心后消费。
+	if not grid_step_active:
+		_try_fire_laser_at_enemy()
+		var danger: Dictionary = _tokens.get_danger_cells()
+		if _decision_remaining <= 0.0 or _path_is_invalid(danger):
+			_decide(danger)
+	_move_along_path(delta)
+
+
+func _decide(danger: Dictionary) -> void:
+	_decision_remaining = _decision_interval
+	if _try_fire_laser_at_enemy():
+		return
+	if state == State.ESCAPE and not _path.is_empty() and not _path_is_invalid(danger):
+		return
+	_path.clear()
+
+	if danger.has(grid_position):
+		# 若具备踢弹能力，先尝试将紧邻的炸弹踢走解围。
+		if _try_kick_adjacent_bomb(danger, true):
+			danger = _tokens.get_danger_cells()
+			if not danger.has(grid_position):
+				return
+		state = State.ESCAPE
+		_path = _find_escape_path(danger)
+		if _path.is_empty():
+			_choose_wander(danger)
+		return
+
+	# 非危险状态下：若具备踢弹能力且能把身旁炸弹直线踢向敌方，主动发起远程踢弹攻击。
+	if _try_kick_adjacent_bomb(danger, false):
+		return
+
+	# 简单难度：非危险状态下有概率休闲漫步，给新手玩家留出更大操作空间。
+	if difficulty == &"easy" and _rng.randf() < Constants.BOT_EASY_WANDER_CHANCE:
+		_choose_wander(danger)
+		return
+
+	if _pickups != null:
+		var pickup_goals: Dictionary = {}
+		for cell: Vector2i in _pickups.get_pickup_cells():
+			# 仅追逐对自身仍有提升空间的道具，避免属性满级后站在无法消费的道具上死锁。
+			if _pickups.can_actor_collect_cell(self, cell) and _can_enter(cell, danger):
+				pickup_goals[cell] = true
+		if not pickup_goals.is_empty():
+			var collect_path: Array[Vector2i] = _find_path(grid_position, pickup_goals, danger)
+			if not collect_path.is_empty() or pickup_goals.has(grid_position):
+				state = State.COLLECT
+				_path = collect_path
+				return
+
+	var has_token_slot: bool = _tokens.get_active_token_count(self) < token_capacity
+	if has_token_slot:
+		var crate_goals: Dictionary = _make_crate_goals(danger)
+		var crate_path: Array[Vector2i] = _find_path(grid_position, crate_goals, danger)
+		if not crate_path.is_empty() or crate_goals.has(grid_position):
+			state = State.CLEAR_CRATE
+			_path = crate_path
+			if _path.is_empty():
+				if not _should_attempt_bomb() or not _try_place_token_with_escape(danger):
+					_choose_wander(danger)
+			return
+
+		var hunt_goals: Dictionary = _make_hunt_goals(danger)
+		var hunt_path: Array[Vector2i] = _find_path(grid_position, hunt_goals, danger)
+		if not hunt_path.is_empty() or hunt_goals.has(grid_position):
+			state = State.HUNT
+			_path = hunt_path
+			if _path.is_empty():
+				if not _should_attempt_bomb() or not _try_place_token_with_escape(danger):
+					_choose_wander(danger)
+			return
+
+	_choose_wander(danger)
+
+
+func _should_attempt_bomb() -> bool:
+	if difficulty == &"easy":
+		return _rng.randf() < Constants.BOT_EASY_BOMB_CHANCE
+	return true
+
+
+func _try_fire_laser_at_enemy() -> bool:
+	if laser_charges <= 0 or _laser_cooldown_remaining > 0.0 or _board == null or _tokens == null:
+		return false
+	for direction: Vector2i in DIRECTIONS:
+		if not _has_enemy_in_laser_line(direction):
+			continue
+		if difficulty == &"easy" and _rng.randf() > 0.5:
+			continue
+		facing_direction = direction
+		_update_animation(false)
+		if _tokens.fire_laser(self, grid_position, direction):
+			laser_charges = maxi(laser_charges - 1, 0)
+			_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+			return true
+	return false
+
+
+func _has_enemy_in_laser_line(direction: Vector2i) -> bool:
+	var cursor: Vector2i = grid_position + direction
+	while _board.grid.is_inside(cursor):
+		var cell_type: int = _board.grid.get_cell(cursor)
+		if (
+			cell_type == Grid.CellType.HARD_WALL
+			or cell_type == Grid.CellType.STONE_BLOCK
+			or cell_type == Grid.CellType.CRATE
+			or _board.grid.is_gate_closed(cursor)
+		):
+			return false
+		for actor: Variant in _actors:
+			if not is_instance_valid(actor) or actor == self:
+				continue
+			var opponent := actor as Player
+			if opponent != null and opponent.alive and opponent.grid_position == cursor:
+				return true
+		cursor += direction
+	return false
+
+
+func _try_kick_adjacent_bomb(_danger: Dictionary, defensive: bool) -> bool:
+	if not can_kick or _bot_kick_cooldown > 0.0 or _board == null or _tokens == null:
+		return false
+	for direction: Vector2i in DIRECTIONS:
+		var bomb_cell: Vector2i = grid_position + direction
+		var token: Token = _tokens.get_token_at(bomb_cell)
+		if token == null or token.exploded or token.is_sliding():
+			continue
+		var next_cell: Vector2i = bomb_cell + direction
+		if not _board.grid.is_walkable(next_cell) or _tokens.has_token(next_cell):
+			continue
+		if not defensive:
+			if not _has_enemy_in_slide_line(bomb_cell, direction):
+				continue
+			if difficulty == &"easy" and _rng.randf() > 0.4:
+				continue
+		facing_direction = direction
+		if _tokens.try_kick_token(self, grid_position, direction):
+			_bot_kick_cooldown = Constants.BOT_KICK_COOLDOWN_SECONDS
+			return true
+	return false
+
+
+func _has_enemy_in_slide_line(from_cell: Vector2i, direction: Vector2i) -> bool:
+	var cursor: Vector2i = from_cell + direction
+	while _board.grid.is_inside(cursor):
+		if not _board.grid.is_walkable(cursor) or _tokens.has_token(cursor):
+			return false
+		for actor: Variant in _actors:
+			if not is_instance_valid(actor) or actor == self:
+				continue
+			var opponent := actor as Player
+			if opponent != null and opponent.alive and opponent.grid_position == cursor:
+				return true
+		cursor += direction
+	return false
+
+
+func _choose_wander(danger: Dictionary) -> void:
+	state = State.WANDER
+	_path.clear()
+	var first_direction: int = _rng.randi_range(0, DIRECTIONS.size() - 1)
+	for offset: int in range(DIRECTIONS.size()):
+		var direction: Vector2i = DIRECTIONS[(first_direction + offset) % DIRECTIONS.size()]
+		var candidate: Vector2i = grid_position + direction
+		if _can_enter(candidate, danger):
+			_path.append(candidate)
+			return
+
+
+func _try_place_token_with_escape(danger: Dictionary) -> bool:
+	if _tokens.get_active_token_count(self) >= token_capacity:
+		return false
+
+	var simulated_danger: Dictionary = _danger_with_candidate(danger)
+	var escape_path: Array[Vector2i] = _find_escape_path(simulated_danger)
+	if escape_path.is_empty():
+		return false
+	if not _tokens.try_place_token(grid_position, self, blast_range, token_capacity):
+		return false
+
+	tokens_placed += 1
+	state = State.ESCAPE
+	_path = escape_path
+	return true
+
+
+func _danger_with_candidate(danger: Dictionary) -> Dictionary:
+	var simulated: Dictionary = danger.duplicate()
+	var candidate_fuse: float = Constants.TOKEN_FUSE_SECONDS
+	if simulated.has(grid_position):
+		candidate_fuse = minf(candidate_fuse, float(simulated[grid_position]))
+	var arm_length: int = floori(float(blast_range - 1) / 2.0)
+
+	# 预检查候选炸弹是否会被已有炸弹连锁提前引爆，并保留最短剩余引信时间。
+	var candidate_cells: Array[Vector2i] = [grid_position]
+	for direction: Vector2i in DIRECTIONS:
+		for distance: int in range(1, arm_length + 1):
+			var cell: Vector2i = grid_position + direction * distance
+			var cell_type: int = _board.grid.get_cell(cell)
+			if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cell):
+				break
+			candidate_cells.append(cell)
+			var existing_token: Token = _tokens.get_token_at(cell)
+			if existing_token != null and not existing_token.exploded:
+				candidate_fuse = minf(candidate_fuse, existing_token.fuse_remaining)
+			if cell_type == Grid.CellType.CRATE:
+				break
+
+	for cell: Vector2i in candidate_cells:
+		if not simulated.has(cell) or candidate_fuse < float(simulated[cell]):
+			simulated[cell] = candidate_fuse
+	return simulated
+
+
+func _find_escape_path(danger: Dictionary) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var start: Vector2i = grid_position
+	var frontier: Array[Vector2i] = [start]
+	var came_from: Dictionary = {}
+	var arrival_times: Dictionary = {start: 0.0}
+	came_from[start] = start
+	var head: int = 0
+	var visits: int = 0
+	var visit_limit: int = mini(MAX_BFS_VISITS, _board.grid.size.x * _board.grid.size.y)
+	var step_time: float = float(Constants.TILE_SIZE) / get_current_speed()
+
+	while head < frontier.size() and visits < visit_limit:
+		var current: Vector2i = frontier[head]
+		head += 1
+		visits += 1
+		for direction: Vector2i in DIRECTIONS:
+			var next: Vector2i = current + direction
+			if came_from.has(next) or not _can_occupy(next):
+				continue
+			var arrival_time: float = float(arrival_times[current]) + step_time
+			if danger.has(next) and float(danger[next]) <= arrival_time + 0.15:
+				continue
+			came_from[next] = current
+			arrival_times[next] = arrival_time
+			frontier.append(next)
+			if not danger.has(next):
+				return _reconstruct_path(came_from, start, next)
+	return result
+
+
+func _make_crate_goals(danger: Dictionary) -> Dictionary:
+	var goals: Dictionary = {}
+	var max_reach: int = maxi(1, floori(float(blast_range - 1) / 2.0)) if difficulty == &"hard" else 1
+	for y: int in range(_board.grid.size.y):
+		for x: int in range(_board.grid.size.x):
+			var crate_cell := Vector2i(x, y)
+			if _board.grid.get_cell(crate_cell) != Grid.CellType.CRATE:
+				continue
+			for direction: Vector2i in DIRECTIONS:
+				for dist: int in range(1, max_reach + 1):
+					var goal: Vector2i = crate_cell + direction * dist
+					if not _board.grid.is_walkable(goal):
+						break
+					if _can_enter(goal, danger):
+						goals[goal] = true
+	return goals
+
+
+func _make_hunt_goals(danger: Dictionary) -> Dictionary:
+	var goals: Dictionary = {}
+	var max_reach: int = maxi(1, floori(float(blast_range - 1) / 2.0)) if difficulty == &"hard" else 1
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opponent := actor as Player
+		if opponent == null or not opponent.alive:
+			continue
+		for direction: Vector2i in DIRECTIONS:
+			for dist: int in range(1, max_reach + 1):
+				var goal: Vector2i = opponent.grid_position + direction * dist
+				if not _board.grid.is_walkable(goal):
+					break
+				if _can_enter(goal, danger):
+					goals[goal] = true
+	return goals
+
+
+func _find_path(start: Vector2i, goals: Dictionary, danger: Dictionary) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if goals.has(start):
+		return result
+
+	var frontier: Array[Vector2i] = [start]
+	var came_from: Dictionary = {}
+	came_from[start] = start
+	var head: int = 0
+	var visits: int = 0
+	var visit_limit: int = mini(MAX_BFS_VISITS, _board.grid.size.x * _board.grid.size.y)
+
+	while head < frontier.size() and visits < visit_limit:
+		var current: Vector2i = frontier[head]
+		head += 1
+		visits += 1
+		for direction: Vector2i in DIRECTIONS:
+			var next: Vector2i = current + direction
+			if came_from.has(next) or not _can_enter(next, danger):
+				continue
+			came_from[next] = current
+			frontier.append(next)
+			if goals.has(next):
+				return _reconstruct_path(came_from, start, next)
+	return result
+
+
+func _reconstruct_path(came_from: Dictionary, start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var current: Vector2i = goal
+	while current != start:
+		result.push_front(current)
+		current = came_from[current]
+	return result
+
+
+func _can_enter(cell: Vector2i, danger: Dictionary) -> bool:
+	return not danger.has(cell) and _can_occupy(cell)
+
+
+func _can_occupy(cell: Vector2i) -> bool:
+	if not _board.grid.is_walkable(cell) or _tokens.has_token(cell):
+		return false
+	var gimmick_type: int = _board.grid.get_gimmick_type(cell)
+	# 允许机器人正常踏上传送带与加速板，仅主动规避传送门避免往返循环。
+	if gimmick_type == Grid.GimmickType.PORTAL:
+		return false
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var other := actor as Player
+		if other != null and other.alive and other.grid_position == cell:
+			return false
+	return true
+
+
+func _path_is_invalid(danger: Dictionary) -> bool:
+	if _path.is_empty():
+		return false
+	if state != State.ESCAPE and danger.has(grid_position):
+		return true
+
+	var first_offset: Vector2i = _path[0] - grid_position
+	if absi(first_offset.x) + absi(first_offset.y) > 1:
+		return true
+	var step_time: float = float(Constants.TILE_SIZE) / get_current_speed()
+	var arrival_time: float = 0.0
+	for index: int in range(_path.size()):
+		var cell: Vector2i = _path[index]
+		if not _can_occupy(cell):
+			return true
+		arrival_time += step_time
+		if danger.has(cell) and float(danger[cell]) <= arrival_time + 0.15:
+			return true
+		if index > 0:
+			var offset: Vector2i = cell - _path[index - 1]
+			if absi(offset.x) + absi(offset.y) != 1:
+				return true
+	return false
+
+
+func _move_along_path(delta: float) -> void:
+	var previous_position: Vector2 = global_position
+	var remaining: float = delta
+
+	if grid_step_active:
+		var target_cell: Vector2i = step_target_cell
+		remaining = _advance_grid_step(delta)
+		if not grid_step_active:
+			if grid_position != target_cell:
+				# 步中被动态阻挡并退回起始格，放弃路径等待重新决策。
+				_path.clear()
+				_decision_remaining = 0.0
+			elif not _path.is_empty() and _path[0] == target_cell:
+				_path.remove_at(0)
+
+	# 到达格中心后若仍有剩余帧时间，立即衔接下一相邻节点，避免格中心停顿帧。
+	while not grid_step_active and remaining > 0.0 and not _path.is_empty():
+		var offset: Vector2i = _path[0] - grid_position
+		if absi(offset.x) + absi(offset.y) != 1:
+			_path.clear()
+			_decision_remaining = 0.0
+			break
+		facing_direction = offset
+		if not _try_start_step(offset):
+			_path.clear()
+			_decision_remaining = 0.0
+			break
+		remaining = _advance_grid_step(remaining)
+		if not grid_step_active and not _path.is_empty() and _path[0] == step_target_cell:
+			_path.remove_at(0)
+
+	if not grid_step_active:
+		velocity = Vector2.ZERO
+
+	var movement: Vector2 = global_position - previous_position
+	total_distance += movement.length()
+	if grid_step_active and not movement.is_zero_approx():
+		_update_facing(movement)
+	_update_animation(grid_step_active)
+
+
+func _update_facing(movement: Vector2) -> void:
+	if absf(movement.x) > absf(movement.y):
+		facing_direction = Vector2i.RIGHT if movement.x > 0.0 else Vector2i.LEFT
+	else:
+		facing_direction = Vector2i.DOWN if movement.y > 0.0 else Vector2i.UP

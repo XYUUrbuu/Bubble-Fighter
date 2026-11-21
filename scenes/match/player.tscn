@@ -1,0 +1,75 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/player.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/idle_down.png" id="2_idle_down"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/idle_side.png" id="3_idle_side"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_down_01.png" id="4_walk_down_01"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_down_02.png" id="5_walk_down_02"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_down_03.png" id="6_walk_down_03"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_side_01.png" id="7_walk_side_01"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_side_02.png" id="8_walk_side_02"]
+[ext_resource type="Texture2D" path="res://art/characters/claude/walk_side_03.png" id="9_walk_side_03"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_claude"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_idle_down")
+}],
+"loop": true,
+"name": &"idle_down",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("3_idle_side")
+}],
+"loop": true,
+"name": &"idle_side",
+"speed": 1.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("4_walk_down_01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_walk_down_02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_walk_down_03")
+}],
+"loop": true,
+"name": &"walk_down",
+"speed": 8.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("7_walk_side_01")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_walk_side_02")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_walk_side_03")
+}],
+"loop": true,
+"name": &"walk_side",
+"speed": 8.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
+size = Vector2(24, 24)
+
+[node name="Player" type="CharacterBody2D"]
+motion_mode = 1
+collision_layer = 2
+collision_mask = 5
+script = ExtResource("1_script")
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+scale = Vector2(0.74, 0.74)
+sprite_frames = SubResource("SpriteFrames_claude")
+animation = &"idle_down"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_player")

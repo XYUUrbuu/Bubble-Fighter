@@ -1,0 +1,242 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/title_screen.gd" id="1_title"]
+[ext_resource type="FontFile" path="res://assets/fonts/SourceHanSansSC-Bold.otf" id="2_bold"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_background"]
+bg_color = Color(0.957, 0.949, 0.902, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_blob"]
+bg_color = Color(0.886, 0.925, 0.827, 1)
+corner_radius_top_left = 350
+corner_radius_top_right = 350
+corner_radius_bottom_right = 350
+corner_radius_bottom_left = 350
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_blob_small"]
+bg_color = Color(0.918, 0.945, 0.855, 1)
+corner_radius_top_left = 280
+corner_radius_top_right = 280
+corner_radius_bottom_right = 280
+corner_radius_bottom_left = 280
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_start_normal"]
+content_margin_left = 24.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+bg_color = Color(0.745, 0.878, 0.553, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_start_hover"]
+content_margin_left = 24.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+bg_color = Color(0.8, 0.925, 0.631, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_start_pressed"]
+content_margin_left = 24.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+bg_color = Color(0.678, 0.82, 0.478, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_start_focus"]
+content_margin_left = 24.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+bg_color = Color(0.8, 0.925, 0.631, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.592, 0.769, 0.416, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_exit_hover"]
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+bg_color = Color(0.914, 0.937, 0.878, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+anti_aliasing = true
+
+[node name="TitleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_background")
+
+[node name="GreenBlobTopRight" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 760.0
+offset_top = -300.0
+offset_right = 1460.0
+offset_bottom = 400.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_blob")
+
+[node name="GreenBlobBottomLeft" type="Panel" parent="."]
+layout_mode = 0
+offset_left = -260.0
+offset_top = 560.0
+offset_right = 300.0
+offset_bottom = 1120.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_blob_small")
+
+[node name="TagLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 76.0
+offset_right = 500.0
+offset_bottom = 100.0
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 16
+text = "小小花园，大大较量"
+
+[node name="TitleLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 108.0
+offset_right = 580.0
+offset_bottom = 186.0
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 56
+text = "Token 花园"
+
+[node name="SloganLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 196.0
+offset_right = 560.0
+offset_bottom = 310.0
+theme_override_colors/font_color = Color(0.165, 0.290, 0.216, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 36
+text = "放下灵感，\n炸出一条路。"
+
+[node name="DescLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 330.0
+offset_right = 560.0
+offset_bottom = 378.0
+theme_override_colors/font_color = Color(0.361, 0.42, 0.341, 1)
+theme_override_font_sizes/font_size = 16
+text = "四位 AI 伙伴，一场格子竞技。\n用 Token 打开花园，成为最后的幸存者。"
+
+[node name="StartButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 406.0
+offset_right = 340.0
+offset_bottom = 468.0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.129, 0.251, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.106, 0.22, 0.153, 1)
+theme_override_colors/font_pressed_color = Color(0.106, 0.22, 0.153, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_start_normal")
+theme_override_styles/hover = SubResource("StyleBox_start_hover")
+theme_override_styles/pressed = SubResource("StyleBox_start_pressed")
+theme_override_styles/focus = SubResource("StyleBox_start_focus")
+text = "开始游戏  →"
+
+[node name="ExitButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 476.0
+offset_right = 208.0
+offset_bottom = 510.0
+mouse_default_cursor_shape = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.361, 0.42, 0.341, 1)
+theme_override_colors/font_hover_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_colors/font_pressed_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/hover = SubResource("StyleBox_exit_hover")
+theme_override_styles/pressed = SubResource("StyleBox_exit_hover")
+theme_override_styles/focus = SubResource("StyleBox_exit_hover")
+text = "退出游戏"
+flat = true
+
+[node name="InfoLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 520.0
+offset_right = 520.0
+offset_bottom = 544.0
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 14
+text = "本地单机 / 1 位玩家 + 3 位机器人"
+
+[node name="FooterLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 68.0
+offset_top = 736.0
+offset_right = 900.0
+offset_bottom = 760.0
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 14
+text = "WASD / 方向键 移动     空格 放置 Token     Esc 暂停"
+
+[node name="VersionLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 980.0
+offset_top = 736.0
+offset_right = 1212.0
+offset_bottom = 760.0
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 13
+text = "本地原型 01"
+horizontal_alignment = 2
+
+[node name="CharacterCards" type="Control" parent="."]
+layout_mode = 0
+offset_left = 660.0
+offset_top = 96.0
+offset_right = 1140.0
+offset_bottom = 736.0
+mouse_filter = 2

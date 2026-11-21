@@ -1,0 +1,930 @@
+Token 花园 · 开发日志（development_log）
+=========================================
+
+本文件按 AI_RULES.md §10 记录每一轮操作的目标、完成项、未完成项、
+Bug 检查结论、验证方式与下一步。日志只追加，不修改历史条目。
+
+---
+
+[2026-11-18 15:40] Slice-0 / project-bootstrap 阶段收尾与日志初始化
+
+- 本轮目标：
+  归档上一阶段（project-bootstrap）已落地产物，记录当前已知检查结论，
+  并为系统 1（格网与地图）打开日志。
+
+- 完成项（上一阶段已交付、可在仓库中直接定位）：
+  - 规范文档：
+    docs/DESIGN.md           规则事实来源，锁定核心常量、四项决策、机关边界、
+                             预览图归档、变更约定。
+    docs/AI_RULES.md         AI 协作规范，锁定 Godot 4.7.2 / 静态类型 GDScript /
+                             Compatibility / 目录与命名 / 常量集中 / 固定结尾。
+    docs/STYLE_BIBLE.md      粉彩花园视觉圣经，32 色板、64×64 单格、左上打光、
+                             固定生图 Prompt 前缀。
+    docs/.gdignore           阻止 Godot 导入 docs/。
+  - 预览图归档：
+    docs/reference/previews/01_title.png
+    docs/reference/previews/02_character_select.png
+    docs/reference/previews/03_map_select.png
+    docs/reference/previews/04_match_garden_arena.png
+    docs/reference/previews/05_match_rose_corridor.png
+    docs/reference/previews/06_result_victory.png
+    docs/reference/art_src/.gitkeep
+    原始「预览图/」目录保持原位未改动。
+  - 工程与配置：
+    project.godot            Compatibility 渲染、1280×800、canvas_items、60Hz、
+                             六项输入动作、三个自动加载。
+    .gitignore               Godot 4 / 系统产物 / 工具内部目录忽略规则。
+    scenes/main.tscn         根节点 Main(Control) 空白主场景。
+  - 自动加载与常量：
+    scripts/autoload/events.gd   继承 Node 的事件总线占位。
+    scripts/autoload/session.gd  继承 Node 的会话占位。
+    scripts/autoload/audio.gd    继承 Node 的音频占位。
+    scripts/core/constants.gd    Constants class_name，锁定 11 个核心常量。
+  - 字体：
+    assets/fonts/SourceHanSansSC-Regular.otf
+    assets/fonts/SourceHanSansSC-Bold.otf
+    assets/fonts/LICENSE.txt
+    Regular 已在 project.godot 中设为默认字体。
+  - 目录骨架（.gitkeep 保留）：
+    assets/art/ assets/audio/ data/characters/ data/maps/
+    scenes/screens/ scenes/match/ scenes/gimmicks/ scenes/ui/
+    scripts/entities/ scripts/ai/ tests/
+
+- 未完成项（上一阶段显式排除，留待后续切片）：
+  - 未实现任何玩法：格网、移动、爆炸、AI、机关、菜单逻辑、HUD。
+  - 未创建导出预设；data/maps/*.txt 的导出包含规则留待导出阶段。
+  - 未生成正式美术与音频资产，art/audio 目录仍为占位。
+  - 未初始化 Git 提交（按方案约定由团队负责人统一执行）。
+
+- Bug 检查结论：
+  - 本阶段仅交付骨架与文档，未运行 Godot 编辑器与试玩流程，未做任何运行时
+    验证；所有产物按文件存在性与契约对照自检。
+  - 已核对：project.godot、scenes/main.tscn、三个 autoload 脚本、
+    scripts/core/constants.gd、assets/fonts/ 三个文件均存在于预期路径。
+  - 未发现已知 Bug；亦无「已通过测试」的结论。
+
+- 验证方式：
+  - 文件核对：在仓库根目录使用 ls / dir 列表对照 write_set。
+  - 后续切片验收前，需由验证角色在 Godot 4.7.2 中打开工程，确认空白主场景
+    可在 1280×800 窗口中运行。
+
+- 下一步（系统 1：格网与地图）：
+  - T1：实现 scripts/core/grid.gd（Grid class_name、越界与非法写入语义）、
+    scripts/core/map_loader.gd（MapLoader 静态 load_map / parse_map、
+    失败返回 null）、data/maps/garden_arena.txt（13×11、4 出生点、外圈硬墙、
+    近似对称）。
+  - T2：实现 scripts/entities/board.gd（Board class_name，只读 Grid 绘制灰盒）、
+    scenes/match/board.tscn（根 Board Node2D）、改写 scenes/main.tscn
+    以 position=(224, 48) 实例化 Board。
+  - T3：在 docs/DESIGN.md 追加文本地图格式规范（§10），在 docs/AI_RULES.md
+    追加逐轮日志要求（§10），并初始化本日志文件。
+
+---
+[2026-11-18 16:38 +0800] Slice-0 补记 / Git 状态、Bug 修复与独立验证更正
+
+- 更正说明：
+  上一条由文档任务补写的「未初始化 Git」及「未做运行时验证」不符合当时事实，
+  属于缺少最新验证上下文造成的过时描述。本条按只追加规则更正，不删除历史。
+
+- 实际完成项：
+  - Git 已初始化 main 分支，首次提交为 e4f13af（chore: 建立 Token 花园开发基线）。
+  - 修复 move_down 与 move_right 的方向键键码互换：Down=4194321，Right=4194322。
+  - 恢复 physics/common/physics_ticks_per_second=60。
+  - 按 Godot 4.7 官方文档使用 gui/theme/custom_font 的 String 路径接入默认字体。
+  - .gitignore 追加 .resultverify/，避免独立验证产物进入版本控制。
+
+- Bug 检查结论：
+  首轮独立验证为 FAIL，发现上述输入与配置问题；修复后配置契约 69/69 通过。
+  后续又发现验证脚本在干净副本首次导入字体前加载默认字体的时序问题，
+  已将验证流程调整为导入预热、editor clean load、runtime clean load 三阶段。
+
+- 最终验证：
+  VERDICT: PASS；BUILD: SUCCESS；契约检查 69 passed / 0 failed。
+  后续两个干净加载阶段不接受任何 ERROR、SCRIPT ERROR 或 Parse Error。
+
+- 下一步：
+  完成系统 1 的 Grid、MapLoader、Board 和花园竞技场，并执行独立格网验证。
+
+---
+[2026-11-18 16:46 +0800] Slice-1 / 系统 1：格网、地图加载与灰盒棋盘
+
+- 本轮目标：
+  建立唯一格网事实来源，加载合法的花园竞技场地形，并在主场景显示灰盒棋盘；
+  同时补充地图格式规范与逐轮 TXT 日志。
+
+- 完成项：
+  - scripts/core/grid.gd：Grid、三类格子、出生点、越界读取/写入和可行走查询。
+  - scripts/core/map_loader.gd：文本/文件加载、注释与换行处理、尺寸/字符/边界/
+    出生点校验，失败返回 null，成功返回独立 Grid。
+  - data/maps/garden_arena.txt：13×11、四出生点、硬墙封闭、水平/垂直对称地图。
+  - scripts/entities/board.gd + scenes/match/board.tscn：只读 Grid 的灰盒绘制。
+  - scenes/main.tscn：在 (224,48) 实例化 832×704 棋盘，使其居中于 1280×800 窗口。
+  - docs/DESIGN.md：追加文本地图格式规范。
+  - docs/AI_RULES.md：追加每轮操作与 Bug 检查的 TXT 日志规则。
+  - docs/development_log.txt：建立并持续追加过程日志。
+  - .gitignore：忽略 .resultverify/ 独立验证产物。
+
+- Bug 检查结论：
+  - 上一阶段四项真实配置问题已修复，骨架复验 VERDICT: PASS，69/69 契约通过。
+  - 系统 1 的 Godot 导入预热、editor clean load、runtime clean load 全部成功。
+  - 系统 1 独立验证 VERDICT: PASS，未发现新的游戏实现 Bug。
+  - 验证脚本出现两项误报：MapLoader 路径常量化被误判、awk gsub 返回值被误用；
+    已确认地图本身为 11 行×13 字符、合法字符、4 出生点、外圈硬墙，未误改游戏代码。
+  - 无测试框架下的行为类动态项未执行；尚未进行人工可视化试玩。
+
+- 验证方式：
+  独立验证角色运行 .resultverify/grid-map/build.sh 与 contract_checks.sh，
+  并人工复核两项脚本误报；验证在隔离副本进行，未污染工程。
+
+- Git 状态：
+  本轮修改和新文件尚未提交；仅记录状态，不擅自创建提交。
+
+- 下一步（系统 2：玩家角色与移动）：
+  实现 CharacterBody2D 玩家、WASD/方向键移动、60Hz 物理帧更新、
+  硬墙/木箱阻挡与出生点定位，完成后再次执行独立验证并追加日志。
+
+---
+[2026-11-18 17:20 +0800] Slice-2 / 可玩正式素材切片：玩家、Token、爆炸与对局 HUD
+
+- 本轮目标：
+  提前接入正式美术，在一次扩大的并行切片中完成可移动角色、可放置 Token、
+  十字爆炸、木箱破坏、队列连锁和接近预览图的对局界面。
+
+- 完成项：
+  - scripts/entities/player.gd + scenes/match/player.tscn：
+    CharacterBody2D、归一化移动、60Hz 物理帧、地形/Token 碰撞、
+    Claude 三方向待机与行走动画、出生点定位及 Token 放置输入。
+  - scripts/entities/board.gd：
+    草地、wall_border、wall_pillar、crate_intact 正式素材；地形碰撞；
+    格中心/全局坐标转换；木箱变化后的 Grid 显示与碰撞同步。
+  - scripts/entities/token.gd、token_system.gd、explosion.gd、scenes/match/token.tscn：
+    容量限制、同格拒绝、放置者离开前通行例外、2 秒引信、奇数总长十字爆炸、
+    硬墙阻断、木箱破坏、显式 FIFO 同 Tick 连锁和 0.6 秒正式爆炸动画。
+  - scripts/entities/match_controller.gd、match_hud.gd、scenes/ui/match_hud.tscn、
+    scenes/main.tscn：完整对局组装、四角色卡片、立绘、红心、03:00 倒计时、
+    操作说明、容量/范围/速度面板与米白/深绿/嫩绿界面。
+  - docs/reference/previews/07_playable_slice.png：1280×800 实际运行截图归档。
+  - 明确未实现：AI 实体、掉落道具、爆炸扣血、淘汰、结算、机关和音频。
+
+- Bug 检查结论：
+  - 独立验证 VERDICT: PASS，BUILD: SUCCESS。
+  - 玩法冒烟 10/10 通过：场景节点、真实输入移动、Token 放置、容量、同格拒绝、
+    60 Tick 不提前爆炸、约 120 Tick 引爆、木箱转地板、连锁放置与同 Tick 结算。
+  - 契约检查 52 项通过、6 项误报：静态类型标注、已更正素材名、素材实际位于
+    player.tscn、TokenSystem 合法 Node2D 场景格式；均未修改实现来迎合误报。
+  - 实际渲染截图已成功生成并直接检查：正式素材与中文正常，四角色卡片、红心、
+    倒计时、属性、操作说明可见，HUD 不遮挡棋盘，无明显文字溢出。
+  - analyzeImage 工具对已存在截图多次报路径错误，最终使用内置图片读取完成检查；
+    这是工具路径问题，不是游戏资源缺失。
+  - 本轮未发现真实游戏实现 Bug。
+
+- 验证方式：
+  独立验证角色执行 .resultverify/playable-visual-slice/build.sh、contract_checks.sh、
+  gameplay_smoke.gd 与正常 Compatibility 窗口 capture_window.sh；
+  截图归档后由团队负责人直接检查实际画面。
+
+- Git 状态：
+  本轮及上一轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  合并推进系统 4、5、7：爆炸伤害与 1.5 秒受击无敌、生命与淘汰、
+  三类木箱掉落道具及属性提升、胜负/平局与再来一局；
+  完成后再进行玩法与视觉验证，并继续追加本日志。
+
+---
+[2026-11-18 18:26 +0800] Slice-3 / 系统 4、5、7：伤害、道具与对局流程
+
+- 本轮目标：
+  完成爆炸伤害、受击无敌、生命淘汰、三类掉落道具、属性提升、
+  胜负/平局结算与再来一局，并回归既有移动、引信和连锁。
+
+- 完成项：
+  - scripts/autoload/events.gd：新增木箱销毁与爆炸覆盖格事实事件。
+  - scripts/entities/token_system.gd：每个 Token 广播一次完整爆炸覆盖格；
+    每个木箱转为地板后广播一次销毁事件，保持同 Tick FIFO 连锁。
+  - scripts/entities/player.gd：爆炸命中扣 1 血、1.5 秒无敌与闪烁、
+    非存活/控制关闭/无敌期拒伤、淘汰后停用控制和碰撞、单次 eliminated。
+  - scripts/entities/pickup.gd、pickup_system.gd：
+    30% 木箱掉落；范围 +2 上限 7、容量 +1 上限 5、移速 +23 上限 198；
+    同格唯一、达上限保留、成功提升后才消耗，使用三张正式道具贴图。
+  - scripts/core/constants.gd：集中新增掉率、属性步进与上限常量。
+  - scripts/entities/match_controller.gd、match_hud.gd、scenes/main.tscn：
+    PickupSystem 集成、唯一幂等结算、淘汰判负/计时存活判胜、平局表现、
+    停止计时与控制、结算立绘、再来一局按钮及延迟场景重载。
+  - docs/DESIGN.md：锁定本轮道具和流程规则，版本更新为 v0.2。
+
+- 发现的错误与直接修复：
+  - 真实生产 Bug：constants.gd 两个 const 粘连在同一行，导致 Constants 和
+    多个引用脚本解析失败；已拆成独立两行，未改变任何数值。
+  - 验证脚本问题：--script 直接启动 SceneTree 测试时不加载 Events autoload，
+    导致 Events 标识符不可解析；正常 runtime_load 当时已通过。
+    已将 regression/damage_flow/capture 三个脚本改为 Node + .tscn 场景入口，
+    通过正常场景树加载自动加载单例，未修改生产代码规避测试。
+  - 验证准备/执行会话各发生一次累计超时，已重新委派并复用已有脚本，
+    未重复开发功能。
+
+- 最终测试结论：
+  - BUILD: SUCCESS，字体预热、editor clean load、runtime clean load 全部通过。
+  - 契约检查：51 passed / 0 failed。
+  - 旧功能回归：11/11 PASS，包含移动、Token 放置/容量/同格拒绝、引信、
+    木箱破坏、同 Tick 连锁及伤害隔离。
+  - 新功能测试：21/21 PASS，包含三类道具增量/上限/清理、爆炸伤害、
+    即时与 1.5 秒前后无敌、淘汰及单次信号、淘汰结算、结算幂等、
+    场景重载与初始状态恢复。
+  - 合计 32 项动态检查全部通过；CAPTURE_WINDOW=1 正常窗口截图成功。
+  - 最新 match_window.png 已直接检查，正式棋盘、Claude、四角色卡片、红心、
+    倒计时、属性和中文显示正常，无新增遮挡或明显视觉错误。
+  - 最终无未修复的已知测试报错。
+
+- Git 状态：
+  本轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  推进系统 6 与系统 8：手套推动 Token/可推石块、三个机器人实体与 AI 状态机、
+  真实存活状态 HUD、胜负/平局的多角色判定，以及无窗口连续对局卡死检查。
+
+---
+[2026-11-18 19:27 +0800] Slice-4 / 系统 6、8：手套推动与一玩家三机器人
+
+- 本轮目标：
+  实现 Token/石块推动、三个机器人实体与 AI、多人道具与真实 HUD、
+  多角色胜负/平局，并通过连续短对局检查卡死与回归。
+
+- 完成项：
+  - Grid/MapLoader/Board：新增 STONE_BLOCK 与 B 地图符号；中央(6,5)石块；
+    stone_block_idle 正式素材、碰撞和爆炸阻挡。
+  - Player/TokenSystem/Token：面向推动、0.20 秒冷却、相邻 Token 优先、
+    目标地形/Token/角色校验、字典/格位/节点/碰撞同步、危险格与活跃数量查询。
+  - scripts/ai/bot.gd + scenes/match/bot.tscn：继承 Player 的三角色 Bot，
+    GPT/Grok/DeepSeek 正式动画；0.20 秒决策、危险躲避、道具目标、炸箱、追击、
+    WANDER、放前逃生检查和活动统计；BFS 每次最多访问 143 格。
+  - AI 时间感知逃生：按 64/move_speed 累计到达时间，只有引信大于到达时间+0.15
+    才允许穿过危险格；ESCAPE 保持有效路径，不再把未来爆炸格一律视为不可经过。
+  - MatchController/PickupSystem/MatchHud/Main：四出生点、三 Bot 实例、
+    多人拾取、四卡片真实生命与淘汰状态、玩家败/仅剩玩家胜/全灭平局/
+    超时多人平局，以及延迟统计避免同一次爆炸提前覆盖结果。
+
+- 发现的错误与直接修复：
+  - Constants 中 MOVE_SPEED_STEP 与 PUSH_COOLDOWN_SECONDS 粘连在同一声明行，
+    导致解析失败；已拆成两行。
+  - 石块最初位于(8,5)，与契约(6,5)及测试不符；已移动至(6,5)，
+    (5,5)/(7,5)保持可行走推动通道。
+  - AI 原先完全禁止经过危险格，导致无法从 Token 爆炸边缘逃生，连续三局
+    tokens_placed 全为 0；已改为时间感知 BFS 和路径有效性检查。
+
+- 最终测试结论：
+  - VERDICT: PASS；BUILD: SUCCESS；契约检查 48 passed / 0 failed。
+  - 旧移动/Token/连锁回归 11/11 PASS；伤害/道具/结算回归 21/21 PASS。
+  - 推动/AI/多人对局 49/49 PASS；动态检查合计 81 项全部通过。
+  - 连续 3 局均真实运行 AI、引信、物理帧和结算，每局最多 600 帧且正常重开；
+    三个 Bot 每局均移动且 tokens_placed>0：GPT 2–3、Grok 2–4、DeepSeek 2–3。
+  - 正常窗口截图 1280×800 成功，已归档 docs/reference/previews/09_push_and_ai.png；
+    四角色、中央石块、HUD、中文均显示正常，无新增遮挡。
+  - 最终无未修复的已知测试报错。
+
+- Git 状态：
+  本轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  推进系统 9：补齐蔷薇回廊、阶梯花圃、星叶广场三张地图，加入传送门、
+  滑门、传送带、加速板与地图选择/切换，并扩展 AI 危险预测和机关回归测试。
+
+---
+[2026-11-18 19:51 +0800] Slice-4.1 / 地图视觉修复：障碍物下补齐地板
+
+- 用户反馈：
+  当前墙体、石柱、木箱和可推石块下露出深色场景底色，需要像目标预览图一样，
+  在障碍物周围和底部看到连续地板。
+
+- 根因：
+  Board._draw() 原先只在 FLOOR 格绘制草地，障碍物所在格直接绘制障碍贴图，
+  没有先绘制地板底层。
+
+- 修复：
+  调整 scripts/entities/board.gd 绘制顺序：所有格子先按棋盘格交替绘制
+  tile_grass_01/02，再叠加 HARD_WALL、CRATE、STONE_BLOCK 对应贴图。
+  不改变 Grid、碰撞、爆炸、地图数据或角色逻辑。
+  后续蔷薇回廊可复用同一叠加结构，仅将底层替换为砖石地板。
+
+- 测试与视觉检查：
+  - VERDICT: PASS，BUILD: SUCCESS。
+  - 契约检查 48/48、动态检查 81/81，共 129 项通过、0 失败。
+  - 旧回归 11 项、伤害/道具回归 21 项、推动/AI/多人对局 49 项均无退化。
+  - 最新截图已归档 docs/reference/previews/10_floor_under_obstacles.png；
+    墙体、石柱、木箱和石块下方均显示草地，不再出现深色空格。
+  - 无未修复的已知报错。
+
+- 下一步：
+  回到系统 9 地图与机关开发；新地图统一遵守“地板底层 + 障碍/机关叠加层”的
+  绘制规则，避免同类问题重现。
+
+---
+[2026-11-18 22:42 +0800] Slice-5 / 系统 9：四张地图与机关
+
+- 本轮目标：
+  补齐四张地图与主题、传送门、滑门、传送带、加速板、星叶石块、
+  AI 机关适配，并保持地板底层与全部旧功能不退化。
+
+- 完成项：
+  - Grid/MapLoader/MapCatalog/Session：机关类型与门状态、P/G/方向带/+解析、
+    type:int+direction:Vector2i 数据模式、传送门恰好一对校验、四图目录与地图选择。
+  - 新增 rose_corridor、terraced_nursery、starleaf_plaza 三张 13×11 合法地图；
+    与 garden_arena 共同具备四出生点和完整边界。
+  - Board：grass/stone 地板主题与 tint、地板→障碍→机关叠加、
+    传送门/传送带/加速板三帧动画、滑门三态素材与关闭碰撞。
+  - GimmickSystem/TokenSystem：成对传送与0.5秒个体冷却、滑门8秒开启/
+    1.5秒警告/4秒关闭、占用延迟关闭、角色与Token 96px/s传送带运输及堵塞停止、
+    Token字典跨格同步、关闭滑门实际与预测爆炸阻断。
+  - Player/Bot：220px/s加速板与2秒持续、基础移速不变、AI当前速度计算、
+    AI回避传送门/传送带并响应关闭滑门。
+  - MatchController/MatchHud：机关初始化与结算停止、HUD英文/中文地图名、
+    加速状态实时显示。
+
+- 发现的问题与直接修复：
+  - PUSH_COOLDOWN_SECONDS 与 GATE_OPEN_SECONDS 粘连同一行，导致 Constants
+    解析失败；已拆成两行。
+  - HUD 英文地图名测试把目录原值 Garden Arena 与界面大写 GARDEN ARENA
+    逐字比较，属于断言格式不一致；测试已改为比较相同 to_upper 结果，保留正确界面。
+  - build.sh 负例门禁使用旧版 at: parse_map 堆栈格式，统计为0；
+    已适配Godot 4.7实际 [0] parse_map 格式，仍严格要求恰好5个预期错误和5个上下文。
+  - 一次执行会话因API访问高峰中止，已换新会话接续，未影响工程与测试产物。
+
+- 最终测试结论：
+  - VERDICT: PASS；BUILD: SUCCESS；契约检查 52 passed / 0 failed。
+  - 地图与HUD检查 54/54、机关检查 29/29、四图AI检查 77/77。
+  - 旧回归 11/11、伤害道具 21/21、推动AI多人 49/49，全部无退化。
+  - 动态检查合计 241 项通过；四图各2场真实短对局，共8场，所有Bot均移动、
+    放置Token、避开传送门/传送带/关闭滑门并正常结算重开。
+  - 四张1280×800截图全部成功，已归档 docs/reference/previews/11_garden_arena.png、
+    12_rose_corridor.png、13_terraced_nursery.png、14_starleaf_plaza.png。
+  - 逐图检查地板、机关、角色与HUD均正常，无障碍下无地板、缺字或明显遮挡。
+  - 最终无未修复的已知测试报错。
+
+- Git 状态：
+  本轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  按原计划推进系统10音频与系统11设置/本地存档；准备并接入音效、音乐、
+  音量总线与设置持久化，随后进入标题/角色选择/地图选择等界面流程。
+
+---
+[2026-11-19 10:26 +0800] Slice-6 / 系统 10、11：音频、设置与暂停存档
+
+- 本轮目标：
+  接入原创音频、四条音频总线、对局事件音效与阶段音乐，完成音量/静音设置、
+  ConfigFile 本地存档和 Esc 暂停设置面板，并保持全部旧功能不退化。
+
+- 完成项：
+  - tools/generate_audio.py：以 Python 标准库确定性合成 15 个音效和 5 段音乐，
+    输出 20 个 22050Hz/mono/16-bit WAV，峰值受控且循环接缝合规。
+  - tools/convert_audio_to_ogg.py：保留 WAV 源素材，生成同名 20 个 OGG 播放资源；
+    Audio 运行时使用 OGG。
+  - scripts/autoload/audio.gd：Master/Music/SFX/UI 四总线、8+4 固定播放池、
+    单音乐播放器、循环与幂等切换、音量/静音、退出播放防护、stop_all 与
+    stop_all_and_quit；退出时暂停玩法、拒绝新播放并等待 100ms 回收。
+  - scripts/autoload/session.gd：四路音量、静音、角色/地图选择的即时应用与
+    user://settings.cfg 持久化；缺失/损坏/非法字段安全回退，支持临时路径测试。
+  - 对局音频：放置/推动/爆炸/木箱/拾取/受伤/淘汰/传送门/滑门/传送带/
+    加速板/UI 音效，以及开局、最后 30 秒、胜利/失败/平局音乐。
+  - MatchHud：Esc 暂停、四音量滑条、静音、继续、重新开始、结算自动解除暂停；
+    按钮 hover/confirm 音效及深森林绿 font_focus_color，确保焦点文字清晰。
+  - 验证流程：每个 smoke 使用独立 APPDATA，不接触真实设置；损坏配置负例只允许
+    verification_corrupt.cfg 恰好一条解析错误；冒烟取消命令行帧数截断，
+    保留进程超时和全部严格门禁。
+
+- 主要错误与直接修复：
+  - 总线布局键误写为 audio/default_bus_layout，已改为
+    audio/buses/default_bus_layout，恢复 Music/SFX/UI 加载。
+  - 运行退出曾出现 WAV/OGG 播放对象泄漏：依次修复退出停止、禁止退出期间新播放、
+    暂停玩法等待释放，并最终使用 paused 下 100ms 定时回收。
+  - 诊断确认部分提前退出和泄漏来自 --quit-after 在测试中途截断，绕过正常清理；
+    已从 run_smoke 移除帧数截断，保留进程超时，正常完成与清理恢复。
+  - 暂停“继续”按钮焦点时文字过淡：补充 font_focus_color；同时修正批量替换
+    误写的按钮变量名，最终 GDScript 与视觉复验通过。
+
+- 最终测试结论：
+  - VERDICT: PASS；BUILD: SUCCESS；契约检查 68 passed / 0 failed。
+  - 音频与设置冒烟 58/58 PASS，旧回归 11/11、伤害道具 21/21、
+    推动AI多人 49/49；动态检查合计 139 项通过。
+  - WAV 格式/峰值/循环/重生成哈希检查通过；OGG 播放与循环断言通过。
+  - runtime clean、全部 smoke、窗口截图均成功；无编译错误或退出资源错误。
+    唯一允许错误为损坏配置负例预期的一条 ConfigFile parse error。
+  - 最终截图 docs/reference/previews/15_pause_settings.png 已检查，
+    四滑条、静音、继续与重新开始均清晰，焦点按钮文字对比正常。
+  - 最终无未修复的已知测试报错。
+
+- Git 状态：
+  本轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  进入完整界面流程：标题界面、角色选择、地图选择、对局启动与返回，
+  将 Session 中的角色/地图选择接入启动流程，并继续逐轮测试和记录。
+
+---
+[2026-11-19 17:11 +0800] Slice-7 / 完整界面流程与动态角色阵容
+
+- 本轮目标：
+  完成标题、角色选择、地图选择、对局启动与返回，并让玩家选择真正影响
+  角色外观、HUD、结算和机器人阵容。
+
+- 完成项：
+  - CharacterCatalog：四角色固定顺序、显示名、身份称号、三套立绘路径、
+    accent_color 和统一 SpriteFrames；Player/Bot 可运行时 apply_character。
+  - Session：新增 set_selected_character，读取时校验角色，非法回退 Claude。
+  - 标题界面：米白粉彩布局、四角色立绘、开始/退出、菜单音乐与 UI 音效；
+    project.godot 主场景改为 title_screen。
+  - 角色选择：四正式立绘卡、称号、当前选择高亮、临时选择、确认保存/返回不保存。
+  - 地图选择：四地图中文名称/玩法说明/强调色、真实地形缩略图、机关图标、
+    当前出战角色、返回角色选择与开始对局。
+  - 对局阵容：玩家角色生效，剩余三角色自动分配三 Bot；四卡与右侧 Profile
+    动态更新名称/称号/立绘；结算立绘和失败文案使用当前角色。
+  - 对局返回：结算“返回地图选择”，暂停“返回标题”，均先解除暂停且切换幂等。
+  - 三张界面截图归档 docs/reference/previews/16_title_screen.png、
+    17_character_select_screen.png、18_map_select_screen.png。
+
+- 测试结论：
+  - VERDICT: PASS；BUILD: SUCCESS；契约检查 82 passed / 0 failed。
+  - 界面流程 smoke 132/132 PASS：真实按钮标题→角色→地图→对局、
+    临时选择不落盘、确认后保存、跨界面持久化、模拟重启、四角色唯一阵容、
+    三 Bot 排除玩家、HUD 身份、暂停/结算返回及解除暂停、退出路径。
+  - 旧回归 81/81、音频设置 58/58，全部无退化；动态检查合计 271 项通过。
+  - 四张截图（含暂停）生成并通过非空、角色/地图卡区分和内容可见性检查；
+    标题、角色、地图三图逐张人工检查，无遮挡、缺字或明显视觉错误。
+  - audio 损坏配置负例仍只有1条被明确允许的解析错误，无其他 ERROR。
+  - 最终无未修复的已知测试报错。
+
+- Git 状态：
+  本轮文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  v0.1 发布收尾：创建 Windows 导出预设、补齐导出包含规则、生成可运行包，
+  执行完整启动/退出与多局试玩检查，再根据试玩反馈调整难度和数值。
+
+---
+[2026-11-19 17:22 +0800] Slice-8 / v0.1 Windows 发布包
+
+- 本轮目标：
+  创建可复现 Windows 导出配置，生成独立可执行包，并验证资源、真实启动和正常退出。
+
+- 完成项：
+  - project.godot：config/version=0.1.0、config/icon=art/ui/app_icon.png。
+  - export_presets.cfg：Windows Desktop、all_resources、嵌入 PCK、x86_64、无签名；
+    include_filter 覆盖 data/maps/*.txt、art PNG、字体 OTF 和音频 OGG。
+  - tools/export_windows.sh：校验 Godot/模板/预设，执行导入后导出 release，
+    输出 build/windows/TokenGarden.exe 和 export_windows.log，支持 GODOT_BIN 覆盖。
+  - .gitignore：export_presets.cfg 纳入项目跟踪；build/、*.exe、*.pck 继续忽略。
+
+- 最终测试结论：
+  - EXPORT-V01: PASS；RUN_ALL_EXIT=0；39 checks passed / 0 failed
+    （导出结构23项 + 启动16项）。
+  - 实际重新导出成功：build/windows/TokenGarden.exe，212,917,864 bytes（约203MB）。
+  - 嵌入 PCK 检查通过：四张 data/maps 文本地图、Regular/Bold 字体、
+    music_menu/music_match/sfx_token_place OGG、app_icon 均包含。
+  - 隔离 APPDATA 后真实窗口启动：主窗口标题“Token 花园”，运行时仅1个进程。
+  - 两次串行启动/关闭：CloseMainWindow 后20秒内正常退出，ExitCode=0，
+    无残留 TokenGarden 进程。
+  - 无未修复的已知发布错误。
+
+- 产物与日志：
+  - build/windows/TokenGarden.exe
+  - .resultverify/export-v01/logs/export_stage.log
+  - .resultverify/export-v01/logs/launch_stage.log
+  - .resultverify/export-v01/launch_check_result.json
+
+- 注意事项：
+  - 包未代码签名，Windows SmartScreen 可能首次提示未知发布者，选择“更多信息→仍要运行”。
+  - 包为 Windows x86_64，不包含 macOS/Linux 版本。
+
+- Git 状态：
+  本轮及此前各系统文件尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  进行真实人工试玩，收集 AI 难度、节奏、机关和界面反馈；修复体验问题后
+  提交 v0.1 基线，并再决定传送门/机关 AI 利用、音频音质和其他角色扩展。
+
+---
+[2026-11-19 18:27 +0800] Slice-9 / 修复：上方向背部动画与严格逐格移动
+
+- 用户反馈：
+  角色向上行走时错误显示下方向素材；角色可以贴着墙体或木箱停在半格位置。
+
+- 完成项：
+  - CharacterCatalog：四角色新增 idle_up（1帧）与 walk_up（3帧、8fps），
+    路径来自各角色 idle_up.png / walk_up_01..03.png，不再用 down 冒充 up。
+  - Player：改为四方向逐格移动，每次目标为相邻格中心；输入斜向只选一个轴；
+    步进中不改变方向，松开按键也完成当前步；目标为墙/木箱/石块/关闭滑门或
+    有 Token 时不起步；动态碰撞中止时回到起始格中心，绝不贴障碍停在半格。
+  - Player/Bot：grid_step_active/step_target_cell/is_grid_moving 状态；
+    grid_position 在起步时更新，碰撞中止恢复；teleport 清除步进并精确居中。
+  - Bot：每次只消费路径首格，到中心后才移除并重决策；步进中不重规划路径。
+  - GimmickSystem：逐格移动中的角色跳过传送带位移，传送门通过 teleport_to
+    保证落格中心；docs/DESIGN.md 更新为新移动规则。
+  - 动画：上方向播放背部 idle_up/walk_up；左右侧向与 flip_h、下方向保持正常。
+
+- 测试过程与修复：
+  - 第一次验收 143 项中 141 通过、2 失败，均为验证脚本前置条件错误：
+    上方向断言继承了上一用例的右朝向；Bot 采样时仍冻结在步进中途。
+  - 修正测试：上方向前显式重置 DOWN 朝向；Bot 采样前 teleport 到当前格中心，
+    0.6px 精度断言未放宽。复验通过，不属于游戏实现缺陷。
+
+- 最终测试结论：
+  - VERDICT: PASS；BUILD: SUCCESS；契约检查 49 passed / 0 failed。
+  - 逐格移动/动画断言 143/143 PASS；旧回归 regression 11、damage 21、
+    push_ai 49、audio 58 均 SMOKE: SUCCESS。
+  - 验证覆盖四方向单步与格中心、连续逐格、贴墙/木箱/Token 不漂移、
+    松开后完成当前步、斜向单轴、Bot 无半格停靠/不跳格、上方向待机行走贴图。
+  - 截图已归档 docs/reference/previews/19_up_walk.png、20_up_idle.png，
+    Claude 背面行走/待机正常且站位于格中心。
+  - 无未修复的已知测试错误。
+
+- Windows 包更新：
+  - 重新导出 build/windows/TokenGarden.exe，212,920,488 bytes（约203MB）。
+  - EXPORT-V01 PASS，39/39 检查通过；真实窗口标题“Token 花园”，两次启动均为
+    单实例并正常关闭，ExitCode=0，无残留进程。
+  - 包内地图、字体、全部 OGG、图标检查通过。
+
+- Git 状态：
+  所有改动尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  继续真实试玩收集反馈；如移动手感、AI 难度或机关规则需调整，再做数值/体验迭代。
+
+---
+
+[2026-11-19 21:42 +0800] Slice-10 / 修复AI放弹卡死与逐格移动生硬
+
+- 用户反馈：
+  1) AI放完炸弹后无法移动；2) 角色逐格移动手感生硬。
+
+- 根因：
+  1) 逐格移动在起步瞬间将 grid_position 切到目标格，Token 的放置者通行判定
+     仅看逻辑格，导致角色身体仍在 Token 上时就启用 collision_layer=4，
+     角色被自己的 Token 顶住。
+  2) 步进中忽略转向输入，到格中心后才在下一帧重新读键，产生停顿和丢输入。
+
+- 修复：
+  - Token.update_owner_passage 改为按放置者与 Token 的实际 global 距离判断：
+    距离达到 TILE_SIZE*0.8 且已离开原格后才启用碰撞，启用后不回落。
+  - Player 新增0.14秒输入缓冲；_advance_grid_step 返回剩余 delta；到中心后
+    立即用剩余帧时间衔接下一步。Bot 同样连续消费相邻路径节点。
+  - 保留四方向、精确格中心、无斜走/跳格/半格，机关落格仍清除步进与缓冲。
+
+- 测试装置修正（非生产代码）：
+  - 旧测试仍按“一步一停”断言；Bot选址为死胡同；要求不存在的六格通道；
+    旧分段统计误判连续转向；Token阻挡用例被前序清空；截图探针退出未清理。
+  - 已逐项修正断言/选址/Token重建/安全退出，门禁强度未降低。
+
+- 最终测试结论：
+  - 两套 BUILD: SUCCESS，FAIL 0，退出无资源告警，截图成功。
+  - AI放弹移动：下一帧离开原格，并连续 (1,5)->(2,5)->(3,5)->(3,4)->(3,3)，
+    无半格、跳格或卡死。
+  - Token通行：重叠期 layer=0，实际离开后0→4且不回落；推动/无效owner正常。
+  - 移动手感：输入缓冲转向 PASS；按住方向101/110帧连续移动、无中心停顿，
+    轴偏移0、格中心误差0；墙/木箱/Token阻挡仍精确居中。
+  - 核心断言90 + 143全PASS；契约29 + 49全PASS；旧回归282 + 139全PASS。
+  - 截图归档 docs/reference/previews/21_token_owner_passage.png、
+    22_smooth_hold_steps.png、23_settled_center.png。
+  - Windows包重新导出：build/windows/TokenGarden.exe，212,921,512 bytes，
+    mtime 2026-11-19 21:41；39/39检查通过，真实启动、单实例、正常退出无误。
+
+- Git 状态：
+  所有改动尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  人工试玩确认移动手感与 AI 逃生表现，再按反馈微调速度和决策间隔。
+---
+## 2026-11-19 连续移动、加速/传送带生效与随机地图道具（v0.1 第二轮迭代）
+
+- 用户反馈：
+  1) 加速/减速带要有实际效果；2) 移动不强制一格一格，只要求障碍格无法进入；
+  3) 地图要随机刷新道具。
+
+- 产品改动：
+  - Player 改为连续移动：Input.get_vector 归一化 → get_current_speed() → move_and_slide()，
+    每物理帧按实际 global_position 同步 grid_position；放置/推动用当前所在格，
+    不再要求格中心或完成整格位移；障碍格（墙/木箱/石块/关闭滑门/Token）由物理碰撞
+    阻止进入，允许贴边与格内任意停靠。Bot 仍走逐格路径，不受影响。
+  - 加速板真实生效：位于加速板时 get_current_speed() 临时升至 220，持续 2 秒。
+  - 传送带真实生效：玩家在带格内叠加 move_and_collide(带方向 * 96 * delta)，
+    不再因 is_grid_moving() 被跳过。
+  - 随机道具刷新：Constants 新增 PICKUP_RESPAWN_INTERVAL_SECONDS=8.0、
+    PICKUP_MAX_ON_MAP=4、PICKUP_INITIAL_SPAWN_COUNT=2；开局首个物理帧生成最多 2 个，
+    每 8 秒在少于 4 个时尝试 1 个；只在 FLOOR、无机关、无角色、无道具格生成；
+    类型随机（范围/容量/移速），炸箱掉落保留并共用 4 个上限。
+
+- 测试装置修正（非生产代码）：
+  - legacy gimmick_smoke / map_load_smoke 探针 _finish() 由 get_tree().quit() 改为
+    Audio.stop_all_and_quit()，消除退出时 OGG 资源泄漏（6 resources still in use /
+    12 ObjectDB leaked）。
+  - continuous-movement/build.sh 的 map-load-expected 门禁 unexpected_errors 过滤新增
+    排除 EXPECTED_MAP_LOADER_ERRORS: 标记行，使门禁只接受 5 条 parse_map 拒绝错误，
+    不被探针自身标记行误判。
+
+- 最终测试结论：
+  - contract_checks.sh：37 passed, 0 failed（含 C-CONTINUOUS-PLAYER@1 与 C-PICKUP-SPAWN@1）。
+  - build.sh：BUILD: SUCCESS；continuous_movement_smoke、pickup_spawn_smoke 两个主门禁
+    及 6 个旧回归（regression/damage_flow/push_ai_match/audio_settings/gimmick/map_load）
+    全部 SMOKE: SUCCESS；窗口捕获 CAPTURE: SUCCESS。
+  - 截图归档 .resultverify/continuous-movement/screenshots/：01_random_pickups.png、
+    02_stop_inside_cell.png、03_boost_pad_travel.png。
+  - Windows 包重新导出并验收：build/windows/TokenGarden.exe，212,921,800 bytes，
+    mtime 2026-11-19 22:43:17；导出 23/23、启动 16/16 检查通过，窗口标题含 Token 花园、
+    单实例、20s 内优雅退出、ExitCode=0、无残留进程。
+
+- Git 状态：
+  所有改动尚未创建新提交；未擅自提交或推送。
+
+- 下一步：
+  人工试玩确认连续移动手感、加速/传送带观感与随机道具刷新节奏，再按反馈微调。
+---
+[2026-11-20 13:18 +0800] Bug 全面巡检修复与 Q 版泡泡堂手感优化
+
+- 本轮目标：
+  全面检测并修复现有玩法/AI/机关/UI 中的隐蔽 Bug，同时将移动与放弹反馈打磨为接近 Q 版泡泡堂的顺滑手感。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    锁定 CORNER_ASSIST_TOLERANCE_PX(24.0)、CORNER_ASSIST_DEADZONE_PX(8.0)、
+    TOKEN_PLACE_BUFFER_SECONDS(0.10)、TOKEN_URGENT_FUSE_SECONDS(0.70)、
+    RESULT_FOCUS_DELAY_SECONDS(0.35)，并同步四向优先与拐角自动过弯规则。
+  - scripts/entities/player.gd & scenes/match/player.tscn & bot.tscn：
+    碰撞箱调整为对称 32×32；实现 Q 版泡泡堂式双键转向优先（最新按键可通行则切入，阻挡则沿另一方向全速滑行不减速）
+    与拐角自动过弯吸附（保留中心死区避免正对障碍侧滑）；纯放弹解除 0.20s 推动冷却阻塞并增加 0.10s 放弹缓冲；
+    新增脚底阴影、随移速缩放行走动画速率、加速板脉冲高亮、受击闪红、淘汰缩淡隐藏（visible=false）、
+    对局结束自动切回待机帧与按行动态 Z 排序。
+  - scripts/ai/bot.gd：
+    修复属性满级后追逐无法消费的道具导致 Bot 永久卡死的死锁 Bug；
+    修复 _danger_with_candidate 覆盖更短引信、忽略关闭滑门及忽略连锁提前引爆的 AI 自爆 Bug；
+    无可用 Token 容量时不再盲目反复贴箱/追击失败；对局结束切换待机动画。
+  - scripts/entities/token.gd & token_system.gd & explosion.gd：
+    修复放置者离开后把同格其他角色卡死在炸弹碰撞体内的 Bug（对重叠角色动态增删碰撞例外）；
+    禁止将可推石块推到道具格永久掩埋道具；接入未使用的 token_orange 临爆预警闪烁与充气脉动、
+    crate_break 木箱碎裂动画、爆炸尾部平滑淡出与明确 Z 轴层级。
+  - scripts/entities/pickup.gd & pickup_system.gd & gimmick_system.gd：
+    修复随机刷道具未排除活跃 Token 格及被已淘汰尸体格占用的 Bug；
+    修复传送带上的 Token 中途出口被堵时悬停在两格之间的脱节 Bug；
+    道具新增柔和粉彩光环与轻盈上下浮动（节点坐标严格居中）。
+  - scripts/entities/match_controller.gd & match_hud.gd & scenes/ui/match_hud.tscn & screens：
+    接入 Camera2D 轻量爆炸/受击震屏；修复 MatchHud 忽略 pause 键位动作、结算瞬间按空格误触重开、
+    无敌期 HUD 卡片无提示及选人页残留“十字总长”文案问题；补齐选人/选图页 Esc 返回与默认按钮聚焦。
+  - tests/bnb_audit_and_feel_test.gd & .tscn：
+    新增 34 项专项自动化测试覆盖全部 Bug 修复与泡泡堂手感验证。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe，待用户人工试玩确认手感后再打包。
+  - 未自动提交 Git（保留工作区改动由用户审阅后提交）。
+
+- Bug 检查结论：
+  - Godot 4.7.2 headless 编辑器解析检查：0 报错。
+  - 新增专项测试 tests/bnb_audit_and_feel_test.tscn：34/34 全部 PASS，0 错误、0 泄漏。
+  - 全部 7 套历史回归冒烟（continuous_movement / pickup_spawn / push_ai_match / damage_flow / gimmick / audio_settings / screen_flow）：7/7 全部 SMOKE: SUCCESS，0 退化。
+
+- 验证方式：
+  Godot 4.7.2 headless 运行 res://tests/bnb_audit_and_feel_test.tscn 及 7 套回归场景，均以独立 APPDATA 隔离执行。
+
+- 下一步：
+  请用户进入编辑器或运行主场景实际试玩体验手感，并结合后续可玩性建议决定下一轮迭代方向（如重导出 Windows 包或深化道具/关卡玩法）。
+---
+[2026-11-20 14:17 +0800] 选图布局防抖、落石缩圈、白龙向上动画修复、无限时模式、道具超时消失与 AI 难度选择
+
+- 本轮目标：
+  完成用户要求的两批迭代：1) 选图界面四张卡片加大间距且切换时介绍框/文字零位移；
+  2) 新增决战落石缩圈机制（Sudden Death）并生成配套美术素材；3) 修复白龙少女（及全角色）向上行走贴图错位/残影；
+  4) 对局改为无时间限制（正向计时）；5) 场上未拾取道具超时自动闪烁消失；6) 新增简单/普通/困难三档机器人难度选择。
+
+- 完成项：
+  - 美术资产生成与修复：
+    - art/gimmicks/falling_stone.png、falling_stone_warning.png：生成并处理 64×64 粉彩苔藓符文落石与珊瑚橙地面预警圈。
+    - art/characters/{gpt,claude,grok,deepseek}/walk_up_01..03.png & idle_up/side：从高分原图重新连通域提取并居中校准（80×80），
+      彻底消除白龙少女 walk_up_02 缩小右偏闪烁及顶部残留上一行鞋底切片的 Bug。
+  - 选图界面布局与防抖（scenes/screens/map_select_screen.tscn & scripts/screens/map_select_screen.gd）：
+    - GridContainer 间距加大为 h_separation=42、v_separation=34，四卡开启 EXPAND_FILL 均分；
+    - 选中与未选中统一 3px 边框宽度，Selected 标签锁定固定最小尺寸，切换地图时卡片、标题、介绍框位置与换行 0.00px 变化。
+  - 落石缩圈系统（scripts/entities/sudden_death_system.gd、grid.gd、board.gd）：
+    - 顺时针由外向内螺旋投放落石（保留中心 3×3 决战区），落地前 1.10s 地面预警圈与空中下坠动画；
+    - 落地清除该格机关/道具/Token 并转为不可破坏落石墙体，命中存活角色扣 1 血并推至最近可通行安全格防卡墙；
+    - 预警格实时合并至 TokenSystem.get_danger_cells()，机器人 AI 自动规避落石向中场撤离。
+  - 无时间限制模式（scripts/entities/match_controller.gd、match_hud.gd、docs/DESIGN.md、constants.gd）：
+    - 默认关闭倒计时判平（time_limit_enabled=false），HUD 顶部改为 00:00 正向计时，直至决出最后幸存者或全员同归于尽；
+    - 对局进行至 150 秒（SUDDEN_DEATH_ELAPSED_SECONDS）自动开启落石缩圈并弹出“决战时刻 · 落石缩圈！”横幅。
+  - 道具超时自动消失（scripts/entities/pickup.gd、pickup_system.gd）：
+    - 每个道具拥有 15.0s（PICKUP_LIFETIME_SECONDS）场上存活时间，最后 3.5s（PICKUP_BLINK_WARNING_SECONDS）高频闪烁预警，超时未拾取自动销毁。
+  - 机器人三档难度选择（scripts/autoload/session.gd、scripts/ai/bot.gd、character_select_screen.gd、map_select_screen.gd）：
+    - Session 新增 bot_difficulty（easy / normal / hard）及 settings.cfg 持久化；
+    - 选人页与选图页同步提供“简单 / 普通 / 困难”三档切换按钮，HUD 实时显示“AI（简单/普通/困难）· 对局中”；
+    - 简单难度降低决策频率（0.42s）、移速（0.86x）与放弹攻击性；困难难度提高决策频率（0.10s）、移速（1.08x）并支持按真实爆炸范围远程卡线炸箱与狙击对手。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 扩展至 55 项断言，覆盖选图零位移、落石缩圈、无限时、道具超时消失、三档难度、白龙向上帧像素校验与四图实战。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe，留待用户编辑器试玩确认后一键打包。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - Godot 4.7.2 headless --import 与 55 项专项自动化测试 55/55 全部 PASS，0 错误、0 泄漏。
+
+- 验证方式：
+  运行 Godot 4.7.2 headless 执行 res://tests/bnb_audit_and_feel_test.tscn，或在编辑器内由标题页进入选人/选图/对局试玩。
+
+- 下一步：
+  请用户在 Godot 编辑器中体验选图布局、AI 难度差异、白龙少女四向行走、道具闪烁消失与落石缩圈效果。
+---
+[2026-11-20 16:00 +0800] 棋盘扩大至 17×15、高密度随机非工整障碍物散落与决战缩圈时间提前
+
+- 本轮目标：
+  响应用户体验反馈：1) 扩大地图规模；2) 增加障碍物密度并改为每局非工整随机摆放；
+  3) 将决战落石缩圈（Sudden Death）触发时间大幅提前。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    - GRID_SIZE 扩大至 Vector2i(17, 15)（总格数由 143 提升至 255，扩大约 78%），TILE_SIZE 调整为 46（棋盘总像素 782×690，在 1280×800 界面中央预留舒适边距）；
+    - 新增 RANDOM_INNER_PILLAR_COUNT(24) 与 RANDOM_CRATE_FILL_RATIO(0.52)；
+    - SUDDEN_DEATH_ELAPSED_SECONDS 由 150.0 秒提前至 60.0 秒（1 分钟即进入落石缩圈决战），SUDDEN_DEATH_DROP_INTERVAL_SECONDS 加快至 0.42 秒。
+  - data/maps/{garden_arena,rose_corridor,terraced_nursery,starleaf_plaza}.txt：
+    - 四张底图全部扩建为 17×15 非对称高密度布局（四角出生点 S 位于 (1,1)、(15,1)、(1,13)、(15,13)），选图缩略图即时呈现新规模。
+  - scripts/entities/board.gd：
+    - 新增 _randomize_obstacles()：在保护四角出生点 L 形安全区、地图专属机关及出入口的前提下，
+      每局随机散落 24 个非工整内部石柱（禁止形成 2×2 死块并通过 BFS 连通性校验保证四出生点与全部机关 100% 互通）、
+      随机散落地图可推石块，并以 52% 高密度随机填充可破坏木箱（每局约 65~75 个木箱）。
+  - 实体与 AI 比例同步（scenes/main.tscn、player.tscn、bot.tscn、token.tscn、player.gd、bot.gd、token.gd、explosion.gd、pickup.gd、token_system.gd）：
+    - 棋盘居中定位于 (249, 55)；角色、Token、道具、爆炸与碎箱特效按 46px 单格等比缩放；
+    - Bot MAX_BFS_VISITS 扩展至 255，步进耗时按 Constants.TILE_SIZE 动态计算。
+  - tests/bnb_audit_and_feel_test.gd：
+    - 新增 17×15 尺寸、高密度随机障碍物、跨局随机差异及 60s 提前缩圈断言（共 58 项测试）。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - 58 项自动化测试全部通过（58/58 PASS），0 错误、0 泄漏。
+
+- 验证方式：
+  Godot 4.7.2 headless 执行 res://tests/bnb_audit_and_feel_test.tscn。
+
+- 下一步：
+  请用户在编辑器中试玩 17×15 随机高密度地图与 60 秒提前缩圈节奏。
+---
+[2026-11-20 23:29 +0800] 修复机器人回避传送带 Bug 并实装稀有道具「踢弹手套」与走撞踢弹滑行玩法
+
+- 本轮目标：
+  1) 修复机器人把传送带/加速带当成障碍物而拒绝通行的 Bug；
+  2) 新增稀有技能道具「踢弹手套」（生成不重复的粉彩手套图标，低概率刷新、场上存活更久），
+     拾取后解锁「走撞踢弹（Kick & Slide）」：持续顶着炸弹走 0.12 秒将其沿直线高速踢出并滑行，
+     撞墙/撞箱/撞人/撞弹即停，同时 Space 保持纯粹放弹。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    - 锁定 TOKEN_KICK_HOLD_SECONDS(0.12)、TOKEN_SLIDE_SPEED(420.0)、
+      PICKUP_KICK_LIFETIME_SECONDS(26.0)、PICKUP_KICK_SPAWN_CHANCE(0.14)。
+  - art/pickups/pickup_kick.png：
+    - 生成并处理 48×48 粉红珊瑚色圆徽章拳套图标（与金星/蓝+1/绿翼靴完全区分）。
+  - scripts/ai/bot.gd & scripts/entities/gimmick_system.gd：
+    - Bot._can_occupy 移除 CONVEYOR 限制，机器人可自由踏上传送带与加速板；
+    - GimmickSystem 在机器人未步进时可正常用传送带运送，且不截停高速滑行中的炸弹。
+  - scripts/entities/pickup.gd & pickup_system.gd：
+    - 新增 Pickup.Type.KICK（场上存活 26 秒，高于基础道具 15 秒；刷新概率 14%、场上最多同时 1 个，
+      全员解锁后不再刷出；拾取解锁 actor.can_kick）。
+  - scripts/entities/token.gd & token_system.gd & player.gd & match_hud.gd：
+    - Token 新增高速直线滑行状态（420 px/s，带动态拉伸动画），遇到硬墙/木箱/石块/关闭滑门/其他炸弹/存活角色即停在碰撞前一格，引信照常计时；
+    - Player 的 Space 保持纯放弹；顶住相邻炸弹（需已拾取手套）或可推石块行走 0.12 秒自动触发踢弹或推石；
+    - HUD 右侧底栏实时显示踢弹手套解锁状态，操作提示同步更新为“SPACE 放置 Token”。
+  - tests/bnb_audit_and_feel_test.gd：
+    - 扩展至 65 项自动化测试，覆盖机器人通行传送带、踢弹道具长存活/去重、拾取前不可踢、拾取后顶撞踢飞撞墙停止。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - 65 项自动化测试全部通过（65/65 PASS），0 错误、0 泄漏。
+
+- 验证方式：
+  Godot 4.7.2 headless 执行 res://tests/bnb_audit_and_feel_test.tscn。
+
+- 下一步：
+  请用户在编辑器中进入阶梯花圃与星叶广场试玩机器人传送带通行及踢弹手套远程踢弹玩法。
+---
+[2026-11-21 08:56 +0800] 放宽踢弹对齐容差、新增护盾花瓣道具、1.5 秒开局倒计时与漂浮提示文字
+
+- 本轮目标：
+  1) 修复角色与炸弹未严格水平/垂直对齐时踢不动炸弹的 Bug；
+  2) 新增「护盾花瓣」道具（自生成淡紫花瓣护盾图标）与抵挡一次爆炸机制；
+  3) 新增 1.5 秒「3-2-1-开战！」开局短倒计时；
+  4) 新增扣血/拾取道具时的角色头顶漂浮提示文字。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    - 锁定 TOKEN_KICK_ALIGN_TOLERANCE_PX(30.0)、PICKUP_SHIELD_LIFETIME_SECONDS(22.0)、
+      PICKUP_SHIELD_SPAWN_CHANCE(0.14)、MATCH_START_COUNTDOWN_SECONDS(1.5)。
+  - art/pickups/pickup_shield.png：
+    - 生成并处理 48×48 淡紫粉彩花瓣晶体护盾圆徽章图标。
+  - scripts/entities/player.gd & token_system.gd：
+    - 新增物理碰撞直检与 TOKEN_KICK_ALIGN_TOLERANCE_PX(30px) 放宽对齐查找，并在面向可踢炸弹/石块时禁止拐角自动侧滑绕开，彻底解决偏心踢不动炸弹问题；
+    - Player 新增 has_shield 状态、角色周身淡紫花瓣结界光环绘制与抵挡一次爆炸扣血（并触发 1.5s 无敌与「护盾抵挡!」飘字）。
+  - scripts/entities/pickup.gd & pickup_system.gd：
+    - 新增 Pickup.Type.SHIELD（14% 稀缺刷新、场上单枚去重、22 秒存活）；
+    - 拾取五种道具时分别发出「+范围 / +容量 / +移速 / 踢弹! / 护盾!」彩色漂浮文字事件。
+  - scripts/entities/floating_text.gd & scripts/autoload/events.gd：
+    - 新增 FloatingText 弹跳上浮淡出飘字组件与 Events.floating_text_requested 信号。
+  - scripts/entities/match_controller.gd & match_hud.gd：
+    - 新增 1.5 秒「3 → 2 → 1 → 开战！」开局倒计时弹窗（倒计时期间锁定角色控制、展示初始道具与出生点，倒计时结束自动解锁开打）；
+    - HUD 右侧底栏同步显示「护盾生效 / 踢弹已解锁」状态徽标。
+  - tests/bnb_audit_and_feel_test.gd：
+    - 扩展至 73 项自动化测试，覆盖偏心 16px 踢弹、护盾花瓣生成与抵伤、1.5 秒开局倒计时锁控/解锁及漂浮文字生成。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - 73 项自动化测试全部通过（73/73 PASS），0 错误、0 泄漏。
+
+- 验证方式：
+  Godot 4.7.2 headless 执行 res://tests/bnb_audit_and_feel_test.tscn。
+
+- 下一步：
+  请用户在编辑器中试玩开局 3-2-1 倒计时、护盾花瓣、偏心踢弹与漂浮提示效果。
+---
+
+---
+[2026-11-21 09:26 +0800] 显眼角色护盾泡泡 + 激光枪道具与直线穿透光束
+
+- 本轮目标：
+  1) 将护盾效果做成套在角色最上层的显眼护盾泡泡，直观展示且可抵挡 1 次扣血；
+  2) 新增“激光枪”道具（自定义粉彩水晶射线枪圆标素材），拾取后按空格改为沿面朝方向发射直线穿透激光，路径上所有其他角色均受伤害。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    新增 PICKUP_LASER_LIFETIME_SECONDS(24.0)、PICKUP_LASER_SPAWN_CHANCE(0.14)、
+    LASER_MAX_CHARGES(3)、LASER_COOLDOWN_SECONDS(0.35)。
+  - art/pickups/pickup_laser.png：
+    生成并导出 48×48 透明背景粉彩天青水晶激光枪圆形徽章素材，与现有道具配色完全区隔。
+  - scripts/entities/shield_bubble.gd & scripts/entities/player.gd & scripts/ai/bot.gd：
+    新建前景护盾泡泡节点 ShieldBubble（z_index=2 渲染在角色精灵前方），含半透明紫蓝护盾球、双层发光描边、
+    高光弧、4 片环绕光瓣与右上角迷你护盾徽章；挂载至 Player 与 Bot 并实时同步显隐，护盾破除后立即消失并免除本次掉血。
+  - scripts/entities/laser_beam.gd & scripts/entities/token_system.gd & scripts/entities/match_controller.gd：
+    新建 LaserBeam（z_index=24）三层光束+枪口闪光+末端冲击波特效；
+    TokenSystem 新增 fire_laser() 与 laser_fired 信号：沿面朝方向直线穿透直至硬墙/石块/关闭滑门，
+    击碎首个木箱、引爆沿途炸弹、并对路径上全部其他存活角色结算受击（护盾优先抵挡）；发射附带轻震屏与音效。
+  - scripts/entities/pickup.gd & scripts/entities/pickup_system.gd & scripts/entities/match_hud.gd：
+    接入 Pickup.Type.LASER（场上最多 1 个、存在 24 秒、拾取补满 3 发并弹出“激光枪 ×3!”飘字）；
+    玩家持有激光弹药时按 Space 改为发射激光而非放置炸弹，用尽自动恢复普通放弹；
+    HUD 右下角同步显示“激光×N”状态徽章与动态空格提示“SPACE 发射激光 (×N)”。
+  - tests/bnb_audit_and_feel_test.gd：
+    新增 9 项专项自动化测试覆盖前景护盾泡泡显隐、激光枪刷新/拾取/飘字、空格发射激光不放弹、
+    同时命中多名敌人（含破除敌方护盾不扣血）、击碎木箱与弹药耗尽恢复放弹。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe，待试玩确认后再统一打包。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - Godot 4.7.2 headless 资源导入与类注册：0 错误、0 警告。
+  - 全套自动化测试 res://tests/bnb_audit_and_feel_test.tscn：82/82 全部 PASS，0 错误、0 泄漏。
+
+- 验证方式：
+  Godot 4.7.2 headless 导入后，使用独立 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn，全部 82 项断言通过。
+
+- 下一步：
+  请用户在编辑器试玩验证护盾泡泡观感与激光枪手感，确认后可按需微调激光弹药数/冷却或重新打包 Windows 版本。
+
+---
+[2026-11-21 13:36 +0800] 四角色开局天赋、稀有道具“回血花蜜”与 AI 激光/踢弹能力
+
+- 本轮目标：
+  1) 为四位角色配置一眼看懂且不破坏平衡的开局小天赋，并在选人界面清晰展示；
+  2) 新增稀有道具“回血花蜜”（回复 1 滴血，不超过上限，仅在场上有残血角色时刷新）；
+  3) 让机器人 AI 能够主动瞄准发射激光枪，以及在解围或进攻时主动踢出炸弹。
+
+- 完成项：
+  - docs/DESIGN.md & scripts/core/constants.gd：
+    新增 TALENT_GPT_RANGE_BONUS(2，对应 +1 格单向爆炸长度)、TALENT_DEEPSEEK_SPEED_BONUS(18.0)、
+    PICKUP_HEAL_LIFETIME_SECONDS(24.0)、PICKUP_HEAL_SPAWN_CHANCE(0.14)、BOT_KICK_COOLDOWN_SECONDS(0.50)。
+  - scripts/core/character_catalog.gd & scripts/entities/player.gd & scripts/screens/character_select_screen.gd：
+    四角色接入开局天赋（Claude 稳健：开局自带 1 层护盾；GPT 火力：开局爆炸范围 +1 格；
+    Grok 鬼才：开局自带踢弹能力；DeepSeek 灵动：开局移速更快）；
+    选人界面四张卡片自动挂载 TalentBadge 展示各角色天赋标签与说明。
+  - art/pickups/pickup_heal.png & scripts/entities/pickup.gd & scripts/entities/pickup_system.gd：
+    制作并导入 48×48 透明背景“回血花蜜”粉彩蜂蜜花露瓶圆标素材；
+    接入 Pickup.Type.HEAL（场上最多 1 个、存在 24s、仅在场上有残血存活角色时参与刷新、满血不可拾取、
+    残血拾取回复 +1 生命并弹出“+1 生命!”飘字）。
+  - scripts/ai/bot.gd：
+    Bot 物理帧同步递减激光与踢弹冷却；新增 _try_fire_laser_at_enemy()（四方向直线无遮挡检测到存活敌方时自动转向发射激光）
+    与 _try_kick_adjacent_bomb()（危险中优先踢走紧邻炸弹解围，安全状态下若炸弹滑行直线对准敌方则主动踢弹进攻）。
+  - tests/bnb_audit_and_feel_test.gd：
+    新增 12 项专项测试覆盖选人卡片天赋徽章、四角色开局天赋、回血花蜜刷新/拾取/回血规则，以及 AI 主动发射激光与踢弹进攻。
+
+- 未完成项：
+  - 未重新导出 build/windows/TokenGarden.exe。
+  - 未自动提交 Git。
+
+- Bug 检查结论：
+  - Godot 4.7.2 headless 导入与全局类注册：0 错误。
+  - 全套自动化测试 res://tests/bnb_audit_and_feel_test.tscn：94/94 全部 PASS，0 错误、0 泄漏。
+
+- 验证方式：
+  Godot 4.7.2 headless 导入后，以独立 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn，全部 94 项断言通过。
+
+- 下一步：
+  请用户在编辑器中试玩体验四角色不同开局流派、决赛圈抢回血花蜜以及 AI 激光/踢弹博弈，确认后可继续下一批迭代或统一打包 Windows 版本。

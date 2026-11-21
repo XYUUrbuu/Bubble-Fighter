@@ -1,3 +1,44 @@
-[gd_scene format=3]
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/entities/match_controller.gd" id="1_controller"]
+[ext_resource type="PackedScene" path="res://scenes/match/board.tscn" id="2_board"]
+[ext_resource type="PackedScene" path="res://scenes/match/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scripts/entities/token_system.gd" id="4_tokens"]
+[ext_resource type="PackedScene" path="res://scenes/ui/match_hud.tscn" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/entities/pickup_system.gd" id="6_pickups"]
+[ext_resource type="PackedScene" path="res://scenes/match/bot.tscn" id="7_bot"]
+[ext_resource type="Script" path="res://scripts/entities/gimmick_system.gd" id="8_gimmicks"]
 
 [node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_controller")
+
+[node name="Board" parent="." instance=ExtResource("2_board")]
+position = Vector2(249, 55)
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="BotGPT" parent="." instance=ExtResource("7_bot")]
+character_id = &"gpt"
+
+[node name="BotGrok" parent="." instance=ExtResource("7_bot")]
+character_id = &"grok"
+
+[node name="BotDeepSeek" parent="." instance=ExtResource("7_bot")]
+character_id = &"deepseek"
+
+[node name="TokenSystem" type="Node2D" parent="."]
+script = ExtResource("4_tokens")
+
+[node name="GimmickSystem" type="Node2D" parent="."]
+script = ExtResource("8_gimmicks")
+
+[node name="PickupSystem" type="Node2D" parent="."]
+script = ExtResource("6_pickups")
+
+[node name="MatchHud" parent="." instance=ExtResource("5_hud")]

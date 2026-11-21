@@ -1,0 +1,502 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/map_select_screen.gd" id="1_screen"]
+[ext_resource type="Script" path="res://scripts/screens/map_preview.gd" id="2_preview"]
+[ext_resource type="FontFile" path="res://assets/fonts/SourceHanSansSC-Bold.otf" id="3_bold"]
+[ext_resource type="FontFile" path="res://assets/fonts/SourceHanSansSC-Regular.otf" id="4_regular"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_background"]
+bg_color = Color(0.957, 0.949, 0.902, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_blob"]
+bg_color = Color(0.886, 0.925, 0.827, 1)
+corner_radius_top_left = 350
+corner_radius_top_right = 350
+corner_radius_bottom_right = 350
+corner_radius_bottom_left = 350
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_blob_small"]
+bg_color = Color(0.918, 0.945, 0.855, 1)
+corner_radius_top_left = 280
+corner_radius_top_right = 280
+corner_radius_bottom_right = 280
+corner_radius_bottom_left = 280
+anti_aliasing = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_preview"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.988, 0.98, 0.945, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+anti_aliasing = true
+
+[node name="MapSelectScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Background" type="Panel" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_background")
+
+[node name="GreenBlobTopRight" type="Panel" parent="."]
+layout_mode = 0
+offset_left = 820.0
+offset_top = -320.0
+offset_right = 1520.0
+offset_bottom = 380.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_blob")
+
+[node name="GreenBlobBottomLeft" type="Panel" parent="."]
+layout_mode = 0
+offset_left = -280.0
+offset_top = 580.0
+offset_right = 320.0
+offset_bottom = 1180.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_blob_small")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 52
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 52
+theme_override_constants/margin_bottom = 34
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="VBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Crumb" type="Label" parent="Margin/Layout/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 16
+text = "Token 花园  /  本地对局"
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/Layout/Header"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="Margin/Layout/Header/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 40
+text = "选择地图"
+
+[node name="Spacer" type="Control" parent="Margin/Layout/Header/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="CharacterBlock" type="HBoxContainer" parent="Margin/Layout/Header/HeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RoleCaption" type="Label" parent="Margin/Layout/Header/HeaderRow/CharacterBlock"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.545, 0.576, 0.529, 1)
+theme_override_font_sizes/font_size = 16
+text = "出战角色"
+
+[node name="CharacterName" type="Label" parent="Margin/Layout/Header/HeaderRow/CharacterBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 26
+text = "Claude"
+
+[node name="CharacterPortrait" type="TextureRect" parent="Margin/Layout/Header/HeaderRow/CharacterBlock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Cards" type="GridContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/h_separation = 42
+theme_override_constants/v_separation = 34
+columns = 2
+
+[node name="MapCard_garden_arena" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 206)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_garden_arena"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 24
+text = "花园竞技场"
+
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 15
+text = "石柱间布满木箱，中央十字路贯穿草坪。"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.28, 0.4, 0.3, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MapCard_rose_corridor" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 206)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 24
+text = "蔷薇回廊"
+
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 15
+text = "穿过拱门横跨回廊，趁滑门开启时抢进中庭。"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.28, 0.4, 0.3, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MapCard_terraced_nursery" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 206)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 24
+text = "阶梯花圃"
+
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 15
+text = "把 Token 放在传送带，借带尾的加速板撤离。"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.28, 0.4, 0.3, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MapCard_starleaf_plaza" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 206)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(208, 176)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 24
+text = "星叶广场"
+
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 15
+text = "推石块挡住爆炸，再从两翼的加速板绕后。"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.28, 0.4, 0.3, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Actions" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="BackButton" type="Button" parent="Margin/Layout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(210, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 22
+text = "返回角色选择"
+
+[node name="ActionsSpacer" type="Control" parent="Margin/Layout/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="StartButton" type="Button" parent="Margin/Layout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(250, 56)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 22
+text = "开始对局"
