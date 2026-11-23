@@ -1,7 +1,7 @@
 class_name Pickup
 extends Node2D
 
-enum Type { RANGE, CAPACITY, SPEED, KICK, SHIELD, LASER, HEAL }
+enum Type { RANGE, CAPACITY, SPEED, KICK, SHIELD, LASER, HEAL, FREEZE, FIREBALL }
 
 const TEXTURES: Dictionary = {
 	Type.RANGE: preload("res://art/pickups/pickup_range.png"),
@@ -11,6 +11,8 @@ const TEXTURES: Dictionary = {
 	Type.SHIELD: preload("res://art/pickups/pickup_shield.png"),
 	Type.LASER: preload("res://art/pickups/pickup_laser.png"),
 	Type.HEAL: preload("res://art/pickups/pickup_heal.png"),
+	Type.FREEZE: preload("res://art/pickups/pickup_freeze.png"),
+	Type.FIREBALL: preload("res://art/pickups/pickup_fireball.png"),
 }
 const GLOW_COLORS: Dictionary = {
 	Type.RANGE: Color(1.0, 0.72, 0.42, 0.34),
@@ -20,6 +22,8 @@ const GLOW_COLORS: Dictionary = {
 	Type.SHIELD: Color(0.76, 0.62, 1.0, 0.40),
 	Type.LASER: Color(0.32, 0.90, 1.0, 0.44),
 	Type.HEAL: Color(1.0, 0.76, 0.56, 0.44),
+	Type.FREEZE: Color(0.46, 0.84, 1.0, 0.44),
+	Type.FIREBALL: Color(1.0, 0.48, 0.28, 0.44),
 }
 
 var pickup_type: int
@@ -40,6 +44,10 @@ func setup(pickup_type: int) -> void:
 			lifetime_remaining = Constants.PICKUP_LASER_LIFETIME_SECONDS
 		Type.HEAL:
 			lifetime_remaining = Constants.PICKUP_HEAL_LIFETIME_SECONDS
+		Type.FREEZE:
+			lifetime_remaining = Constants.PICKUP_FREEZE_LIFETIME_SECONDS
+		Type.FIREBALL:
+			lifetime_remaining = Constants.PICKUP_FIREBALL_LIFETIME_SECONDS
 		_:
 			lifetime_remaining = Constants.PICKUP_LIFETIME_SECONDS
 	z_index = 1

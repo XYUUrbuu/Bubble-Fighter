@@ -31,6 +31,8 @@ var _difficulty_buttons: Dictionary = {}
 
 
 func _ready() -> void:
+	_mount_backdrop()
+	_polish_header_and_info_bar()
 	_build_cards()
 	_selected_id = _initial_selection()
 	_refresh_cards()
@@ -41,6 +43,32 @@ func _ready() -> void:
 	_back_button.mouse_entered.connect(_play_hover)
 	_confirm_button.mouse_entered.connect(_play_hover)
 	_confirm_button.grab_focus()
+
+
+func _mount_backdrop() -> void:
+	var backdrop := PastelGardenBackdrop.new()
+	backdrop.name = "PastelGardenBackdrop"
+	add_child(backdrop)
+	move_child(backdrop, 3)
+
+
+func _polish_header_and_info_bar() -> void:
+	var subtitle: Label = get_node_or_null("Margin/Layout/Header/Subtitle") as Label
+	if subtitle != null:
+		subtitle.text = "选择你的出战伙伴，每位角色都拥有专属开局天赋。"
+	var title: Label = get_node_or_null("Margin/Layout/Header/Title") as Label
+	if title != null:
+		title.add_theme_color_override("font_shadow_color", Color(0.62, 0.78, 0.44, 0.34))
+		title.add_theme_constant_override("shadow_offset_y", 3)
+	var info_bar: PanelContainer = get_node_or_null("Margin/Layout/InfoBar") as PanelContainer
+	if info_bar != null:
+		var s := _make_round_style(Color(0.96, 0.97, 0.92, 0.96), 16)
+		s.set_border_width_all(2)
+		s.border_color = Color(0.76, 0.85, 0.68, 1.0)
+		s.shadow_color = Color(0.08, 0.18, 0.12, 0.08)
+		s.shadow_size = 6
+		s.shadow_offset = Vector2(0, 3)
+		info_bar.add_theme_stylebox_override("panel", s)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -169,7 +197,8 @@ func _refresh_cards() -> void:
 		var selected: bool = id == _selected_id
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Column/Footer/Selected")
-		selected_label.text = "已选择" if selected else ""
+		selected_label.text = "✓ 已出战" if selected else ""
+		selected_label.add_theme_color_override("font_color", accent.darkened(0.50))
 	_apply_static_text()
 
 
@@ -292,20 +321,21 @@ func _make_round_style(color: Color, radius: int) -> StyleBoxFlat:
 
 func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.set_corner_radius_all(18)
-	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	style.set_border_width_all(3 if selected else 2)
+	style.anti_aliasing = true
 	if selected:
-		style.bg_color = accent.lerp(CREAM, 0.68)
-		style.border_color = INK
-		style.shadow_color = Color(0.08, 0.18, 0.12, 0.16)
-		style.shadow_size = 6
-		style.shadow_offset = Vector2(0, 3)
+		style.bg_color = accent.lerp(CREAM, 0.66)
+		style.border_color = accent.darkened(0.35)
+		style.shadow_color = Color(accent.r * 0.4, accent.g * 0.4, accent.b * 0.4, 0.28)
+		style.shadow_size = 12
+		style.shadow_offset = Vector2(0, 5)
 	else:
-		style.bg_color = CARD_IDLE
+		style.bg_color = Color(0.965, 0.972, 0.942, 0.96)
 		style.border_color = Color(0.83, 0.87, 0.79, 1.0)
 		style.shadow_color = Color(0.08, 0.18, 0.12, 0.08)
-		style.shadow_size = 2
-		style.shadow_offset = Vector2(0, 1)
+		style.shadow_size = 5
+		style.shadow_offset = Vector2(0, 2)
 	return style
 
 

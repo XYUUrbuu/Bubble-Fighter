@@ -76,12 +76,13 @@ func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void
 
 func _physics_process(delta: float) -> void:
 	_visual_elapsed += delta
+	freeze_remaining = maxf(freeze_remaining - delta, 0.0)
 	_sync_shield_visual()
 	_update_invincibility(delta)
 	update_boost(delta)
 	_laser_cooldown_remaining = maxf(_laser_cooldown_remaining - delta, 0.0)
 	_bot_kick_cooldown = maxf(_bot_kick_cooldown - delta, 0.0)
-	if not alive or not controls_enabled or not _configured:
+	if not alive or not controls_enabled or freeze_remaining > 0.0 or not _configured:
 		_settle_grid_step()
 		velocity = Vector2.ZERO
 		if alive:
@@ -182,7 +183,8 @@ func _should_attempt_bomb() -> bool:
 
 
 func _try_fire_laser_at_enemy() -> bool:
-	if laser_charges <= 0 or _laser_cooldown_remaining > 0.0 or _board == null or _tokens == null:
+	var has_weapon: bool = laser_charges > 0 or freeze_charges > 0 or fireball_charges > 0
+	if not has_weapon or _laser_cooldown_remaining > 0.0 or _board == null or _tokens == null:
 		return false
 	for direction: Vector2i in DIRECTIONS:
 		if not _has_enemy_in_laser_line(direction):
@@ -191,9 +193,17 @@ func _try_fire_laser_at_enemy() -> bool:
 			continue
 		facing_direction = direction
 		_update_animation(false)
-		if _tokens.fire_laser(self, grid_position, direction):
+		if laser_charges > 0 and _tokens.fire_laser(self, grid_position, direction):
 			laser_charges = maxi(laser_charges - 1, 0)
 			_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+			return true
+		if freeze_charges > 0 and _tokens.fire_freeze_ray(self, grid_position, direction):
+			freeze_charges = maxi(freeze_charges - 1, 0)
+			_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+			return true
+		if fireball_charges > 0 and _tokens.fire_fireball_spread(self, global_position, direction):
+			fireball_charges = maxi(fireball_charges - 1, 0)
+			_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
 			return true
 	return false
 

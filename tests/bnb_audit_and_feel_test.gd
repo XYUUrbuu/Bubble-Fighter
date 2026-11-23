@@ -1,6 +1,7 @@
 extends Node
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
+const TITLE_SCENE: PackedScene = preload("res://scenes/screens/title_screen.tscn")
 const CHAR_SELECT_SCENE: PackedScene = preload("res://scenes/screens/character_select_screen.tscn")
 const MAP_SELECT_SCENE: PackedScene = preload("res://scenes/screens/map_select_screen.tscn")
 
@@ -82,6 +83,7 @@ func _run() -> void:
 	await _test_themed_tiles_and_stone_push_boost_pad_guard()
 	await _test_persistent_player_ghost_and_garden_events()
 	await _test_gold_rush_mode()
+	await _test_revive_scale_and_new_offensive_weapons()
 	await _test_gpt_up_walk_sprites_clean()
 	await _test_live_four_maps_no_errors()
 	_finish()
@@ -946,6 +948,8 @@ func _test_oversight_fixes_mega_merge_and_ghost_revenge() -> void:
 		and Audio.SFX_CUES.has(&"stone_drop")
 		and Audio.SFX_CUES.has(&"fuse_merge")
 		and Audio.SFX_CUES.has(&"ghost_revive")
+		and Audio.SFX_CUES.has(&"freeze")
+		and Audio.SFX_CUES.has(&"fireball")
 	)
 	_check(sfx_ok, "dedicated-sfx-cues-registered")
 
@@ -962,6 +966,8 @@ func _test_oversight_fixes_mega_merge_and_ghost_revenge() -> void:
 				Pickup.Type.SHIELD: expected = Constants.PICKUP_SHIELD_LIFETIME_SECONDS
 				Pickup.Type.LASER: expected = Constants.PICKUP_LASER_LIFETIME_SECONDS
 				Pickup.Type.HEAL: expected = Constants.PICKUP_HEAL_LIFETIME_SECONDS
+				Pickup.Type.FREEZE: expected = Constants.PICKUP_FREEZE_LIFETIME_SECONDS
+				Pickup.Type.FIREBALL: expected = Constants.PICKUP_FIREBALL_LIFETIME_SECONDS
 			if not is_equal_approx(pk.lifetime_remaining, expected):
 				all_pickups_full_life = false
 	_check(cd_main.countdown_active and all_pickups_full_life, "pickup-lifetime-paused-during-countdown")
@@ -1388,6 +1394,157 @@ func _test_gold_rush_mode() -> void:
 
 	Session.set_game_mode(&"survival")
 	await _close_main(main)
+
+
+func _test_revive_scale_and_new_offensive_weapons() -> void:
+	Session.set_game_mode(&"survival")
+	var main: MatchController = await _open_main(&"garden_arena", true)
+	var player: Player = main.player
+	var bot: Player = main.actors[1]
+	var base_scale: Vector2 = player._base_sprite_scale
+
+	# 1. 预先清理测试直道，再验证淘汰后等缩小时长结束复活，角色精灵比例与透明度完全恢复（修复复活变小 Bug）
+	for y: int in range(5, 10):
+		for x: int in range(5, 12):
+			main.board.grid.set_cell(Vector2i(x, y), Grid.CellType.FLOOR)
+	main.board.sync_grid()
+	for old_cell: Vector2i in main.pickup_system.get_pickup_cells():
+		main.pickup_system.remove_pickup_at(old_cell)
+
+	player.has_shield = false
+	player.invincible_remaining = 0.0
+	player.health = 1
+	player.take_damage()
+	await _wait_physics(28)
+	var shrunk_scale: float = player._sprite.scale.x
+	player.revive_from_ghost(Vector2i(7, 7))
+	await _wait_physics(2)
+	_check(
+		shrunk_scale < base_scale.x * 0.6 and player._sprite.scale.is_equal_approx(base_scale) and player._sprite.modulate.a >= 0.99,
+		"revive-from-ghost-restores-sprite-scale",
+		"shrunk=%.3f restored=%s base=%s alpha=%.2f" % [shrunk_scale, str(player._sprite.scale), str(base_scale), player._sprite.modulate.a]
+	)
+
+	player.has_shield = false
+	player.invincible_remaining = 0.0
+	player.health = 1
+	player.take_damage()
+	await _wait_physics(28)
+	player.respawn_in_gold_rush(Vector2i(1, 1))
+	await _wait_physics(2)
+	_check(
+		player._sprite.scale.is_equal_approx(base_scale) and player._sprite.modulate.a >= 0.99 and player.visible,
+		"respawn-gold-rush-restores-sprite-scale",
+		"restored=%s base=%s alpha=%.2f" % [str(player._sprite.scale), str(base_scale), player._sprite.modulate.a]
+	)
+
+	# 2. 摆好玩家与机器人用于攻击性武器测试
+	player.teleport_to(Vector2i(5, 7))
+	player.facing_direction = Vector2i.RIGHT
+	bot.teleport_to(Vector2i(8, 7))
+	bot.has_shield = false
+	bot.invincible_remaining = 0.0
+	bot.health = 3
+
+	# 3. 寒冰射线道具：生成、拾取、发射命中扣血并冰冻 2.2s
+	var freeze_spawned: bool = main.pickup_system.spawn_pickup(Vector2i(6, 7), Pickup.Type.FREEZE)
+	var freeze_pickup: Pickup = main.pickup_system._pickups.get(Vector2i(6, 7)) as Pickup
+	_check(
+		freeze_spawned and freeze_pickup != null and is_equal_approx(freeze_pickup.lifetime_remaining, Constants.PICKUP_FREEZE_LIFETIME_SECONDS),
+		"pickup-freeze-spawns-with-24s-lifetime"
+	)
+	player.teleport_to(Vector2i(6, 7))
+	main.pickup_system._collect_pickups()
+	_check(
+		player.freeze_charges == Constants.FREEZE_MAX_CHARGES,
+		"pickup-freeze-grants-charges",
+		"charges=%d" % player.freeze_charges
+	)
+	player.facing_direction = Vector2i.RIGHT
+	player._laser_cooldown_remaining = 0.0
+	Input.action_press(&"place_token")
+	await _wait_physics(2)
+	Input.action_release(&"place_token")
+	await _wait_physics(2)
+	_check(
+		player.freeze_charges == Constants.FREEZE_MAX_CHARGES - 1
+		and bot.health == 2
+		and bot.freeze_remaining > 1.5
+		and bot._ice_overlay != null
+		and bot._ice_overlay.visible,
+		"freeze-ray-damages-and-freezes-enemy",
+		"charges=%d bot_hp=%d freeze=%.2f" % [player.freeze_charges, bot.health, bot.freeze_remaining]
+	)
+	# 验证被冰冻时玩家无法移动
+	player.apply_freeze(1.0)
+	var frozen_pos: Vector2 = player.global_position
+	Input.action_press(&"move_right")
+	await _wait_physics(8)
+	Input.action_release(&"move_right")
+	_check(
+		player.global_position.distance_to(frozen_pos) < 0.5,
+		"frozen-actor-cannot-move",
+		"delta=%.2f" % player.global_position.distance_to(frozen_pos)
+	)
+	player.freeze_remaining = 0.0
+	player.freeze_charges = 0
+
+	# 4. 炎爆三连火球道具：生成、拾取、发射生成 3 颗火球并破箱伤敌
+	main.board.grid.set_cell(Vector2i(8, 7), Grid.CellType.CRATE)
+	main.board.sync_grid()
+	bot.freeze_remaining = 0.0
+	bot.invincible_remaining = 0.0
+	bot.has_shield = false
+	bot.health = 3
+	bot.teleport_to(Vector2i(8, 6))
+	var fb_spawned: bool = main.pickup_system.spawn_pickup(Vector2i(6, 7), Pickup.Type.FIREBALL)
+	var fb_pickup: Pickup = main.pickup_system._pickups.get(Vector2i(6, 7)) as Pickup
+	_check(
+		fb_spawned and fb_pickup != null and is_equal_approx(fb_pickup.lifetime_remaining, Constants.PICKUP_FIREBALL_LIFETIME_SECONDS),
+		"pickup-fireball-spawns-with-24s-lifetime"
+	)
+	player.teleport_to(Vector2i(6, 7))
+	main.pickup_system._collect_pickups()
+	_check(
+		player.fireball_charges == Constants.FIREBALL_MAX_CHARGES,
+		"pickup-fireball-grants-charges",
+		"charges=%d" % player.fireball_charges
+	)
+	player.facing_direction = Vector2i.RIGHT
+	player._laser_cooldown_remaining = 0.0
+	Input.action_press(&"place_token")
+	await _wait_physics(2)
+	Input.action_release(&"place_token")
+	var fb_count: int = 0
+	for child: Node in main.token_system.get_children():
+		if child is FireballProjectile:
+			fb_count += 1
+	await _wait_physics(35)
+	_check(
+		fb_count == 3
+		and main.board.grid.get_cell(Vector2i(8, 7)) == Grid.CellType.FLOOR
+		and bot.health == 2,
+		"fireball-spread-spawns-3-breaks-crate-and-hits-enemy",
+		"fb_count=%d crate=%d bot_hp=%d" % [fb_count, main.board.grid.get_cell(Vector2i(8, 7)), bot.health]
+	)
+	await _close_main(main)
+
+	# 5. 全界面粉彩动态背景挂载验证（Title / CharacterSelect / MapSelect）
+	for entry: Array in [
+		[TITLE_SCENE, "title"],
+		[CHAR_SELECT_SCENE, "character-select"],
+		[MAP_SELECT_SCENE, "map-select"],
+	]:
+		var packed: PackedScene = entry[0] as PackedScene
+		var tag: String = String(entry[1])
+		var screen: Control = packed.instantiate() as Control
+		get_tree().root.add_child(screen)
+		await _wait_physics(3)
+		var bg: Node = screen.get_node_or_null("PastelGardenBackdrop")
+		_check(bg is PastelGardenBackdrop, "ui-backdrop-mounted-" + tag)
+		screen.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
 
 
 func _test_gpt_up_walk_sprites_clean() -> void:

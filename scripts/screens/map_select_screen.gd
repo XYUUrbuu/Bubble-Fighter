@@ -49,6 +49,7 @@ var _mode_buttons: Dictionary = {}
 
 
 func _ready() -> void:
+	_mount_backdrop()
 	_build_cards()
 	_selected_id = _initial_selection()
 	_refresh_cards()
@@ -61,6 +62,17 @@ func _ready() -> void:
 	_start_button.pressed.connect(_on_start_pressed)
 	_back_button.mouse_entered.connect(_play_hover)
 	_start_button.mouse_entered.connect(_play_hover)
+
+
+func _mount_backdrop() -> void:
+	var backdrop := PastelGardenBackdrop.new()
+	backdrop.name = "PastelGardenBackdrop"
+	add_child(backdrop)
+	move_child(backdrop, 3)
+	var title: Label = get_node_or_null("Margin/Layout/Header/HeaderRow/TitleLabel") as Label
+	if title != null:
+		title.add_theme_color_override("font_shadow_color", Color(0.62, 0.78, 0.44, 0.34))
+		title.add_theme_constant_override("shadow_offset_y", 3)
 
 
 func _apply_random_layout_hint() -> void:
@@ -98,7 +110,8 @@ func _build_cards() -> void:
 		var name_label: Label = card.get_node("Margin/Body/Column/Name")
 		var description_label: Label = card.get_node("Margin/Body/Column/Description")
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.custom_minimum_size = Vector2(64.0, 24.0)
+		selected_label.custom_minimum_size = Vector2(72.0, 24.0)
+		selected_label.add_theme_font_override("font", FONT_BOLD)
 		name_label.text = String(info.get("display_name", String(id)))
 		description_label.text = String(info.get("description", ""))
 
@@ -147,7 +160,7 @@ func _refresh_cards() -> void:
 		var selected: bool = id == _selected_id
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.text = "已选择" if selected else ""
+		selected_label.text = "✓ 已选择" if selected else ""
 		selected_label.add_theme_color_override("font_color", accent.darkened(0.55))
 
 
@@ -231,9 +244,18 @@ func _refresh_difficulty_buttons() -> void:
 		var fg: Color = INK if active else MUTED_INK
 		btn.add_theme_font_override("font", FONT_BOLD)
 		btn.add_theme_font_size_override("font_size", 16)
-		btn.add_theme_stylebox_override("normal", _make_round_style(bg, 10))
-		btn.add_theme_stylebox_override("hover", _make_round_style(hover_bg, 10))
-		btn.add_theme_stylebox_override("pressed", _make_round_style(GRASS.darkened(0.08), 10))
+		btn.add_theme_stylebox_override(
+			"normal",
+			_make_pill_style(bg, 10, INK if active else Color(0.76, 0.82, 0.72, 1.0), active),
+		)
+		btn.add_theme_stylebox_override(
+			"hover",
+			_make_pill_style(hover_bg, 10, INK, active),
+		)
+		btn.add_theme_stylebox_override(
+			"pressed",
+			_make_pill_style(GRASS.darkened(0.08), 10, INK, true),
+		)
 		btn.add_theme_color_override("font_color", fg)
 		btn.add_theme_color_override("font_hover_color", INK)
 		btn.add_theme_color_override("font_pressed_color", INK)
@@ -299,9 +321,18 @@ func _refresh_mode_buttons() -> void:
 		var fg: Color = INK if active else MUTED_INK
 		btn.add_theme_font_override("font", FONT_BOLD)
 		btn.add_theme_font_size_override("font_size", 16)
-		btn.add_theme_stylebox_override("normal", _make_round_style(bg, 12))
-		btn.add_theme_stylebox_override("hover", _make_round_style(hover_bg, 12))
-		btn.add_theme_stylebox_override("pressed", _make_round_style(active_col.darkened(0.08), 12))
+		btn.add_theme_stylebox_override(
+			"normal",
+			_make_pill_style(bg, 12, INK if active else Color(0.76, 0.82, 0.72, 1.0), active),
+		)
+		btn.add_theme_stylebox_override(
+			"hover",
+			_make_pill_style(hover_bg, 12, INK, active),
+		)
+		btn.add_theme_stylebox_override(
+			"pressed",
+			_make_pill_style(active_col.darkened(0.08), 12, INK, true),
+		)
 		btn.add_theme_color_override("font_color", fg)
 		btn.add_theme_color_override("font_hover_color", INK)
 		btn.add_theme_color_override("font_pressed_color", INK)
@@ -333,26 +364,43 @@ func _make_round_style(color: Color, radius: int) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(radius)
+	style.set_border_width_all(2)
+	style.border_color = color.darkened(0.24)
+	style.shadow_color = Color(0.06, 0.16, 0.11, 0.16)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+
+func _make_pill_style(color: Color, radius: int, border: Color, elevated: bool) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(2)
+	style.border_color = border
+	style.shadow_color = Color(0.08, 0.18, 0.12, 0.14 if elevated else 0.05)
+	style.shadow_size = 5 if elevated else 2
+	style.shadow_offset = Vector2(0, 2 if elevated else 1)
 	return style
 
 
 func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(20)
 	# 选中与未选中保持完全一致的边框宽度，确保切换地图时介绍框与文字位置、换行零变化。
 	style.set_border_width_all(3)
 	if selected:
-		style.bg_color = accent.lerp(CREAM, 0.68)
+		style.bg_color = accent.lerp(CREAM, 0.72)
 		style.border_color = INK
-		style.shadow_color = Color(0.08, 0.18, 0.12, 0.16)
-		style.shadow_size = 6
-		style.shadow_offset = Vector2(0, 3)
+		style.shadow_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.24)
+		style.shadow_size = 10
+		style.shadow_offset = Vector2(0, 5)
 	else:
-		style.bg_color = CARD_IDLE
-		style.border_color = Color(0.83, 0.87, 0.79, 1.0)
-		style.shadow_color = Color(0.08, 0.18, 0.12, 0.08)
-		style.shadow_size = 2
-		style.shadow_offset = Vector2(0, 1)
+		style.bg_color = Color(0.985, 0.975, 0.945, 0.95)
+		style.border_color = Color(0.80, 0.85, 0.76, 1.0)
+		style.shadow_color = Color(0.08, 0.18, 0.12, 0.09)
+		style.shadow_size = 4
+		style.shadow_offset = Vector2(0, 2)
 	return style
 
 

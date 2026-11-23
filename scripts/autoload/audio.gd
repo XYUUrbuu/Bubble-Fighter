@@ -24,6 +24,8 @@ const SFX_CUES: Array[StringName] = [
 	&"stone_drop",
 	&"fuse_merge",
 	&"ghost_revive",
+	&"freeze",
+	&"fireball",
 ]
 const UI_CUES: Array[StringName] = [&"ui_hover", &"ui_confirm"]
 const MUSIC_CUES: Array[StringName] = [&"menu", &"match", &"final_30", &"victory", &"draw"]

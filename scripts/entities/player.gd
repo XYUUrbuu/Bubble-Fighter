@@ -26,6 +26,9 @@ var boost_remaining: float = 0.0
 var can_kick: bool = false
 var has_shield: bool = false
 var laser_charges: int = 0
+var freeze_charges: int = 0
+var fireball_charges: int = 0
+var freeze_remaining: float = 0.0
 var is_ghost: bool = false
 var event_speed_scale: float = 1.0
 # 逐格移动状态仅供 Bot 沿格路径使用；玩家本体走 CharacterBody2D 连续移动。
@@ -46,6 +49,9 @@ var _push_intent_elapsed: float = 0.0
 var _hurt_flash_remaining: float = 0.0
 var _visual_elapsed: float = 0.0
 var _shield_bubble: ShieldBubble = null
+var _ice_overlay: IceCubeOverlay = null
+var _base_sprite_scale: Vector2 = Vector2.ONE
+var _elimination_tween: Tween = null
 var _pending_attacker: Node2D = null
 var _pending_attack_was_ghost: bool = false
 var _default_collision_layer: int = 0
@@ -58,9 +64,14 @@ func _ready() -> void:
 	z_index = 3
 	_default_collision_layer = collision_layer
 	_default_collision_mask = collision_mask
+	if _sprite != null:
+		_base_sprite_scale = _sprite.scale
 	_shield_bubble = ShieldBubble.new()
 	_shield_bubble.name = "ShieldBubble"
 	add_child(_shield_bubble)
+	_ice_overlay = IceCubeOverlay.new()
+	_ice_overlay.name = "IceCubeOverlay"
+	add_child(_ice_overlay)
 	if not _character_applied:
 		apply_character(Session.selected_character_id)
 	if _sprite.sprite_frames != null and not _sprite.is_playing():
@@ -170,6 +181,40 @@ func set_pending_attacker(attacker: Node2D, via_ghost: bool = false) -> void:
 	_pending_attack_was_ghost = via_ghost
 
 
+func equip_weapon(pickup_type: int) -> void:
+	laser_charges = 0
+	freeze_charges = 0
+	fireball_charges = 0
+	match pickup_type:
+		Pickup.Type.LASER:
+			laser_charges = Constants.LASER_MAX_CHARGES
+		Pickup.Type.FREEZE:
+			freeze_charges = Constants.FREEZE_MAX_CHARGES
+		Pickup.Type.FIREBALL:
+			fireball_charges = Constants.FIREBALL_MAX_CHARGES
+
+
+func apply_freeze(duration: float) -> void:
+	if not alive or duration <= 0.0:
+		return
+	freeze_remaining = maxf(freeze_remaining, duration)
+	_sync_shield_visual()
+	Events.floating_text_requested.emit(global_position, "冰冻!", Color(0.56, 0.90, 1.0))
+
+
+func _restore_living_visuals() -> void:
+	if _elimination_tween != null and _elimination_tween.is_running():
+		_elimination_tween.kill()
+	_elimination_tween = null
+	freeze_remaining = 0.0
+	visible = true
+	modulate = Color.WHITE
+	scale = Vector2.ONE
+	if _sprite != null:
+		_sprite.scale = _base_sprite_scale
+		_sprite.modulate = Color.WHITE
+
+
 func revive_from_ghost(cell: Vector2i) -> void:
 	is_ghost = false
 	alive = true
@@ -177,9 +222,7 @@ func revive_from_ghost(cell: Vector2i) -> void:
 	has_shield = false
 	invincible_remaining = Constants.GHOST_REVIVE_INVINCIBILITY_SECONDS
 	controls_enabled = true
-	visible = true
-	modulate = Color.WHITE
-	scale = Vector2.ONE
+	_restore_living_visuals()
 	collision_layer = _default_collision_layer if _default_collision_layer != 0 else 2
 	collision_mask = _default_collision_mask if _default_collision_mask != 0 else 5
 	teleport_to(cell)
@@ -202,9 +245,7 @@ func respawn_in_gold_rush(cell: Vector2i) -> void:
 	has_shield = character_id == &"claude"
 	invincible_remaining = Constants.GOLD_RUSH_RESPAWN_INVINCIBILITY_SECONDS
 	controls_enabled = true
-	visible = true
-	modulate = Color.WHITE
-	scale = Vector2.ONE
+	_restore_living_visuals()
 	collision_layer = _default_collision_layer if _default_collision_layer != 0 else 2
 	collision_mask = _default_collision_mask if _default_collision_mask != 0 else 5
 	teleport_to(cell)
@@ -264,8 +305,9 @@ func _physics_process(delta: float) -> void:
 	push_cooldown_remaining = maxf(push_cooldown_remaining - delta, 0.0)
 	_place_buffer_remaining = maxf(_place_buffer_remaining - delta, 0.0)
 	_laser_cooldown_remaining = maxf(_laser_cooldown_remaining - delta, 0.0)
+	freeze_remaining = maxf(freeze_remaining - delta, 0.0)
 	velocity = Vector2.ZERO
-	if not alive or not controls_enabled or _board == null or _board.grid == null or _tokens == null:
+	if not alive or not controls_enabled or freeze_remaining > 0.0 or _board == null or _board.grid == null or _tokens == null:
 		if alive:
 			_update_animation(false)
 		return
@@ -290,19 +332,32 @@ func _physics_process(delta: float) -> void:
 func _sync_shield_visual() -> void:
 	if _shield_bubble != null:
 		_shield_bubble.visible = alive and has_shield
+	if _ice_overlay != null:
+		_ice_overlay.visible = alive and freeze_remaining > 0.0
 
 
 func _handle_token_and_push_input() -> void:
-	# 持有激光枪时按 Space 向前发射穿透激光，否则保持纯粹放弹。
+	# 持有攻击性武器（激光 / 寒冰 / 炎爆）时按 Space 优先释放武器，用尽恢复普通放弹。
+	var has_active_weapon: bool = laser_charges > 0 or freeze_charges > 0 or fireball_charges > 0
 	if Input.is_action_just_pressed(&"place_token"):
 		if laser_charges > 0:
 			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_laser(self, grid_position, facing_direction):
 				laser_charges -= 1
 				_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
 			return
+		if freeze_charges > 0:
+			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_freeze_ray(self, grid_position, facing_direction):
+				freeze_charges -= 1
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+			return
+		if fireball_charges > 0:
+			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_fireball_spread(self, global_position, facing_direction):
+				fireball_charges -= 1
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+			return
 		_place_buffer_remaining = Constants.TOKEN_PLACE_BUFFER_SECONDS
 
-	if _place_buffer_remaining > 0.0 and laser_charges <= 0:
+	if _place_buffer_remaining > 0.0 and not has_active_weapon:
 		if _tokens.try_place_token(grid_position, self, blast_range, token_capacity):
 			_place_buffer_remaining = 0.0
 
@@ -474,12 +529,14 @@ func _play_elimination_visual() -> void:
 	if _sprite == null:
 		visible = false
 		return
+	if _elimination_tween != null and _elimination_tween.is_running():
+		_elimination_tween.kill()
 	_sprite.stop()
-	var fade_tween: Tween = create_tween().set_parallel(true)
-	fade_tween.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
-	fade_tween.tween_property(_sprite, "scale", Vector2(0.2, 0.2), 0.35)
-	fade_tween.tween_property(_sprite, "modulate:a", 0.0, 0.35)
-	fade_tween.chain().tween_callback(_hide_after_elimination)
+	_elimination_tween = create_tween().set_parallel(true)
+	_elimination_tween.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	_elimination_tween.tween_property(_sprite, "scale", Vector2(0.2, 0.2), 0.35)
+	_elimination_tween.tween_property(_sprite, "modulate:a", 0.0, 0.35)
+	_elimination_tween.chain().tween_callback(_hide_after_elimination)
 
 
 func _hide_after_elimination() -> void:

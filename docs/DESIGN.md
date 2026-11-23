@@ -89,6 +89,17 @@
 | `PICKUP_LASER_SPAWN_CHANCE` | `0.14` | 生成随机道具时刷出激光枪的概率 |
 | `LASER_MAX_CHARGES` | `3` | 拾取一次激光枪获得的激光发射次数 |
 | `LASER_COOLDOWN_SECONDS` | `0.35` | 连续发射激光的冷却时长（秒） |
+| `PICKUP_FREEZE_LIFETIME_SECONDS` | `24.0` | 寒冰弹道具在场上的存活时长（秒） |
+| `PICKUP_FREEZE_SPAWN_CHANCE` | `0.14` | 生成随机道具时刷出寒冰弹的概率 |
+| `FREEZE_MAX_CHARGES` | `2` | 拾取一次寒冰弹获得的寒冰射线发射次数 |
+| `FREEZE_DURATION_SECONDS` | `2.2` | 寒冰射线命中后冰冻敌人的时长（秒） |
+| `FREEZE_RANGE_CELLS` | `7` | 寒冰射线最长射程（格） |
+| `PICKUP_FIREBALL_LIFETIME_SECONDS` | `24.0` | 炎爆弹道具在场上的存活时长（秒） |
+| `PICKUP_FIREBALL_SPAWN_CHANCE` | `0.14` | 生成随机道具时刷出炎爆弹的概率 |
+| `FIREBALL_MAX_CHARGES` | `2` | 拾取一次炎爆弹获得的扇形三连火球发射次数 |
+| `FIREBALL_SPEED` | `360.0` | 炎爆火球飞行速度（像素/秒） |
+| `FIREBALL_SPREAD_DEG` | `24.0` | 炎爆三连火球左右散射夹角（度） |
+| `WEAPON_COOLDOWN_SECONDS` | `0.35` | 攻击性武器连续开火冷却时长（秒） |
 
 > **重要**：未列于上表的数值一律视为 **未锁定**，本阶段不得写入 `Constants`，
 > 留待对应系统设计阶段确定。

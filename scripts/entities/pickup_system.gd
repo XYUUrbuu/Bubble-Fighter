@@ -53,7 +53,7 @@ func _spawn_pickup_internal(cell: Vector2i, pickup_type: int, ignore_cap: bool) 
 		return false
 	if not _board.grid.is_walkable(cell):
 		return false
-	if pickup_type < Pickup.Type.RANGE or pickup_type > Pickup.Type.HEAL:
+	if pickup_type < Pickup.Type.RANGE or pickup_type > Pickup.Type.FIREBALL:
 		return false
 	if _pickups.has(cell):
 		return false
@@ -105,6 +105,14 @@ func _roll_random_pickup_type() -> int:
 		threshold += Constants.PICKUP_HEAL_SPAWN_CHANCE
 		if roll < threshold:
 			return Pickup.Type.HEAL
+	if _can_spawn_freeze_pickup():
+		threshold += Constants.PICKUP_FREEZE_SPAWN_CHANCE
+		if roll < threshold:
+			return Pickup.Type.FREEZE
+	if _can_spawn_fireball_pickup():
+		threshold += Constants.PICKUP_FIREBALL_SPAWN_CHANCE
+		if roll < threshold:
+			return Pickup.Type.FIREBALL
 	return _rng.randi_range(Pickup.Type.RANGE, Pickup.Type.SPEED)
 
 
@@ -148,6 +156,28 @@ func _can_spawn_heal_pickup() -> bool:
 			return false
 	for actor: Player in _actors:
 		if is_instance_valid(actor) and actor.alive and actor.health < actor.max_health:
+			return true
+	return false
+
+
+func _can_spawn_freeze_pickup() -> bool:
+	for pickup_value: Variant in _pickups.values():
+		var pickup: Pickup = pickup_value as Pickup
+		if pickup != null and is_instance_valid(pickup) and pickup.pickup_type == Pickup.Type.FREEZE:
+			return false
+	for actor: Player in _actors:
+		if is_instance_valid(actor) and actor.alive and actor.freeze_charges < Constants.FREEZE_MAX_CHARGES:
+			return true
+	return false
+
+
+func _can_spawn_fireball_pickup() -> bool:
+	for pickup_value: Variant in _pickups.values():
+		var pickup: Pickup = pickup_value as Pickup
+		if pickup != null and is_instance_valid(pickup) and pickup.pickup_type == Pickup.Type.FIREBALL:
+			return false
+	for actor: Player in _actors:
+		if is_instance_valid(actor) and actor.alive and actor.fireball_charges < Constants.FIREBALL_MAX_CHARGES:
 			return true
 	return false
 
@@ -201,6 +231,10 @@ func can_actor_collect_cell(actor: Player, cell: Vector2i) -> bool:
 			return actor.laser_charges < Constants.LASER_MAX_CHARGES
 		Pickup.Type.HEAL:
 			return actor.health < actor.max_health
+		Pickup.Type.FREEZE:
+			return actor.freeze_charges < Constants.FREEZE_MAX_CHARGES
+		Pickup.Type.FIREBALL:
+			return actor.fireball_charges < Constants.FIREBALL_MAX_CHARGES
 		_:
 			return false
 
@@ -321,7 +355,7 @@ func _apply_pickup(actor: Player, pickup_type: int) -> bool:
 		Pickup.Type.LASER:
 			if actor.laser_charges >= Constants.LASER_MAX_CHARGES:
 				return false
-			actor.laser_charges = Constants.LASER_MAX_CHARGES
+			actor.equip_weapon(Pickup.Type.LASER)
 			Events.floating_text_requested.emit(
 				actor.global_position,
 				"激光枪 ×%d!" % Constants.LASER_MAX_CHARGES,
@@ -332,6 +366,24 @@ func _apply_pickup(actor: Player, pickup_type: int) -> bool:
 				return false
 			actor.health = mini(actor.health + 1, actor.max_health)
 			Events.floating_text_requested.emit(actor.global_position, "+1 生命!", Color(1.0, 0.56, 0.68))
+		Pickup.Type.FREEZE:
+			if actor.freeze_charges >= Constants.FREEZE_MAX_CHARGES:
+				return false
+			actor.equip_weapon(Pickup.Type.FREEZE)
+			Events.floating_text_requested.emit(
+				actor.global_position,
+				"寒冰弹 ×%d!" % Constants.FREEZE_MAX_CHARGES,
+				Color(0.56, 0.90, 1.0)
+			)
+		Pickup.Type.FIREBALL:
+			if actor.fireball_charges >= Constants.FIREBALL_MAX_CHARGES:
+				return false
+			actor.equip_weapon(Pickup.Type.FIREBALL)
+			Events.floating_text_requested.emit(
+				actor.global_position,
+				"炎爆散射 ×%d!" % Constants.FIREBALL_MAX_CHARGES,
+				Color(1.0, 0.54, 0.26)
+			)
 		_:
 			return false
 	return true

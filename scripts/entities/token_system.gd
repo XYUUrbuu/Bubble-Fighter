@@ -274,6 +274,93 @@ func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bo
 	return true
 
 
+func fire_freeze_ray(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:
+	if _board == null or _board.grid == null or shooter == null:
+		return false
+	if not DIRECTIONS.has(direction):
+		return false
+
+	var hit_cells: Array[Vector2i] = []
+	var end_cell: Vector2i = from_cell
+	var crate_hit: bool = false
+	for step: int in range(1, Constants.FREEZE_RANGE_CELLS + 1):
+		var cell: Vector2i = from_cell + direction * step
+		if not _board.grid.is_inside(cell):
+			break
+		var cell_type: int = _board.grid.get_cell(cell)
+		if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cell):
+			break
+		hit_cells.append(cell)
+		end_cell = cell
+		if cell_type == Grid.CellType.CRATE:
+			_board.grid.set_cell(cell, Grid.CellType.FLOOR)
+			_spawn_crate_break(cell)
+			Events.crate_destroyed.emit(cell)
+			crate_hit = true
+			break
+		var hit_token: Token = _token_cells.get(cell) as Token
+		if hit_token != null and not hit_token.exploded:
+			_enqueue_token(hit_token)
+
+	if crate_hit:
+		_board.sync_grid()
+
+	for actor_value: Variant in _actors:
+		var actor: Player = actor_value as Player
+		if actor == null or not is_instance_valid(actor) or not actor.alive or actor == shooter:
+			continue
+		if hit_cells.has(actor.grid_position):
+			actor.set_pending_attacker(shooter, false)
+			var dealt_damage: bool = actor.take_damage()
+			if dealt_damage and actor.alive:
+				actor.apply_freeze(Constants.FREEZE_DURATION_SECONDS)
+
+	var start_pos: Vector2 = shooter.global_position + Vector2(direction) * (float(Constants.TILE_SIZE) * 0.25)
+	var end_pos: Vector2 = _board.grid_to_global(end_cell) + Vector2(direction) * (float(Constants.TILE_SIZE) * 0.42)
+	var beam := LaserBeam.new()
+	add_child(beam)
+	beam.setup(start_pos, end_pos, Color(0.32, 0.68, 1.0), Color(0.68, 0.94, 1.0))
+
+	Audio.play_sfx(&"freeze")
+	laser_fired.emit(hit_cells)
+	if not _chain_queue.is_empty():
+		_resolve_chain()
+	return true
+
+
+func fire_fireball_spread(shooter: Node2D, from_global: Vector2, direction: Vector2i) -> bool:
+	if _board == null or _board.grid == null or shooter == null:
+		return false
+	if not DIRECTIONS.has(direction):
+		return false
+
+	var base_dir: Vector2 = Vector2(direction).normalized()
+	var spread_rad: float = deg_to_rad(Constants.FIREBALL_SPREAD_DEG)
+	for angle_offset: float in [-spread_rad, 0.0, spread_rad]:
+		var dir_vec: Vector2 = base_dir.rotated(angle_offset)
+		var spawn_pos: Vector2 = from_global + dir_vec * (float(Constants.TILE_SIZE) * 0.38)
+		var fireball := FireballProjectile.new()
+		add_child(fireball)
+		fireball.setup(_board, self, _actors, shooter, spawn_pos, dir_vec)
+
+	Audio.play_sfx(&"fireball")
+	var empty_cells: Array[Vector2i] = []
+	laser_fired.emit(empty_cells)
+	return true
+
+
+func spawn_crate_break_at(cell: Vector2i) -> void:
+	_spawn_crate_break(cell)
+
+
+func trigger_token_chain(token: Token) -> void:
+	if token == null or not is_instance_valid(token) or token.exploded:
+		return
+	_enqueue_token(token)
+	if not _chain_queue.is_empty():
+		_resolve_chain()
+
+
 func has_token(cell: Vector2i) -> bool:
 	return _token_cells.has(cell)
 

@@ -1111,3 +1111,33 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
 
 - 验证方式：
   Godot 4.7.2 headless 隔离 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn，全部 131 项断言通过。
+
+
+---
+[2026-11-23 13:23 +0800] 修复复活变小 Bug、全界面视觉升级与两大全新攻击性道具（寒冰射线 + 炎爆三连火球）
+
+- 本轮目标：
+  1) 修复被炸死复活后角色变小的 Bug（幽灵复仇复活与淘金战重生均受影响）；
+  2) 对主界面、角色选择、地图选择与对局 HUD 进行整体粉彩花园视觉美化升级；
+  3) 新增两种攻击性武器道具——「寒冰弹（寒冰射线，扣血并冰冻 2.2 秒）」与「炎爆弹（扇形三连火球，破箱+连爆+伤敌）」，补全专属美术、音效、VFX 与 AI 作战支持；
+  4) 全量自动化测试零报错通过后提交推送至 GitHub。
+
+- 完成项：
+  - scripts/entities/player.gd：
+    根因定位：_play_elimination_visual() 将 _sprite.scale 补间缩小至 0.2 且透明度归零，而复活函数未终止该补间也未复位 _sprite.scale/_sprite.modulate。
+    现缓存 _base_sprite_scale、追踪 _elimination_tween，并新增 _restore_living_visuals() 统一在 revive_from_ghost() 与 respawn_in_gold_rush() 中恢复原尺寸与透明度，同时支持冰冻禁锢与寒冰/炎爆开火。
+  - art/pickups/pickup_freeze.png & pickup_fireball.png、assets/audio/sfx_freeze.{wav,ogg} & sfx_fireball.{wav,ogg}、tools/generate_audio.py、scripts/autoload/audio.gd：
+    手绘超采样制作寒冰雪晶与炎爆三连火球道具图标；合成并转换专属寒冰/炎爆音效并注册到 Audio.SFX_CUES。
+  - scripts/entities/ice_cube_overlay.gd、fireball_projectile.gd、laser_beam.gd、token_system.gd、pickup.gd、pickup_system.gd、scripts/ai/bot.gd、scripts/core/constants.gd：
+    实装 IceCubeOverlay 前景冰晶块、FireballProjectile 360px/s 扇形三连火球（破箱/链爆/伤敌）、寒冰射线冰蓝色光束、PickupSystem 独立上限刷新与飘字提示、Bot 主动瞄准使用寒冰/炎爆及冰冻停步逻辑。
+  - scripts/screens/pastel_garden_backdrop.gd、title_screen.gd、character_select_screen.gd、map_select_screen.gd、scripts/entities/match_hud.gd：
+    新增全屏动态粉彩花瓣微光背景（PastelGardenBackdrop），升级标题页立体浮空角色卡与生涯战绩胶囊、选人页天赋卡片与发光出战标签、选图页光影卡片与胶囊开关（保持零布局位移）、对局 HUD 高对比镶边与寒冰/炎爆弹药状态提示。
+  - docs/DESIGN.md & README.md & tests/bnb_audit_and_feel_test.gd：
+    同步武器常量与功能说明；新增 12 项回归测试覆盖复活尺寸还原、寒冰射线扣血+冰冻禁锢、炎爆三连破箱+伤敌、三屏粉彩背景挂载与全音效注册（全套 143/143 PASS）。
+
+- Bug 检查结论：
+  - 测试中及时发现并修复 TokenSystem.fire_fireball_spread() 发出 laser_fired 信号时传入无类型空数组 [] 导致匹配 Array[Vector2i] 报错的真实缺陷。
+  - 全套自动化测试 res://tests/bnb_audit_and_feel_test.tscn：143/143 全部 PASS，0 错误、0 警告。
+
+- 验证方式：
+  Godot 4.7.2 headless 资源导入零报错 + 隔离 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn，全部 143 项断言通过。

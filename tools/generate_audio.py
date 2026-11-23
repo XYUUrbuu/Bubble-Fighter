@@ -303,6 +303,20 @@ def build_sound_effects() -> dict[str, list[float]]:
         add_tone(samples, idx * 0.08, 0.32, freq, 0.28, attack=0.015, decay=1.2)
     effects["ghost_revive"] = samples
 
+    # 专属寒冰冻结音效：清脆高音冰晶碎裂与霜冻和弦
+    samples = track(0.42)
+    for start, freq in ((0.0, 1567.98), (0.045, 2093.00), (0.09, 2637.02)):
+        add_tone(samples, start, 0.26, freq, 0.28, shape="triangle", attack=0.004, decay=1.9)
+    add_noise(samples, 0.0, 0.22, 0.24, 1612, lowpass=0.85, decay=2.4)
+    effects["freeze"] = samples
+
+    # 专属炎爆散射音效：灼热火焰喷射轰鸣 + 火星爆裂
+    samples = track(0.40)
+    add_tone(samples, 0.0, 0.34, 340.0, 0.56, end_frequency=92.0, shape="triangle", attack=0.006, decay=1.8)
+    add_noise(samples, 0.0, 0.32, 0.44, 1717, lowpass=0.45, decay=1.9)
+    add_tone(samples, 0.04, 0.16, 680.0, 0.22, end_frequency=220.0, decay=2.5)
+    effects["fireball"] = samples
+
     return effects
 
 

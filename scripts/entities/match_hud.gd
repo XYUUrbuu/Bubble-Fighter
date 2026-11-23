@@ -114,6 +114,7 @@ var _countdown_tween: Tween = null
 func _ready() -> void:
 	z_index = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_polish_hud_chrome()
 	_cache_actor_card_slots()
 	_build_result_layer()
 	_build_pause_layer()
@@ -122,6 +123,45 @@ func _ready() -> void:
 	_build_countdown_overlay()
 	set_elapsed_time(0.0, false)
 	_refresh_player_state()
+
+
+func _polish_hud_chrome() -> void:
+	var top_bar: Panel = get_node_or_null("TopBar") as Panel
+	if top_bar != null:
+		var top_style := StyleBoxFlat.new()
+		top_style.bg_color = Color(0.075, 0.22, 0.18, 1.0)
+		top_style.border_width_bottom = 3
+		top_style.border_color = Color(0.69, 0.82, 0.46, 0.85)
+		top_bar.add_theme_stylebox_override("panel", top_style)
+	var timer_panel: Panel = get_node_or_null("TopBar/TimerPanel") as Panel
+	if timer_panel != null:
+		var timer_style := StyleBoxFlat.new()
+		timer_style.bg_color = Color(0.14, 0.31, 0.25, 1.0)
+		timer_style.set_corner_radius_all(12)
+		timer_style.set_border_width_all(2)
+		timer_style.border_color = Color(0.69, 0.82, 0.46, 0.55)
+		timer_panel.add_theme_stylebox_override("panel", timer_style)
+	var bottom_bar: Panel = get_node_or_null("BottomBar") as Panel
+	if bottom_bar != null:
+		var bottom_style := StyleBoxFlat.new()
+		bottom_style.bg_color = Color(0.075, 0.22, 0.18, 1.0)
+		bottom_style.border_width_top = 2
+		bottom_style.border_color = Color(0.69, 0.82, 0.46, 0.50)
+		bottom_bar.add_theme_stylebox_override("panel", bottom_style)
+	var left_panel: Panel = get_node_or_null("LeftPanel") as Panel
+	if left_panel != null:
+		var left_style := StyleBoxFlat.new()
+		left_style.bg_color = Color(0.965, 0.948, 0.896, 1.0)
+		left_style.border_width_right = 2
+		left_style.border_color = Color(0.76, 0.82, 0.68, 0.95)
+		left_panel.add_theme_stylebox_override("panel", left_style)
+	var right_panel: Panel = get_node_or_null("RightPanel") as Panel
+	if right_panel != null:
+		var right_style := StyleBoxFlat.new()
+		right_style.bg_color = Color(0.965, 0.948, 0.896, 1.0)
+		right_style.border_width_left = 2
+		right_style.border_color = Color(0.76, 0.82, 0.68, 0.95)
+		right_panel.add_theme_stylebox_override("panel", right_style)
 
 
 func _cache_actor_card_slots() -> void:
@@ -603,6 +643,10 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 		var badges: Array[String] = []
 		if _player.laser_charges > 0:
 			badges.append("激光×%d" % _player.laser_charges)
+		if _player.freeze_charges > 0:
+			badges.append("寒冰×%d" % _player.freeze_charges)
+		if _player.fireball_charges > 0:
+			badges.append("炎爆×%d" % _player.fireball_charges)
 		if _player.has_shield:
 			badges.append("护盾")
 		if _player.can_kick:
@@ -611,13 +655,17 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 			right_footer.text = "★ " + " · ".join(badges)
 			right_footer.add_theme_color_override("font_color", Color(0.76, 0.28, 0.48, 1.0))
 		else:
-			right_footer.text = "拾取手套 / 护盾 / 激光 / 花蜜"
+			right_footer.text = "激光 / 寒冰 / 炎爆 / 护盾 / 手套 / 花蜜"
 			right_footer.add_theme_color_override("font_color", Color(0.42, 0.5, 0.41, 1.0))
 	if place_control_label != null:
 		if _player.is_ghost:
 			place_control_label.text = "SPACE 抛幽灵雷  WASD 巡游"
 		elif _player.laser_charges > 0:
 			place_control_label.text = "SPACE 发射激光 (×%d)" % _player.laser_charges
+		elif _player.freeze_charges > 0:
+			place_control_label.text = "SPACE 寒冰冻结 (×%d)" % _player.freeze_charges
+		elif _player.fireball_charges > 0:
+			place_control_label.text = "SPACE 三连炎爆 (×%d)" % _player.fireball_charges
 		else:
 			place_control_label.text = "SPACE 放置 Token  ESC 暂停"
 	_refresh_actor_cards(delta)
