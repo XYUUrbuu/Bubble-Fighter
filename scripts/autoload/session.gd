@@ -4,6 +4,7 @@ const SETTINGS_PATH = "user://settings.cfg"
 const DEFAULT_CHARACTER_ID: StringName = &"claude"
 const DEFAULT_MAP_ID: StringName = &"garden_arena"
 const DEFAULT_BOT_DIFFICULTY: StringName = &"normal"
+const DEFAULT_GAME_MODE: StringName = &"survival"
 const DEFAULT_VOLUME: float = 1.0
 const VALID_MAP_IDS: Array[StringName] = [
 	&"garden_arena",
@@ -21,15 +22,29 @@ const BOT_DIFFICULTY_LABELS: Dictionary = {
 	&"normal": "普通",
 	&"hard": "困难",
 }
+const VALID_GAME_MODES: Array[StringName] = [
+	&"survival",
+	&"gold_rush",
+]
+const GAME_MODE_LABELS: Dictionary = {
+	&"survival": "生存战",
+	&"gold_rush": "淘金战 90s",
+}
 
 var selected_character_id: StringName = DEFAULT_CHARACTER_ID
 var selected_map_id: StringName = DEFAULT_MAP_ID
 var bot_difficulty: StringName = DEFAULT_BOT_DIFFICULTY
+var game_mode: StringName = DEFAULT_GAME_MODE
 var master: float = DEFAULT_VOLUME
 var music: float = DEFAULT_VOLUME
 var sfx: float = DEFAULT_VOLUME
 var ui: float = DEFAULT_VOLUME
 var muted: bool = false
+var matches_played: int = 0
+var wins: int = 0
+var win_streak: int = 0
+var best_win_streak: int = 0
+var total_eliminations: int = 0
 
 
 func _ready() -> void:
@@ -62,6 +77,12 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		if diff_id in VALID_BOT_DIFFICULTIES:
 			bot_difficulty = diff_id
 
+	var mode_value: Variant = config.get_value("selection", "game_mode", DEFAULT_GAME_MODE)
+	if typeof(mode_value) in [TYPE_STRING, TYPE_STRING_NAME]:
+		var mode_id := StringName(String(mode_value))
+		if mode_id in VALID_GAME_MODES:
+			game_mode = mode_id
+
 	master = _read_volume(config, "master")
 	music = _read_volume(config, "music")
 	sfx = _read_volume(config, "sfx")
@@ -70,6 +91,12 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	var muted_value: Variant = config.get_value("audio", "muted", false)
 	if typeof(muted_value) == TYPE_BOOL:
 		muted = muted_value
+
+	matches_played = _read_non_negative_int(config, "stats", "matches_played")
+	wins = _read_non_negative_int(config, "stats", "wins")
+	win_streak = _read_non_negative_int(config, "stats", "win_streak")
+	best_win_streak = _read_non_negative_int(config, "stats", "best_win_streak")
+	total_eliminations = _read_non_negative_int(config, "stats", "total_eliminations")
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
@@ -82,6 +109,12 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	config.set_value("selection", "character_id", String(selected_character_id))
 	config.set_value("selection", "map_id", String(selected_map_id))
 	config.set_value("selection", "bot_difficulty", String(bot_difficulty))
+	config.set_value("selection", "game_mode", String(game_mode))
+	config.set_value("stats", "matches_played", matches_played)
+	config.set_value("stats", "wins", wins)
+	config.set_value("stats", "win_streak", win_streak)
+	config.set_value("stats", "best_win_streak", best_win_streak)
+	config.set_value("stats", "total_eliminations", total_eliminations)
 
 	var error := config.save(path)
 	if error != OK:
@@ -149,15 +182,60 @@ func get_bot_difficulty_label(difficulty_id: StringName = &"") -> String:
 	return String(BOT_DIFFICULTY_LABELS.get(resolved, "普通"))
 
 
+func is_valid_game_mode(mode_id: StringName) -> bool:
+	return mode_id in VALID_GAME_MODES
+
+
+func set_game_mode(mode_id: StringName) -> bool:
+	var valid: bool = is_valid_game_mode(mode_id)
+	game_mode = mode_id if valid else DEFAULT_GAME_MODE
+	save_settings()
+	return valid
+
+
+func get_game_mode_label(mode_id: StringName = &"") -> String:
+	var resolved: StringName = game_mode if mode_id == &"" else mode_id
+	return String(GAME_MODE_LABELS.get(resolved, "生存战"))
+
+
+func is_gold_rush_mode() -> bool:
+	return game_mode == &"gold_rush"
+
+
+func record_match_result(won: bool, round_eliminations: int = 0) -> void:
+	matches_played += 1
+	total_eliminations += maxi(round_eliminations, 0)
+	if won:
+		wins += 1
+		win_streak += 1
+		best_win_streak = maxi(best_win_streak, win_streak)
+	else:
+		win_streak = 0
+	save_settings()
+
+
 func _reset_defaults() -> void:
 	selected_character_id = DEFAULT_CHARACTER_ID
 	selected_map_id = DEFAULT_MAP_ID
 	bot_difficulty = DEFAULT_BOT_DIFFICULTY
+	game_mode = DEFAULT_GAME_MODE
 	master = DEFAULT_VOLUME
 	music = DEFAULT_VOLUME
 	sfx = DEFAULT_VOLUME
 	ui = DEFAULT_VOLUME
 	muted = false
+	matches_played = 0
+	wins = 0
+	win_streak = 0
+	best_win_streak = 0
+	total_eliminations = 0
+
+
+func _read_non_negative_int(config: ConfigFile, section: String, key: String) -> int:
+	var value: Variant = config.get_value(section, key, 0)
+	if typeof(value) == TYPE_INT:
+		return maxi(int(value), 0)
+	return 0
 
 
 func _read_volume(config: ConfigFile, key: String) -> float:

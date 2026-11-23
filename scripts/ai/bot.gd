@@ -20,6 +20,7 @@ var tokens_placed: int = 0
 
 var _actors: Array = []
 var _pickups: PickupSystem = null
+var _gold_rush: GoldRushSystem = null
 var _configured: bool = false
 var _decision_remaining: float = 0.0
 var _decision_interval: float = Constants.BOT_NORMAL_DECISION_SECONDS
@@ -55,6 +56,10 @@ func apply_difficulty(difficulty_id: StringName) -> void:
 
 func get_current_speed() -> float:
 	return super.get_current_speed() * _speed_scale
+
+
+func set_gold_rush_system(gold_rush: GoldRushSystem) -> void:
+	_gold_rush = gold_rush
 
 
 func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void:
@@ -127,12 +132,17 @@ func _decide(danger: Dictionary) -> void:
 		_choose_wander(danger)
 		return
 
-	if _pickups != null:
+	if _pickups != null or (_gold_rush != null and _gold_rush.is_active()):
 		var pickup_goals: Dictionary = {}
-		for cell: Vector2i in _pickups.get_pickup_cells():
-			# 仅追逐对自身仍有提升空间的道具，避免属性满级后站在无法消费的道具上死锁。
-			if _pickups.can_actor_collect_cell(self, cell) and _can_enter(cell, danger):
-				pickup_goals[cell] = true
+		if _gold_rush != null and _gold_rush.is_active():
+			for coin_cell: Vector2i in _gold_rush.get_coin_cells():
+				if _can_enter(coin_cell, danger):
+					pickup_goals[coin_cell] = true
+		if _pickups != null:
+			for cell: Vector2i in _pickups.get_pickup_cells():
+				# 仅追逐对自身仍有提升空间的道具，避免属性满级后站在无法消费的道具上死锁。
+				if _pickups.can_actor_collect_cell(self, cell) and _can_enter(cell, danger):
+					pickup_goals[cell] = true
 		if not pickup_goals.is_empty():
 			var collect_path: Array[Vector2i] = _find_path(grid_position, pickup_goals, danger)
 			if not collect_path.is_empty() or pickup_goals.has(grid_position):

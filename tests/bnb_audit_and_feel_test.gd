@@ -78,6 +78,10 @@ func _run() -> void:
 	await _test_off_axis_kick_shield_countdown_and_floating_text()
 	await _test_shield_bubble_and_laser_gun()
 	await _test_talents_heal_nectar_and_bot_laser_kick()
+	await _test_oversight_fixes_mega_merge_and_ghost_revenge()
+	await _test_themed_tiles_and_stone_push_boost_pad_guard()
+	await _test_persistent_player_ghost_and_garden_events()
+	await _test_gold_rush_mode()
 	await _test_gpt_up_walk_sprites_clean()
 	await _test_live_four_maps_no_errors()
 	_finish()
@@ -918,6 +922,471 @@ func _test_talents_heal_nectar_and_bot_laser_kick() -> void:
 		"sliding=%s cell=%s" % [str(kicked_token.is_sliding()), str(kicked_token.cell)])
 
 	Events.floating_text_requested.disconnect(on_ft)
+	await _close_main(main)
+
+
+func _test_oversight_fixes_mega_merge_and_ghost_revenge() -> void:
+	# 1) Character select dynamic talent stats + no duplicate difficulty selector
+	var char_screen: CharacterSelectScreen = CHAR_SELECT_SCENE.instantiate() as CharacterSelectScreen
+	get_tree().root.add_child(char_screen)
+	await get_tree().process_frame
+	char_screen._select_character(&"gpt")
+	var detail_label: Label = char_screen.get_node("%DetailLabel") as Label
+	var dup_diff: Node = char_screen.get_node_or_null("Margin/Layout/InfoBar/InfoMargin/InfoRow/DifficultySelector")
+	_check(detail_label.text.contains("爆炸范围 5 格") and dup_diff == null,
+		"character-select-dynamic-talent-stats-and-no-dup-difficulty",
+		"text=%s dup=%s" % [detail_label.text, str(dup_diff != null)])
+	char_screen.queue_free()
+	await get_tree().process_frame
+
+	# 2) Dedicated new SFX cues registered in Audio
+	var sfx_ok: bool = (
+		Audio.SFX_CUES.has(&"laser")
+		and Audio.SFX_CUES.has(&"shield_block")
+		and Audio.SFX_CUES.has(&"stone_drop")
+		and Audio.SFX_CUES.has(&"fuse_merge")
+		and Audio.SFX_CUES.has(&"ghost_revive")
+	)
+	_check(sfx_ok, "dedicated-sfx-cues-registered")
+
+	# 3) Countdown pauses initial pickup lifetime decay
+	var cd_main: MatchController = await _open_main(&"garden_arena", false, false)
+	await _wait_physics(20)
+	var all_pickups_full_life: bool = true
+	for cell: Vector2i in cd_main.pickup_system.get_pickup_cells():
+		var pk: Pickup = cd_main.pickup_system._pickups.get(cell) as Pickup
+		if pk != null:
+			var expected: float = Constants.PICKUP_LIFETIME_SECONDS
+			match pk.pickup_type:
+				Pickup.Type.KICK: expected = Constants.PICKUP_KICK_LIFETIME_SECONDS
+				Pickup.Type.SHIELD: expected = Constants.PICKUP_SHIELD_LIFETIME_SECONDS
+				Pickup.Type.LASER: expected = Constants.PICKUP_LASER_LIFETIME_SECONDS
+				Pickup.Type.HEAL: expected = Constants.PICKUP_HEAL_LIFETIME_SECONDS
+			if not is_equal_approx(pk.lifetime_remaining, expected):
+				all_pickups_full_life = false
+	_check(cd_main.countdown_active and all_pickups_full_life, "pickup-lifetime-paused-during-countdown")
+	await _close_main(cd_main)
+
+	# 4) Sudden Death landing on one Portal clears its partner Portal too (rose_corridor)
+	var rose_main: MatchController = await _open_main(&"rose_corridor", true, true)
+	var portal_cells: Array[Vector2i] = []
+	for g_val: Variant in rose_main.board.grid.gimmicks.keys():
+		var c: Vector2i = Vector2i(g_val)
+		if rose_main.board.grid.get_gimmick_type(c) == Grid.GimmickType.PORTAL:
+			portal_cells.append(c)
+	_check(portal_cells.size() == 2, "rose-corridor-has-two-portals")
+	if portal_cells.size() == 2:
+		rose_main.sudden_death_system._land_stone(portal_cells[0])
+		_check(
+			rose_main.board.grid.get_gimmick_type(portal_cells[1]) != Grid.GimmickType.PORTAL
+			and not rose_main.gimmick_system._portal_pairs.has(portal_cells[1]),
+			"sudden-death-clears-paired-portal"
+		)
+	await _close_main(rose_main)
+
+	# 5) Stone-block randomization preserves connectivity (starleaf_plaza)
+	var star_main: MatchController = await _open_main(&"starleaf_plaza", true, true)
+	var connected_all: bool = true
+	for _trial: int in range(5):
+		star_main.board.load_map(&"starleaf_plaza", true)
+		if not star_main.board._spawns_connected():
+			connected_all = false
+	_check(connected_all, "stone-block-randomization-preserves-connectivity")
+	await _close_main(star_main)
+
+	# 6) Kick-Merge Giant Golden Token + sliding danger prediction + crate piercing!
+	var main: MatchController = await _open_main(&"garden_arena", true, true)
+	var board: Board = main.board
+	var tokens: TokenSystem = main.token_system
+	var player: Player = main.player
+	for x: int in range(1, 12):
+		board.grid.set_cell(Vector2i(x, 1), Grid.CellType.FLOOR)
+	board.grid.set_cell(Vector2i(8, 1), Grid.CellType.CRATE)
+	board.grid.set_cell(Vector2i(9, 1), Grid.CellType.CRATE)
+	board.sync_grid()
+
+	player.teleport_to(Vector2i(1, 1))
+	tokens.try_place_token(Vector2i(3, 1), player, 3, 5)
+	tokens.try_place_token(Vector2i(6, 1), main.bot_gpt, 3, 5)
+	var bomb_a: Token = tokens.get_token_at(Vector2i(3, 1))
+	var bomb_b: Token = tokens.get_token_at(Vector2i(6, 1))
+	bomb_a.fuse_remaining = 99.0
+	bomb_b.fuse_remaining = 99.0
+	bomb_a.collision_layer = 4
+	bomb_b.collision_layer = 4
+
+	var kicked: bool = tokens.try_kick_token(player, Vector2i(2, 1), Vector2i.RIGHT)
+	# Immediately verify sliding danger prediction covers path ahead (4,1) and (5,1)
+	var slide_danger: Dictionary = tokens.get_danger_cells()
+	_check(kicked and slide_danger.has(Vector2i(4, 1)) and slide_danger.has(Vector2i(5, 1)),
+		"sliding-token-danger-predicted-ahead")
+
+	# Advance physics until bomb_a slams into bomb_b and merges into Giant Golden Token!
+	await _wait_physics(30)
+	var mega: Token = tokens.get_token_at(Vector2i(6, 1))
+	_check(
+		mega != null and mega.is_mega
+		and mega.blast_range == 3 + Constants.MEGA_TOKEN_RANGE_BONUS
+		and mega.fuse_remaining <= Constants.MEGA_TOKEN_FUSE_SECONDS,
+		"kick-merge-creates-giant-golden-token",
+		"mega=%s range=%d fuse=%.2f" % [str(mega != null and mega.is_mega), mega.blast_range if mega != null else -1, mega.fuse_remaining if mega != null else -1.0]
+	)
+	if mega != null:
+		# Detonate Mega Token (range 5 -> arm 2 -> hits (7,1), (8,1) crate, wait: let's bump range to 7 so arm 3 hits both (8,1) and (9,1) crates!)
+		mega.blast_range = 7
+		mega.fuse_remaining = 0.02
+		await _wait_physics(4)
+		_check(
+			board.grid.get_cell(Vector2i(8, 1)) == Grid.CellType.FLOOR
+			and board.grid.get_cell(Vector2i(9, 1)) == Grid.CellType.FLOOR,
+			"mega-token-pierces-multiple-crates",
+			"c8=%d c9=%d" % [board.grid.get_cell(Vector2i(8, 1)), board.grid.get_cell(Vector2i(9, 1))]
+		)
+
+	# 7) Ghost Revenge: eliminated bot becomes ghost, throws ghost bomb, eliminates enemy -> REVIVES!
+	var ghost_sys: GhostRevengeSystem = main.ghost_revenge_system
+	var bot1: Bot = main.bot_gpt
+	var bot2: Bot = main.bot_grok
+	bot1.has_shield = false
+	bot1.health = 1
+	bot1.invincible_remaining = 0.0
+	bot1.controls_enabled = true
+	bot1.take_damage()
+	await _wait_physics(4)
+	_check(not bot1.alive and ghost_sys.has_ghost(bot1) and bot1.is_ghost,
+		"eliminated-bot-spawns-revenge-ghost")
+
+	# Ghost bomb kills bot2 -> bot1 immediately revives!
+	bot2.has_shield = false
+	bot2.health = 1
+	bot2.invincible_remaining = 0.0
+	bot2.controls_enabled = true
+	bot2.teleport_to(Vector2i(5, 1))
+	var gbomb: Token = tokens.try_place_ghost_token(Vector2i(5, 1), bot1)
+	_check(gbomb != null and gbomb.is_ghost_bomb, "ghost-can-throw-spectral-bomb")
+	if gbomb != null:
+		gbomb.fuse_remaining = 0.02
+		await _wait_physics(5)
+		_check(
+			not bot2.alive and bot1.alive and bot1.visible and bot1.health == 1 and not ghost_sys.has_ghost(bot1),
+			"ghost-revives-after-eliminating-opponent",
+			"bot2_alive=%s bot1_alive=%s bot1_vis=%s bot1_hp=%d" % [str(bot2.alive), str(bot1.alive), str(bot1.visible), bot1.health]
+		)
+
+	# 8) Session career stats recording
+	var prev_matches: int = Session.matches_played
+	var prev_wins: int = Session.wins
+	Session.record_match_result(true, 2)
+	_check(Session.matches_played == prev_matches + 1 and Session.wins == prev_wins + 1 and Session.win_streak >= 1,
+		"session-career-stats-recorded")
+
+	await _close_main(main)
+
+
+func _test_themed_tiles_and_stone_push_boost_pad_guard() -> void:
+	# 1) All 4 maps load distinct themed border / pillar / crate textures
+	var main: MatchController = await _open_main(&"garden_arena", true, true)
+	var seen_borders: Dictionary = {}
+	var seen_pillars: Dictionary = {}
+	var seen_crates: Dictionary = {}
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+		main.board.load_map(map_id, false)
+		var theme: Dictionary = main.board.get_theme_textures()
+		var b_tex: Texture2D = theme.get("border") as Texture2D
+		var p_tex: Texture2D = theme.get("pillar") as Texture2D
+		var c_tex: Texture2D = theme.get("crate") as Texture2D
+		if b_tex != null:
+			seen_borders[b_tex.resource_path] = true
+		if p_tex != null:
+			seen_pillars[p_tex.resource_path] = true
+		if c_tex != null:
+			seen_crates[c_tex.resource_path] = true
+	_check(seen_borders.size() == 4 and seen_pillars.size() == 4 and seen_crates.size() == 4,
+		"all-four-maps-use-distinct-themed-wall-pillar-crate-textures",
+		"borders=%d pillars=%d crates=%d" % [seen_borders.size(), seen_pillars.size(), seen_crates.size()])
+
+	# 2) Pushing STONE_BLOCK onto a BOOST_PAD or CONVEYOR gimmick is cleanly blocked
+	main.board.load_map(&"starleaf_plaza", false)
+	var board: Board = main.board
+	var tokens: TokenSystem = main.token_system
+	var boost_cell: Vector2i = Vector2i(-1, -1)
+	for g_val: Variant in board.grid.gimmicks.keys():
+		var c: Vector2i = Vector2i(g_val)
+		if board.grid.get_gimmick_type(c) == Grid.GimmickType.BOOST_PAD:
+			boost_cell = c
+			break
+	_check(boost_cell.x >= 0, "starleaf-has-boost-pad-for-push-test")
+	if boost_cell.x >= 0:
+		var stone_cell: Vector2i = boost_cell + Vector2i.LEFT
+		var pusher_cell: Vector2i = stone_cell + Vector2i.LEFT
+		board.grid.set_cell(pusher_cell, Grid.CellType.FLOOR)
+		board.grid.set_cell(stone_cell, Grid.CellType.STONE_BLOCK)
+		board.grid.set_cell(boost_cell, Grid.CellType.FLOOR)
+		board.sync_grid()
+		main.player.teleport_to(pusher_cell)
+		var pushed_onto_boost: bool = tokens.try_push_stone(main.player, pusher_cell, Vector2i.RIGHT)
+		_check(
+			not pushed_onto_boost
+			and board.grid.get_cell(stone_cell) == Grid.CellType.STONE_BLOCK
+			and board.grid.get_cell(boost_cell) == Grid.CellType.FLOOR,
+			"stone-push-blocked-by-boost-pad",
+			"pushed=%s stone=%d boost_tile=%d" % [str(pushed_onto_boost), board.grid.get_cell(stone_cell), board.grid.get_cell(boost_cell)]
+		)
+
+	await _close_main(main)
+
+
+func _test_persistent_player_ghost_and_garden_events() -> void:
+	# 1) Player Ghost persists indefinitely (no 12s timeout) & throws bomb cleanly via Space even from corner (0,0)
+	var main: MatchController = await _open_main(&"garden_arena", true, true)
+	var board: Board = main.board
+	var tokens: TokenSystem = main.token_system
+	var pickups: PickupSystem = main.pickup_system
+	var player: Player = main.player
+	var ghost_sys: GhostRevengeSystem = main.ghost_revenge_system
+	var events_sys: GardenEventSystem = main.garden_event_system
+
+	player.has_shield = false
+	player.health = 1
+	player.invincible_remaining = 0.0
+	player.controls_enabled = true
+	player.take_damage()
+	await _wait_physics(4)
+	_check(not player.alive and ghost_sys.has_player_ghost() and not main.match_over,
+		"player-becomes-persistent-ghost-when-multi-bots-alive")
+
+	# Simulate 20 seconds of ghost physics -> player ghost must STILL exist and match must NOT end!
+	ghost_sys._physics_process(20.0)
+	_check(ghost_sys.has_player_ghost() and not main.match_over,
+		"player-ghost-persists-without-timeout")
+
+	# Position player ghost at exact corner (0,0) and press Space -> must throw spectral bomb into arena!
+	var gdata: Dictionary = ghost_sys._ghosts[player] as Dictionary
+	gdata["perimeter_pos"] = 0.0
+	gdata["throw_cooldown"] = 0.0
+	var tokens_before: int = tokens.get_active_tokens().size()
+	Input.action_press(&"place_token")
+	await _wait_physics(3)
+	Input.action_release(&"place_token")
+	var tokens_after: int = tokens.get_active_tokens().size()
+	_check(tokens_after == tokens_before + 1 and ghost_sys.get_player_ghost_throw_cooldown() > 0.0,
+		"player-ghost-throws-bomb-from-corner-via-space",
+		"before=%d after=%d cd=%.2f" % [tokens_before, tokens_after, ghost_sys.get_player_ghost_throw_cooldown()])
+
+	# 2) Garden Events: Petal Wind (drifts bombs 2 cells), Compute Overload (1.2s fuse + 15% speed), Golden Airdrop (3 rare center pickups)
+	# Clear lane (1..10, 1) and remove existing tokens
+	for t: Token in tokens.get_active_tokens().duplicate():
+		tokens.destroy_token_at(t.cell)
+	for x: int in range(1, 11):
+		board.grid.set_cell(Vector2i(x, 1), Grid.CellType.FLOOR)
+	board.sync_grid()
+
+	# 2a) Petal Wind drifts placed bomb by exactly 2 cells to the right
+	events_sys.trigger_event(GardenEventSystem.EventType.PETAL_WIND, Vector2i.RIGHT)
+	tokens.try_place_token(Vector2i(3, 1), main.bot_gpt, 3, 5)
+	var wind_bomb: Token = tokens.get_token_at(Vector2i(3, 1))
+	_check(wind_bomb != null and wind_bomb.is_wind_drifting(), "petal-wind-starts-bomb-drift")
+	if wind_bomb != null:
+		wind_bomb.fuse_remaining = 99.0
+		await _wait_physics(80)
+		_check(wind_bomb.cell == Vector2i(5, 1) and not wind_bomb.is_wind_drifting(),
+			"petal-wind-drifts-bomb-two-cells", "cell=%s" % str(wind_bomb.cell))
+
+	# 2b) Compute Overload: 1.2s fuse + 1.15x speed, reverts cleanly when ended
+	var base_speed: float = main.bot_grok.move_speed * main.bot_grok._speed_scale
+	events_sys.trigger_event(GardenEventSystem.EventType.COMPUTE_OVERLOAD)
+	tokens.try_place_token(Vector2i(7, 1), main.bot_grok, 3, 5)
+	var fast_bomb: Token = tokens.get_token_at(Vector2i(7, 1))
+	_check(
+		fast_bomb != null and is_equal_approx(fast_bomb.fuse_remaining, Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS)
+		and is_equal_approx(main.bot_grok.get_current_speed(), base_speed * Constants.GARDEN_EVENT_OVERLOAD_SPEED_SCALE),
+		"compute-overload-shortens-fuse-and-boosts-speed",
+		"fuse=%.2f speed=%.2f expected=%.2f" % [
+			fast_bomb.fuse_remaining if fast_bomb != null else -1.0,
+			main.bot_grok.get_current_speed(),
+			base_speed * Constants.GARDEN_EVENT_OVERLOAD_SPEED_SCALE,
+		]
+	)
+	events_sys._clear_current_event()
+	_check(is_equal_approx(main.bot_grok.get_current_speed(), base_speed),
+		"compute-overload-reverts-speed-on-end")
+
+	# 2c) Golden Airdrop: drops 3 rare pickups (LASER, SHIELD, HEAL) inside center 3x3
+	for c: Vector2i in pickups.get_pickup_cells():
+		pickups.remove_pickup_at(c)
+	events_sys.trigger_event(GardenEventSystem.EventType.GOLDEN_AIRDROP)
+	var cx: int = board.grid.size.x / 2
+	var cy: int = board.grid.size.y / 2
+	var center_rare_types: Dictionary = {}
+	for cell: Vector2i in pickups.get_pickup_cells():
+		if absi(cell.x - cx) <= 1 and absi(cell.y - cy) <= 1:
+			var pk: Pickup = pickups._pickups.get(cell) as Pickup
+			if pk != null:
+				center_rare_types[pk.pickup_type] = true
+	_check(
+		center_rare_types.has(Pickup.Type.LASER)
+		and center_rare_types.has(Pickup.Type.SHIELD)
+		and center_rare_types.has(Pickup.Type.HEAL),
+		"golden-airdrop-drops-three-rare-pickups-in-center",
+		"types=%s" % str(center_rare_types.keys())
+	)
+
+	# 2d) Auto-trigger every 25s
+	events_sys._clear_current_event()
+	events_sys.next_event_in = 0.05
+	main.set_physics_process(true)
+	await _wait_physics(6)
+	_check(events_sys.is_event_active(), "garden-event-auto-triggers-on-interval")
+
+	# 3) While player is a persistent ghost, when bots eliminate each other down to 1 survivor, match ends cleanly as DEFEAT
+	for bot: Bot in [main.bot_gpt, main.bot_grok]:
+		bot.has_shield = false
+		bot.health = 1
+		bot.invincible_remaining = 0.0
+		bot.controls_enabled = true
+		bot.take_damage()
+	await _wait_physics(4)
+	_check(main.match_over and main.match_hud.result_visible,
+		"persistent-ghost-match-ends-when-single-bot-remains")
+
+	await _close_main(main)
+
+
+func _test_gold_rush_mode() -> void:
+	# 1) MapSelectScreen mode switch toggles Session.game_mode cleanly
+	Session.set_game_mode(&"survival")
+	var screen: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(screen)
+	await get_tree().process_frame
+	var gold_btn: Button = screen.get_node_or_null("Margin/Layout/Actions/ModeSelector/ModeButton_gold_rush") as Button
+	var surv_btn: Button = screen.get_node_or_null("Margin/Layout/Actions/ModeSelector/ModeButton_survival") as Button
+	_check(gold_btn != null and surv_btn != null, "map-select-has-game-mode-buttons")
+	if gold_btn != null:
+		gold_btn.pressed.emit()
+		_check(Session.game_mode == &"gold_rush" and Session.is_gold_rush_mode(),
+			"mode-button-activates-gold-rush")
+	screen.queue_free()
+	await get_tree().process_frame
+
+	# 2) Match opens in 90s Gold Rush mode with 1 HP per actor and active GoldRushSystem
+	var main: MatchController = await _open_main(&"garden_arena", true, true)
+	var board: Board = main.board
+	var player: Player = main.player
+	var gold: GoldRushSystem = main.gold_rush_system
+	_check(
+		main.gold_rush_mode and gold != null and gold.is_active()
+		and is_equal_approx(main.remaining_time, Constants.GOLD_RUSH_DURATION_SECONDS)
+		and player.max_health == Constants.GOLD_RUSH_HEALTH and player.health == Constants.GOLD_RUSH_HEALTH
+		and main.match_hud.mode_label.text.contains("淘金战"),
+		"gold-rush-match-initializes-90s-1hp-and-hud",
+		"mode=%s time=%.1f hp=%d/%d label=%s" % [str(main.gold_rush_mode), main.remaining_time, player.health, player.max_health, main.match_hud.mode_label.text]
+	)
+
+	# 3) Destroying crate drops golden Token coin and collecting awards +10 score
+	var coin_cell: Vector2i = Vector2i(3, 1)
+	board.grid.set_cell(coin_cell, Grid.CellType.FLOOR)
+	board.sync_grid()
+	Events.crate_destroyed.emit(coin_cell)
+	_check(gold.get_coin_value(coin_cell) == Constants.GOLD_RUSH_CRATE_COIN_VALUE,
+		"gold-rush-crate-drops-coin", "val=%d" % gold.get_coin_value(coin_cell))
+
+	player.teleport_to(coin_cell)
+	await _wait_physics(3)
+	_check(gold.get_score(player) == Constants.GOLD_RUSH_CRATE_COIN_VALUE and gold.get_coin_value(coin_cell) == 0,
+		"gold-rush-player-collects-coin", "score=%d" % gold.get_score(player))
+
+	# 4) Being eliminated drops 40% score as scattered coins, does NOT end match, and respawns AT SPAWN POINT after 3s with 1 HP + invincibility!
+	for x: int in range(2, 7):
+		for y: int in range(2, 6):
+			board.grid.set_cell(Vector2i(x, y), Grid.CellType.FLOOR)
+	board.sync_grid()
+	gold.scores[player] = 100
+	player.has_shield = false
+	player.health = 1
+	player.invincible_remaining = 0.0
+	player.controls_enabled = true
+	player.teleport_to(Vector2i(4, 3))
+	var coins_before_death: int = gold.get_coin_count()
+	player.take_damage()
+	await _wait_physics(4)
+	_check(
+		not main.match_over and not player.alive
+		and gold.get_score(player) == 60
+		and gold.get_coin_count() > coins_before_death
+		and gold.get_respawn_remaining(player) > 0.0,
+		"gold-rush-death-drops-40pct-and-queues-respawn",
+		"over=%s score=%d coins=%d->%d respawn=%.2f" % [
+			str(main.match_over), gold.get_score(player), coins_before_death, gold.get_coin_count(), gold.get_respawn_remaining(player)
+		]
+	)
+
+	# Simulate 3.1s -> player respawns at their original spawn_cell with 1 HP and invincibility!
+	gold._physics_process(3.1)
+	_check(
+		player.alive and player.visible
+		and player.grid_position == player.spawn_cell
+		and player.health == Constants.GOLD_RUSH_HEALTH
+		and player.invincible_remaining > 0.0,
+		"gold-rush-respawns-at-spawn-cell-after-3s",
+		"pos=%s spawn=%s hp=%d inv=%.2f" % [str(player.grid_position), str(player.spawn_cell), player.health, player.invincible_remaining]
+	)
+
+	# 5) Live HUD ranking: higher score card slides ABOVE lower score cards!
+	gold.scores[player] = 80
+	gold.scores[main.bot_gpt] = 40
+	gold.scores[main.bot_grok] = 220
+	gold.scores[main.bot_deepseek] = 150
+	main.match_hud._refresh_player_state(1.0)
+	_check(
+		main.match_hud.actor_cards[2].position.y < main.match_hud.actor_cards[3].position.y
+		and main.match_hud.actor_cards[3].position.y < main.match_hud.actor_cards[0].position.y
+		and main.match_hud.actor_cards[0].position.y < main.match_hud.actor_cards[1].position.y
+		and main.match_hud._actor_rank_labels[2].text == "#1",
+		"gold-rush-live-hud-cards-sort-by-score",
+		"ys=[%.0f, %.0f, %.0f, %.0f] r2=%s" % [
+			main.match_hud.actor_cards[0].position.y,
+			main.match_hud.actor_cards[1].position.y,
+			main.match_hud.actor_cards[2].position.y,
+			main.match_hud.actor_cards[3].position.y,
+			main.match_hud._actor_rank_labels[2].text,
+		]
+	)
+
+	# 6) Final 20s triggers Double Points (2x) WITHOUT Sudden Death falling stones!
+	main.set_physics_process(true)
+	main.remaining_time = Constants.GOLD_RUSH_DOUBLE_TIME_SECONDS + 0.05
+	await _wait_physics(8)
+	_check(gold.double_points_active and not main.sudden_death_system.is_active(),
+		"gold-rush-final-20s-double-points-without-sudden-death",
+		"double=%s sd=%s" % [str(gold.double_points_active), str(main.sudden_death_system.is_active())])
+	var double_cell: Vector2i = Vector2i(5, 3)
+	board.grid.set_cell(double_cell, Grid.CellType.FLOOR)
+	board.sync_grid()
+	gold._coins.erase(double_cell)
+	Events.crate_destroyed.emit(double_cell)
+	_check(gold.get_coin_value(double_cell) == Constants.GOLD_RUSH_CRATE_COIN_VALUE * 2,
+		"gold-rush-double-points-doubles-crate-coin", "val=%d" % gold.get_coin_value(double_cell))
+
+	# 7) Reaching 0.0s ends match, crowns highest scorer, and populates visual 4-row ResultLeaderboard
+	gold.scores[player] = 250
+	for i: int in range(1, main.actors.size()):
+		gold.scores[main.actors[i]] = 50 + i * 10
+	main.remaining_time = 0.02
+	await _wait_physics(5)
+	_check(
+		main.match_over and main.match_hud.result_visible
+		and main.match_hud._result_title.text == "胜利"
+		and main.match_hud._result_leaderboard != null
+		and main.match_hud._result_leaderboard.visible
+		and main.match_hud._result_leaderboard.get_child_count() == 4,
+		"gold-rush-90s-finish-shows-visual-leaderboard",
+		"title=%s rows=%d" % [
+			main.match_hud._result_title.text,
+			main.match_hud._result_leaderboard.get_child_count() if main.match_hud._result_leaderboard != null else -1,
+		]
+	)
+
+	Session.set_game_mode(&"survival")
 	await _close_main(main)
 
 

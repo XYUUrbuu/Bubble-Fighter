@@ -2,6 +2,7 @@ class_name TokenSystem
 extends Node2D
 
 signal laser_fired(cells: Array[Vector2i])
+signal token_merged(cell: Vector2i)
 
 const TOKEN_SCENE: PackedScene = preload("res://scenes/match/token.tscn")
 const CRATE_BREAK_TEXTURES: Array[Texture2D] = [
@@ -26,10 +27,35 @@ var _owner_counts: Dictionary = {}
 var _chain_queue: Array[Token] = []
 var _queued_tokens: Dictionary = {}
 var _resolving_chain: bool = false
+var petal_wind_direction: Vector2i = Vector2i.ZERO
+var overload_active: bool = false
 
 
 func setup(board: Board) -> void:
 	_board = board
+
+
+func set_petal_wind(direction: Vector2i) -> void:
+	petal_wind_direction = direction
+	if _board == null or _board.grid == null:
+		return
+	for token: Token in _tokens:
+		if not is_instance_valid(token) or token.exploded:
+			continue
+		if direction == Vector2i.ZERO:
+			token.stop_wind_drift(_board)
+		elif not token.is_sliding():
+			token.start_wind_drift(direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
+
+
+func set_overload_active(enabled: bool) -> void:
+	overload_active = enabled
+	if not enabled:
+		return
+	for token: Token in _tokens:
+		if not is_instance_valid(token) or token.exploded:
+			continue
+		token.fuse_remaining = minf(token.fuse_remaining, Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS)
 
 
 func set_actors(actors: Array) -> void:
@@ -73,6 +99,10 @@ func try_place_token(cell: Vector2i, placed_by: Node2D, blast_range: int, capaci
 	if token == null:
 		return false
 	token.setup(cell, placed_by, blast_range)
+	if overload_active:
+		token.fuse_remaining = Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS
+	if petal_wind_direction != Vector2i.ZERO:
+		token.start_wind_drift(petal_wind_direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
 	add_child(token)
 	token.global_position = _board.grid_to_global(cell)
 	_tokens.append(token)
@@ -107,11 +137,37 @@ func try_kick_token_node(kicked_by: Node2D, token: Token, direction: Vector2i) -
 	if token == null or not is_instance_valid(token) or token.exploded or token.is_sliding():
 		return false
 	var next_cell: Vector2i = token.cell + direction
+	var merge_target: Token = _token_cells.get(next_cell) as Token
+	if merge_target != null and merge_target != token and not merge_target.exploded:
+		_merge_tokens(token, merge_target, kicked_by)
+		return true
 	if not _can_slide_into(next_cell, token):
 		return false
+	token.placed_by = kicked_by
 	token.start_slide(direction)
 	Audio.play_sfx(&"push")
 	return true
+
+
+func try_place_ghost_token(cell: Vector2i, owner_node: Node2D) -> Token:
+	if _board == null or _board.grid == null or owner_node == null:
+		return null
+	if not _board.grid.is_walkable(cell) or _token_cells.has(cell):
+		return null
+	var token: Token = TOKEN_SCENE.instantiate() as Token
+	token.setup(cell, owner_node, Constants.GHOST_BOMB_RANGE)
+	if overload_active:
+		token.fuse_remaining = Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS
+	if petal_wind_direction != Vector2i.ZERO:
+		token.start_wind_drift(petal_wind_direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
+	add_child(token)
+	token.global_position = _board.grid_to_global(cell)
+	token.mark_as_ghost_bomb()
+	_tokens.append(token)
+	_token_cells[cell] = token
+	_owner_counts[token.owner_id] = int(_owner_counts.get(token.owner_id, 0)) + 1
+	Audio.play_sfx(&"token_place")
+	return token
 
 
 func find_kickable_token_ahead(actor: Node2D, world_pos: Vector2, direction: Vector2i) -> Token:
@@ -151,6 +207,8 @@ func try_push_stone(pushed_by: Node2D, from_cell: Vector2i, direction: Vector2i)
 	if _board.grid.get_cell(adjacent_cell) != Grid.CellType.STONE_BLOCK:
 		return false
 	if not _can_push_into(target_cell):
+		return false
+	if not _board.grid.get_gimmick(target_cell).is_empty():
 		return false
 	if _pickups != null and _pickups.has_pickup(target_cell):
 		return false
@@ -200,6 +258,7 @@ func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bo
 		if actor == null or not is_instance_valid(actor) or not actor.alive or actor == shooter:
 			continue
 		if hit_cells.has(actor.grid_position):
+			actor.set_pending_attacker(shooter, false)
 			actor.take_damage()
 
 	var start_pos: Vector2 = shooter.global_position + Vector2(direction) * (float(Constants.TILE_SIZE) * 0.25)
@@ -208,8 +267,7 @@ func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bo
 	add_child(beam)
 	beam.setup(start_pos, end_pos)
 
-	Audio.play_sfx(&"boost")
-	Audio.play_sfx(&"explosion")
+	Audio.play_sfx(&"laser")
 	laser_fired.emit(hit_cells)
 	if not _chain_queue.is_empty():
 		_resolve_chain()
@@ -271,23 +329,44 @@ func get_danger_cells() -> Dictionary:
 		if token.exploded or not token_times.has(token):
 			continue
 		var fuse_time: float = float(token_times[token])
-		_record_danger_cell(danger_cells, token.cell, fuse_time)
-		var arm_length: int = floori(float(token.blast_range - 1) / 2.0)
-		for direction in DIRECTIONS:
-			for distance in range(1, arm_length + 1):
-				var blast_cell: Vector2i = token.cell + direction * distance
-				var cell_type: int = _board.grid.get_cell(blast_cell)
-				if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(blast_cell):
+		var origin_cells: Array[Vector2i] = [token.cell]
+		# 若炸弹正在高速滑行，额外预测其沿途路径与停止落点的爆炸危险，帮助 AI 主动规避飞雷。
+		if token.is_sliding():
+			var slide_cursor: Vector2i = token.cell
+			var slide_steps: int = 0
+			var max_steps: int = maxi(_board.grid.size.x, _board.grid.size.y)
+			while slide_steps < max_steps:
+				var next_slide: Vector2i = slide_cursor + token.slide_direction
+				if not _board.grid.is_walkable(next_slide):
 					break
-				_record_danger_cell(danger_cells, blast_cell, fuse_time)
-				if cell_type == Grid.CellType.CRATE:
+				var blocker: Token = _token_cells.get(next_slide) as Token
+				if blocker != null and blocker != token:
+					_record_danger_cell(danger_cells, next_slide, minf(fuse_time, Constants.MEGA_TOKEN_FUSE_SECONDS))
 					break
+				slide_cursor = next_slide
+				slide_steps += 1
+				_record_danger_cell(danger_cells, slide_cursor, fuse_time)
+			if slide_cursor != token.cell:
+				origin_cells.append(slide_cursor)
 
-				var chained_token := _token_cells.get(blast_cell) as Token
-				if chained_token != null and token_times.has(chained_token):
-					if fuse_time < float(token_times[chained_token]):
-						token_times[chained_token] = fuse_time
-						pending_tokens.append(chained_token)
+		var arm_length: int = floori(float(token.blast_range - 1) / 2.0)
+		for origin_cell: Vector2i in origin_cells:
+			_record_danger_cell(danger_cells, origin_cell, fuse_time)
+			for direction in DIRECTIONS:
+				for distance in range(1, arm_length + 1):
+					var blast_cell: Vector2i = origin_cell + direction * distance
+					var cell_type: int = _board.grid.get_cell(blast_cell)
+					if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(blast_cell):
+						break
+					_record_danger_cell(danger_cells, blast_cell, fuse_time)
+					if cell_type == Grid.CellType.CRATE and not token.is_mega:
+						break
+
+					var chained_token := _token_cells.get(blast_cell) as Token
+					if chained_token != null and token_times.has(chained_token):
+						if fuse_time < float(token_times[chained_token]):
+							token_times[chained_token] = fuse_time
+							pending_tokens.append(chained_token)
 
 	if _extra_danger_provider.is_valid():
 		var extra: Variant = _extra_danger_provider.call()
@@ -309,9 +388,12 @@ func _physics_process(delta: float) -> void:
 			continue
 		if token.is_sliding():
 			_advance_sliding_token(token, delta)
+		elif token.is_wind_drifting():
+			_advance_wind_token(token, delta)
 		token.fuse_remaining = maxf(token.fuse_remaining - delta, 0.0)
 		if token.fuse_remaining <= 0.0:
 			token.stop_slide(_board)
+			token.stop_wind_drift(_board)
 			_enqueue_token(token)
 
 	if not _chain_queue.is_empty():
@@ -322,6 +404,10 @@ func _advance_sliding_token(token: Token, delta: float) -> void:
 	var remaining_dist: float = Constants.TOKEN_SLIDE_SPEED * delta
 	while remaining_dist > 0.0 and token.is_sliding() and not token.exploded:
 		var next_cell: Vector2i = token.cell + token.slide_direction
+		var merge_target: Token = _token_cells.get(next_cell) as Token
+		if merge_target != null and merge_target != token and not merge_target.exploded:
+			_merge_tokens(token, merge_target, token.placed_by)
+			return
 		if not _can_slide_into(next_cell, token):
 			token.stop_slide(_board)
 			return
@@ -333,13 +419,61 @@ func _advance_sliding_token(token: Token, delta: float) -> void:
 			if not sync_token_cell(token, next_cell):
 				token.stop_slide(_board)
 				return
-			# 抵达新格中心后立即预检下一格，撞墙/撞箱/撞人/撞弹即停在当前格。
-			if not _can_slide_into(token.cell + token.slide_direction, token):
+			# 抵达新格中心后立即预检下一格：撞上另一颗炸弹则触发踢弹合体！
+			var ahead_cell: Vector2i = token.cell + token.slide_direction
+			var ahead_token: Token = _token_cells.get(ahead_cell) as Token
+			if ahead_token != null and ahead_token != token and not ahead_token.exploded:
+				_merge_tokens(token, ahead_token, token.placed_by)
+				return
+			if not _can_slide_into(ahead_cell, token):
 				token.stop_slide(_board)
 				return
 		else:
 			token.global_position = token.global_position.move_toward(target_pos, remaining_dist)
 			remaining_dist = 0.0
+
+
+func _advance_wind_token(token: Token, delta: float) -> void:
+	var remaining_dist: float = Constants.GARDEN_EVENT_WIND_SPEED * delta
+	while remaining_dist > 0.0 and token.is_wind_drifting() and not token.exploded and not token.is_sliding():
+		var next_cell: Vector2i = token.cell + token.wind_direction
+		if not _can_slide_into(next_cell, token):
+			token.stop_wind_drift(_board)
+			return
+		var target_pos: Vector2 = _board.grid_to_global(next_cell)
+		var dist_to_next: float = token.global_position.distance_to(target_pos)
+		if dist_to_next <= remaining_dist:
+			token.global_position = target_pos
+			remaining_dist -= dist_to_next
+			if not sync_token_cell(token, next_cell):
+				token.stop_wind_drift(_board)
+				return
+			token.wind_steps_remaining -= 1
+			if token.wind_steps_remaining <= 0:
+				token.stop_wind_drift(_board)
+				return
+			if not _can_slide_into(token.cell + token.wind_direction, token):
+				token.stop_wind_drift(_board)
+				return
+		else:
+			token.global_position = token.global_position.move_toward(target_pos, remaining_dist)
+			remaining_dist = 0.0
+
+
+func _merge_tokens(sliding_token: Token, target_token: Token, merged_by: Node2D) -> void:
+	sliding_token.exploded = true
+	_tokens.erase(sliding_token)
+	if _token_cells.get(sliding_token.cell) == sliding_token:
+		_token_cells.erase(sliding_token.cell)
+	_owner_counts[sliding_token.owner_id] = maxi(int(_owner_counts.get(sliding_token.owner_id, 0)) - 1, 0)
+
+	var merged_range: int = maxi(sliding_token.blast_range, target_token.blast_range) + Constants.MEGA_TOKEN_RANGE_BONUS
+	target_token.upgrade_to_mega(merged_range, merged_by)
+	sliding_token.queue_free()
+
+	Audio.play_sfx(&"fuse_merge")
+	Events.floating_text_requested.emit(target_token.global_position, "巨型合体!", Color(1.0, 0.86, 0.24))
+	token_merged.emit(target_token.cell)
 
 
 func _can_slide_into(cell: Vector2i, moving_token: Token) -> bool:
@@ -406,19 +540,25 @@ func _detonate_token(token: Token) -> void:
 				break
 
 			blast_cells.append(blast_cell)
-			var is_end: bool = distance == arm_length or cell_type == Grid.CellType.CRATE
+			var stops_at_crate: bool = cell_type == Grid.CellType.CRATE and not token.is_mega
+			var is_end: bool = distance == arm_length or stops_at_crate
 			var piece: int = Explosion.Piece.END if is_end else Explosion.Piece.ARM
 			_spawn_explosion(blast_cell, piece, direction)
 			if cell_type == Grid.CellType.CRATE:
 				_board.grid.set_cell(blast_cell, Grid.CellType.FLOOR)
 				_spawn_crate_break(blast_cell)
 				Events.crate_destroyed.emit(blast_cell)
-				break
+				if not token.is_mega:
+					break
 
 			var chained_token := _token_cells.get(blast_cell) as Token
 			if chained_token != null:
 				_enqueue_token(chained_token)
 
+	for actor_value: Variant in _actors:
+		var actor: Player = actor_value as Player
+		if actor != null and is_instance_valid(actor) and actor.alive and blast_cells.has(actor.grid_position):
+			actor.set_pending_attacker(token.placed_by, token.is_ghost_bomb)
 	Events.explosion_resolved.emit(blast_cells)
 	token.queue_free()
 

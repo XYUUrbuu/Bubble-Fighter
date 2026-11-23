@@ -72,6 +72,19 @@ func _configure_gimmicks() -> void:
 		_board.sync_grid()
 
 
+func invalidate_gimmick(cell: Vector2i) -> void:
+	if _board == null or _board.grid == null:
+		return
+	_gate_remaining.erase(cell)
+	if _portal_pairs.has(cell):
+		var partner: Vector2i = _portal_pairs[cell]
+		_portal_pairs.erase(cell)
+		_portal_pairs.erase(partner)
+		if _board.grid.get_gimmick_type(partner) == Grid.GimmickType.PORTAL:
+			_board.grid.clear_gimmick(partner)
+			_board.sync_grid()
+
+
 func _update_portal_cooldowns(delta: float) -> void:
 	for entity_id in _portal_cooldowns:
 		_portal_cooldowns[entity_id] = maxf(float(_portal_cooldowns[entity_id]) - delta, 0.0)

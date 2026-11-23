@@ -35,7 +35,6 @@ func _ready() -> void:
 	_selected_id = _initial_selection()
 	_refresh_cards()
 	_apply_static_text()
-	_build_difficulty_selector()
 	_style_buttons()
 	_back_button.pressed.connect(_on_back_pressed)
 	_confirm_button.pressed.connect(_on_confirm_pressed)
@@ -171,18 +170,34 @@ func _refresh_cards() -> void:
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Column/Footer/Selected")
 		selected_label.text = "已选择" if selected else ""
+	_apply_static_text()
 
 
 func _apply_static_text() -> void:
 	var detail: Label = %DetailLabel
-	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆" % [
+	var start_range: int = Constants.INITIAL_BLAST_RANGE
+	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
+	var perk_text: String = ""
+	match _selected_id:
+		&"claude":
+			perk_text = "  /  开局护盾 ×1"
+		&"gpt":
+			start_range = mini(Constants.INITIAL_BLAST_RANGE + Constants.TALENT_GPT_RANGE_BONUS, Constants.MAX_BLAST_RANGE)
+			perk_text = "  /  天赋火力加成"
+		&"grok":
+			perk_text = "  /  开局自带踢弹"
+		&"deepseek":
+			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
+			perk_text = "  /  移速 %d" % start_speed
+	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆%s" % [
 		Constants.INITIAL_HEALTH,
 		Constants.INITIAL_TOKEN_CAPACITY,
-		Constants.INITIAL_BLAST_RANGE,
+		start_range,
 		int(Constants.TOKEN_FUSE_SECONDS),
+		perk_text,
 	]
 	var hint: Label = %HintLabel
-	hint.text = "%d × %d 格 · 无时间限制" % [
+	hint.text = "%d × %d 格 · 无时间限制 · 淘汰可幽灵复仇" % [
 		Constants.GRID_SIZE.x,
 		Constants.GRID_SIZE.y,
 	]

@@ -13,6 +13,7 @@ const SAFE_CENTER_HALF_Y: int = 1
 var _board: Board = null
 var _tokens: TokenSystem = null
 var _pickups: PickupSystem = null
+var _gimmicks: GimmickSystem = null
 var _actors: Array = []
 
 var _active: bool = false
@@ -30,10 +31,17 @@ func _ready() -> void:
 	set_process(false)
 
 
-func setup(board: Board, tokens: TokenSystem, pickups: PickupSystem, actors: Array) -> void:
+func setup(
+	board: Board,
+	tokens: TokenSystem,
+	pickups: PickupSystem,
+	actors: Array,
+	gimmicks: GimmickSystem = null
+) -> void:
 	_board = board
 	_tokens = tokens
 	_pickups = pickups
+	_gimmicks = gimmicks
 	_actors = actors
 	_active = false
 	_next_index = 0
@@ -120,6 +128,8 @@ func _schedule_next_drop() -> bool:
 
 func _land_stone(cell: Vector2i) -> void:
 	_board.grid.clear_gimmick(cell)
+	if _gimmicks != null:
+		_gimmicks.invalidate_gimmick(cell)
 	if _pickups != null:
 		_pickups.remove_pickup_at(cell)
 	if _tokens != null:
@@ -129,7 +139,7 @@ func _land_stone(cell: Vector2i) -> void:
 	_board.grid.set_cell(cell, Grid.CellType.HARD_WALL)
 	_board.sync_grid()
 	_landed_count += 1
-	Audio.play_sfx(&"push")
+	Audio.play_sfx(&"stone_drop")
 	stone_landed.emit(cell)
 
 	for actor_value: Variant in _actors:

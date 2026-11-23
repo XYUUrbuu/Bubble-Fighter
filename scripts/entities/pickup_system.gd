@@ -39,9 +39,17 @@ func setup(
 
 
 func spawn_pickup(cell: Vector2i, pickup_type: int) -> bool:
+	return _spawn_pickup_internal(cell, pickup_type, false)
+
+
+func spawn_airdrop_pickup(cell: Vector2i, pickup_type: int) -> bool:
+	return _spawn_pickup_internal(cell, pickup_type, true)
+
+
+func _spawn_pickup_internal(cell: Vector2i, pickup_type: int, ignore_cap: bool) -> bool:
 	if _board == null or _player == null or _board.grid == null:
 		return false
-	if _pickups.size() >= Constants.PICKUP_MAX_ON_MAP:
+	if not ignore_cap and _pickups.size() >= Constants.PICKUP_MAX_ON_MAP:
 		return false
 	if not _board.grid.is_walkable(cell):
 		return false
@@ -139,7 +147,7 @@ func _can_spawn_heal_pickup() -> bool:
 		if pickup != null and is_instance_valid(pickup) and pickup.pickup_type == Pickup.Type.HEAL:
 			return false
 	for actor: Player in _actors:
-		if is_instance_valid(actor) and actor.alive and actor.health < Constants.INITIAL_HEALTH:
+		if is_instance_valid(actor) and actor.alive and actor.health < actor.max_health:
 			return true
 	return false
 
@@ -192,7 +200,7 @@ func can_actor_collect_cell(actor: Player, cell: Vector2i) -> bool:
 		Pickup.Type.LASER:
 			return actor.laser_charges < Constants.LASER_MAX_CHARGES
 		Pickup.Type.HEAL:
-			return actor.health < Constants.INITIAL_HEALTH
+			return actor.health < actor.max_health
 		_:
 			return false
 
@@ -235,8 +243,10 @@ func _should_decay_pickups() -> bool:
 	if not pickup_decay_enabled:
 		return false
 	var parent_node: Node = get_parent()
-	if parent_node is MatchController and not parent_node.is_physics_processing():
-		return false
+	if parent_node is MatchController:
+		var match_ctrl: MatchController = parent_node as MatchController
+		if not match_ctrl.is_physics_processing() or match_ctrl.countdown_active:
+			return false
 	return true
 
 
@@ -259,6 +269,9 @@ func _update_random_spawns(delta: float) -> void:
 		respawn_time_remaining = Constants.PICKUP_RESPAWN_INTERVAL_SECONDS
 		for _index: int in range(Constants.PICKUP_INITIAL_SPAWN_COUNT):
 			spawn_random_pickup()
+		return
+	var parent_node: Node = get_parent()
+	if parent_node is MatchController and (parent_node as MatchController).countdown_active:
 		return
 	respawn_time_remaining -= delta
 	if respawn_time_remaining > 0.0:
@@ -315,9 +328,9 @@ func _apply_pickup(actor: Player, pickup_type: int) -> bool:
 				Color(0.32, 0.92, 1.0)
 			)
 		Pickup.Type.HEAL:
-			if actor.health >= Constants.INITIAL_HEALTH:
+			if actor.health >= actor.max_health:
 				return false
-			actor.health = mini(actor.health + 1, Constants.INITIAL_HEALTH)
+			actor.health = mini(actor.health + 1, actor.max_health)
 			Events.floating_text_requested.emit(actor.global_position, "+1 生命!", Color(1.0, 0.56, 0.68))
 		_:
 			return false

@@ -10,6 +10,28 @@ const INNER_WALL: Texture2D = preload("res://art/tiles/wall_pillar.png")
 const FALLING_STONE: Texture2D = preload("res://art/gimmicks/falling_stone.png")
 const CRATE: Texture2D = preload("res://art/tiles/crate_intact.png")
 const STONE_BLOCK: Texture2D = preload("res://art/gimmicks/stone_block_idle.png")
+const TILE_THEMES: Dictionary = {
+	&"garden": {
+		"border": preload("res://art/tiles/wall_border.png"),
+		"pillar": preload("res://art/tiles/wall_pillar.png"),
+		"crate": preload("res://art/tiles/crate_intact.png"),
+	},
+	&"rose": {
+		"border": preload("res://art/tiles/wall_border_rose.png"),
+		"pillar": preload("res://art/tiles/wall_pillar_rose.png"),
+		"crate": preload("res://art/tiles/crate_rose.png"),
+	},
+	&"nursery": {
+		"border": preload("res://art/tiles/wall_border_nursery.png"),
+		"pillar": preload("res://art/tiles/wall_pillar_nursery.png"),
+		"crate": preload("res://art/tiles/crate_nursery.png"),
+	},
+	&"starleaf": {
+		"border": preload("res://art/tiles/wall_border_starleaf.png"),
+		"pillar": preload("res://art/tiles/wall_pillar_starleaf.png"),
+		"crate": preload("res://art/tiles/crate_starleaf.png"),
+	},
+}
 const PORTAL_FRAMES = [
 	preload("res://art/gimmicks/portal_01.png"),
 	preload("res://art/gimmicks/portal_02.png"),
@@ -142,16 +164,18 @@ func _randomize_obstacles() -> void:
 			grid.set_cell(cell, Grid.CellType.FLOOR)
 		remaining.append(cell)
 
-	# 2) 随机散落地图专属可推石块（保留至少 1 格推入通道）。
+	# 2) 随机散落地图专属可推石块（同样保证不会堵死出生点与机关连通通道）。
 	_shuffle_cells(remaining)
 	var stones_placed: int = 0
 	var after_stones: Array[Vector2i] = []
 	for cell: Vector2i in remaining:
 		if stones_placed < stone_target:
 			grid.set_cell(cell, Grid.CellType.STONE_BLOCK)
-			stones_placed += 1
-		else:
-			after_stones.append(cell)
+			if _spawns_connected():
+				stones_placed += 1
+				continue
+			grid.set_cell(cell, Grid.CellType.FLOOR)
+		after_stones.append(cell)
 
 	# 3) 高密度随机散落可破坏木箱（约 52% 剩余空地）。
 	_shuffle_cells(after_stones)
@@ -200,7 +224,8 @@ func _spawns_connected() -> bool:
 			var next: Vector2i = current + dir
 			if visited.has(next) or not _is_interior(next):
 				continue
-			if grid.get_cell(next) == Grid.CellType.HARD_WALL:
+			var cell_type: int = grid.get_cell(next)
+			if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK:
 				continue
 			visited[next] = true
 			queue.append(next)
@@ -269,6 +294,13 @@ func _rebuild_collision() -> void:
 			_collision_body.add_child(collision)
 
 
+func get_theme_textures() -> Dictionary:
+	var theme_id: StringName = StringName(map_info.get("tile_theme", &"garden"))
+	if TILE_THEMES.has(theme_id):
+		return TILE_THEMES[theme_id] as Dictionary
+	return TILE_THEMES[&"garden"] as Dictionary
+
+
 func _draw() -> void:
 	if grid == null:
 		return
@@ -277,13 +309,18 @@ func _draw() -> void:
 	var floor_a: Texture2D = GRASS_A if floor_set == &"grass" else STONE_A
 	var floor_b: Texture2D = GRASS_B if floor_set == &"grass" else STONE_B
 	var floor_tint: Color = map_info.get("floor_tint", Color.WHITE)
+	var theme: Dictionary = get_theme_textures()
+	var border_tex: Texture2D = theme.get("border", BORDER_WALL) as Texture2D
+	var pillar_tex: Texture2D = theme.get("pillar", INNER_WALL) as Texture2D
+	var crate_tex: Texture2D = theme.get("crate", CRATE) as Texture2D
 	for y in range(grid.size.y):
 		for x in range(grid.size.x):
 			var cell := Vector2i(x, y)
 			var rect := Rect2(Vector2(x, y) * tile, Vector2(tile, tile))
-			# 所有格先铺地板，再依次叠加障碍物和机关。
+			# 绘制层级严格遵守：地板底层 -> 地面机关 -> 实体障碍物（防止地面机关盖在障碍物上）。
 			var floor_texture: Texture2D = floor_a if (x + y) % 2 == 0 else floor_b
 			draw_texture_rect(floor_texture, rect, false, floor_tint)
+			_draw_gimmick(cell, rect)
 			var obstacle_texture: Texture2D = null
 			match grid.get_cell(cell):
 				Grid.CellType.HARD_WALL:
@@ -291,14 +328,13 @@ func _draw() -> void:
 						obstacle_texture = FALLING_STONE
 					else:
 						var is_border: bool = x == 0 or y == 0 or x == grid.size.x - 1 or y == grid.size.y - 1
-						obstacle_texture = BORDER_WALL if is_border else INNER_WALL
+						obstacle_texture = border_tex if is_border else pillar_tex
 				Grid.CellType.CRATE:
-					obstacle_texture = CRATE
+					obstacle_texture = crate_tex
 				Grid.CellType.STONE_BLOCK:
 					obstacle_texture = STONE_BLOCK
 			if obstacle_texture != null:
 				draw_texture_rect(obstacle_texture, rect, false)
-			_draw_gimmick(cell, rect)
 
 
 func _draw_gimmick(cell: Vector2i, rect: Rect2) -> void:

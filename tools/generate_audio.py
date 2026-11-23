@@ -271,6 +271,38 @@ def build_sound_effects() -> dict[str, list[float]]:
         add_tone(samples, start, 0.21, 1320.0, 0.20, decay=0.65)
     effects["last_30_warning"] = samples
 
+    # 专属激光发射音效：高频水晶射线扫频 + 轻微电弧噪声
+    samples = track(0.32)
+    add_tone(samples, 0.0, 0.28, 1980.0, 0.44, end_frequency=340.0, shape="square", attack=0.004, decay=1.8)
+    add_tone(samples, 0.0, 0.24, 2640.0, 0.26, end_frequency=680.0, attack=0.005, decay=2.1)
+    add_noise(samples, 0.0, 0.14, 0.20, 1401, lowpass=0.65, decay=2.8)
+    effects["laser"] = samples
+
+    # 专属护盾抵挡音效：清脆水晶弹反和弦
+    samples = track(0.38)
+    for start, freq in ((0.0, 659.25), (0.04, 987.77), (0.09, 1318.51), (0.14, 1760.0)):
+        add_tone(samples, start, 0.22, freq, 0.28, shape="triangle", attack=0.006, decay=1.6)
+    effects["shield_block"] = samples
+
+    # 专属落石砸地音效：厚重低频重击 + 碎石闷响
+    samples = track(0.40)
+    add_tone(samples, 0.0, 0.34, 118.0, 0.72, end_frequency=36.0, attack=0.003, decay=2.0)
+    add_noise(samples, 0.0, 0.28, 0.42, 1505, lowpass=0.14, decay=2.2)
+    effects["stone_drop"] = samples
+
+    # 专属踢弹合体音效：金色充能上行琶音
+    samples = track(0.50)
+    for idx, freq in enumerate((523.25, 659.25, 783.99, 1046.50, 1318.51)):
+        add_tone(samples, idx * 0.055, 0.24, freq, 0.30, shape="triangle", attack=0.005, decay=1.4)
+    add_tone(samples, 0.22, 0.26, 261.63, 0.28, decay=1.5)
+    effects["fuse_merge"] = samples
+
+    # 专属幽灵复仇复活音效：空灵上行魔力回响
+    samples = track(0.68)
+    for idx, freq in enumerate((440.0, 554.37, 659.25, 880.0, 1108.73)):
+        add_tone(samples, idx * 0.08, 0.32, freq, 0.28, attack=0.015, decay=1.2)
+    effects["ghost_revive"] = samples
+
     return effects
 
 

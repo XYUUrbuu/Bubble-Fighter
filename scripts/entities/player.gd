@@ -11,10 +11,12 @@ const BOOST_TINT: Color = Color(1.08, 1.06, 0.86, 1.0)
 const HURT_FLASH_SECONDS: float = 0.12
 
 var health: int = Constants.INITIAL_HEALTH
+var max_health: int = Constants.INITIAL_HEALTH
 var token_capacity: int = Constants.INITIAL_TOKEN_CAPACITY
 var blast_range: int = Constants.INITIAL_BLAST_RANGE
 var move_speed: float = Constants.INITIAL_MOVE_SPEED
 var grid_position: Vector2i
+var spawn_cell: Vector2i = Vector2i.ZERO
 var alive: bool = true
 var controls_enabled: bool = true
 var invincible_remaining: float = 0.0
@@ -24,6 +26,8 @@ var boost_remaining: float = 0.0
 var can_kick: bool = false
 var has_shield: bool = false
 var laser_charges: int = 0
+var is_ghost: bool = false
+var event_speed_scale: float = 1.0
 # 逐格移动状态仅供 Bot 沿格路径使用；玩家本体走 CharacterBody2D 连续移动。
 var grid_step_active: bool = false
 var step_target_cell: Vector2i
@@ -42,12 +46,18 @@ var _push_intent_elapsed: float = 0.0
 var _hurt_flash_remaining: float = 0.0
 var _visual_elapsed: float = 0.0
 var _shield_bubble: ShieldBubble = null
+var _pending_attacker: Node2D = null
+var _pending_attack_was_ghost: bool = false
+var _default_collision_layer: int = 0
+var _default_collision_mask: int = 0
 
 @onready var _sprite: AnimatedSprite2D = $Sprite
 
 
 func _ready() -> void:
 	z_index = 3
+	_default_collision_layer = collision_layer
+	_default_collision_mask = collision_mask
 	_shield_bubble = ShieldBubble.new()
 	_shield_bubble.name = "ShieldBubble"
 	add_child(_shield_bubble)
@@ -122,9 +132,8 @@ func apply_speed_boost(duration: float) -> void:
 
 
 func get_current_speed() -> float:
-	if boost_remaining > 0.0:
-		return maxf(move_speed, Constants.BOOST_PAD_SPEED)
-	return move_speed
+	var base: float = maxf(move_speed, Constants.BOOST_PAD_SPEED) if boost_remaining > 0.0 else move_speed
+	return base * event_speed_scale
 
 
 func update_boost(delta: float) -> void:
@@ -156,17 +165,76 @@ func sync_grid_position() -> void:
 	_sync_depth_order()
 
 
+func set_pending_attacker(attacker: Node2D, via_ghost: bool = false) -> void:
+	_pending_attacker = attacker
+	_pending_attack_was_ghost = via_ghost
+
+
+func revive_from_ghost(cell: Vector2i) -> void:
+	is_ghost = false
+	alive = true
+	health = 1
+	has_shield = false
+	invincible_remaining = Constants.GHOST_REVIVE_INVINCIBILITY_SECONDS
+	controls_enabled = true
+	visible = true
+	modulate = Color.WHITE
+	scale = Vector2.ONE
+	collision_layer = _default_collision_layer if _default_collision_layer != 0 else 2
+	collision_mask = _default_collision_mask if _default_collision_mask != 0 else 5
+	teleport_to(cell)
+	_sync_shield_visual()
+	_play_idle_animation()
+	queue_redraw()
+	Audio.play_sfx(&"ghost_revive")
+	Events.floating_text_requested.emit(global_position, "幽灵复仇复活!", Color(0.74, 0.86, 1.0))
+
+
+func configure_max_health(new_max: int) -> void:
+	max_health = maxi(new_max, 1)
+	health = mini(health, max_health)
+
+
+func respawn_in_gold_rush(cell: Vector2i) -> void:
+	is_ghost = false
+	alive = true
+	health = max_health
+	has_shield = character_id == &"claude"
+	invincible_remaining = Constants.GOLD_RUSH_RESPAWN_INVINCIBILITY_SECONDS
+	controls_enabled = true
+	visible = true
+	modulate = Color.WHITE
+	scale = Vector2.ONE
+	collision_layer = _default_collision_layer if _default_collision_layer != 0 else 2
+	collision_mask = _default_collision_mask if _default_collision_mask != 0 else 5
+	teleport_to(cell)
+	_sync_shield_visual()
+	_play_idle_animation()
+	queue_redraw()
+	Audio.play_sfx(&"ghost_revive")
+	Events.floating_text_requested.emit(global_position, "出生地复活!", Color(1.0, 0.88, 0.36))
+
+
 func take_damage() -> bool:
 	if not alive or not controls_enabled or invincible_remaining > 0.0:
+		_pending_attacker = null
+		_pending_attack_was_ghost = false
 		return false
 
 	if has_shield:
 		has_shield = false
 		_sync_shield_visual()
 		invincible_remaining = Constants.HIT_INVINCIBILITY_SECONDS
-		Audio.play_sfx(&"pickup")
+		_pending_attacker = null
+		_pending_attack_was_ghost = false
+		Audio.play_sfx(&"shield_block")
 		Events.floating_text_requested.emit(global_position, "护盾抵挡!", Color(0.86, 0.76, 1.0))
 		return false
+
+	var attacker: Node2D = _pending_attacker
+	var via_ghost: bool = _pending_attack_was_ghost
+	_pending_attacker = null
+	_pending_attack_was_ghost = false
 
 	health = maxi(health - 1, 0)
 	invincible_remaining = Constants.HIT_INVINCIBILITY_SECONDS
@@ -181,6 +249,7 @@ func take_damage() -> bool:
 		collision_mask = 0
 		_play_elimination_visual()
 		eliminated.emit()
+		Events.actor_eliminated_by.emit(self, attacker, via_ghost)
 		Audio.play_sfx(&"eliminate")
 	else:
 		Audio.play_sfx(&"hurt")

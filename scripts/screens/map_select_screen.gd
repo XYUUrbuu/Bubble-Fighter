@@ -45,6 +45,7 @@ const FEATURE_ICONS: Dictionary = {
 var _selected_id: StringName = &""
 var _navigating: bool = false
 var _difficulty_buttons: Dictionary = {}
+var _mode_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -53,11 +54,19 @@ func _ready() -> void:
 	_refresh_cards()
 	_refresh_character()
 	_build_difficulty_selector()
+	_build_mode_selector()
+	_apply_random_layout_hint()
 	_style_buttons()
 	_back_button.pressed.connect(_on_back_pressed)
 	_start_button.pressed.connect(_on_start_pressed)
 	_back_button.mouse_entered.connect(_play_hover)
 	_start_button.mouse_entered.connect(_play_hover)
+
+
+func _apply_random_layout_hint() -> void:
+	var crumb: Label = get_node_or_null("Margin/Layout/Header/Crumb") as Label
+	if crumb != null:
+		crumb.text = "Token 花园  /  本地对局  ·  ※ 每局障碍物与木箱随机生成，机关位置固定"
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -225,6 +234,74 @@ func _refresh_difficulty_buttons() -> void:
 		btn.add_theme_stylebox_override("normal", _make_round_style(bg, 10))
 		btn.add_theme_stylebox_override("hover", _make_round_style(hover_bg, 10))
 		btn.add_theme_stylebox_override("pressed", _make_round_style(GRASS.darkened(0.08), 10))
+		btn.add_theme_color_override("font_color", fg)
+		btn.add_theme_color_override("font_hover_color", INK)
+		btn.add_theme_color_override("font_pressed_color", INK)
+
+
+func _build_mode_selector() -> void:
+	var actions: HBoxContainer = get_node_or_null("Margin/Layout/Actions") as HBoxContainer
+	if actions == null:
+		return
+	var group := HBoxContainer.new()
+	group.name = "ModeSelector"
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	group.add_theme_constant_override("separation", 8)
+
+	var caption := Label.new()
+	caption.text = "对局模式"
+	caption.add_theme_font_override("font", FONT_BOLD)
+	caption.add_theme_font_size_override("font_size", 16)
+	caption.add_theme_color_override("font_color", Color(0.32, 0.42, 0.34, 1.0))
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	group.add_child(caption)
+
+	for mode_id: StringName in Session.VALID_GAME_MODES:
+		var btn := Button.new()
+		btn.name = "ModeButton_" + String(mode_id)
+		btn.text = Session.get_game_mode_label(mode_id)
+		btn.custom_minimum_size = Vector2(118.0, 42.0)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.mouse_entered.connect(_play_hover)
+		btn.pressed.connect(_on_mode_selected.bind(mode_id))
+		group.add_child(btn)
+		_mode_buttons[mode_id] = btn
+
+	var right_spacer := Control.new()
+	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(group)
+	actions.add_child(right_spacer)
+	var start_idx: int = _start_button.get_index()
+	actions.move_child(group, start_idx)
+	actions.move_child(right_spacer, start_idx + 1)
+	_refresh_mode_buttons()
+
+
+func _on_mode_selected(mode_id: StringName) -> void:
+	if _navigating or Session.game_mode == mode_id:
+		return
+	Session.set_game_mode(mode_id)
+	Audio.play_sfx(&"ui_confirm")
+	_refresh_mode_buttons()
+
+
+func _refresh_mode_buttons() -> void:
+	for mode_id: StringName in _mode_buttons.keys():
+		var btn: Button = _mode_buttons[mode_id] as Button
+		if btn == null:
+			continue
+		var active: bool = mode_id == Session.game_mode
+		var active_col: Color = Color(0.95, 0.78, 0.34) if mode_id == &"gold_rush" else GRASS
+		var bg: Color = active_col if active else CARD_IDLE
+		var hover_bg: Color = active_col.lightened(0.10) if active else CREAM
+		var fg: Color = INK if active else MUTED_INK
+		btn.add_theme_font_override("font", FONT_BOLD)
+		btn.add_theme_font_size_override("font_size", 16)
+		btn.add_theme_stylebox_override("normal", _make_round_style(bg, 12))
+		btn.add_theme_stylebox_override("hover", _make_round_style(hover_bg, 12))
+		btn.add_theme_stylebox_override("pressed", _make_round_style(active_col.darkened(0.08), 12))
 		btn.add_theme_color_override("font_color", fg)
 		btn.add_theme_color_override("font_hover_color", INK)
 		btn.add_theme_color_override("font_pressed_color", INK)
