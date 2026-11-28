@@ -160,13 +160,13 @@ func _execute_golden_airdrop() -> void:
 	var cx: int = _board.grid.size.x / 2
 	var cy: int = _board.grid.size.y / 2
 	var center_cells: Array[Vector2i] = []
-	for dy: int in range(-1, 2):
-		for dx: int in range(-1, 2):
+	for dy: int in range(-2, 3):
+		for dx: int in range(-2, 3):
 			var c := Vector2i(cx + dx, cy + dy)
 			if _board.grid.is_inside(c):
 				center_cells.append(c)
 
-	# 优先在中央 3x3 挑空地；若空地不足 3 个，自动震碎中央木箱腾出空投位。
+	# 优先在中央 5x5 环绕广场挑空地；若空地不足 3 个，自动震碎木箱腾出空投位。
 	var open_cells: Array[Vector2i] = []
 	var crate_cells: Array[Vector2i] = []
 	for c: Vector2i in center_cells:

@@ -7,8 +7,8 @@ const WARNING_TEXTURE: Texture2D = preload("res://art/gimmicks/falling_stone_war
 const STONE_TEXTURE: Texture2D = preload("res://art/gimmicks/falling_stone.png")
 const FALL_VISUAL_WINDOW_SECONDS: float = 0.34
 const FALL_START_HEIGHT_PX: float = 170.0
-const SAFE_CENTER_HALF_X: int = 1
-const SAFE_CENTER_HALF_Y: int = 1
+const SAFE_CENTER_HALF_X: int = 2
+const SAFE_CENTER_HALF_Y: int = 2
 
 var _board: Board = null
 var _tokens: TokenSystem = null

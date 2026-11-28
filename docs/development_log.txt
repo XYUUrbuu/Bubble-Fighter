@@ -1141,3 +1141,488 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
 
 - 验证方式：
   Godot 4.7.2 headless 资源导入零报错 + 隔离 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn，全部 143 项断言通过。
+
+
+---
+[2026-11-23 22:01 +0800] 大幅重构进入界面、角色选择与地图选择（霓虹星辰极光 + 鼠标交互背景）
+
+- 本轮目标：
+  对标题页、角色选择页与地图选择页进行大幅视觉重构，打造具备鼠标实时交互（视差、聚光、流体拨动粒子、星座连线、点击能量冲击波）与全息卡片特效的高品质霓虹花园大厅。
+
+- 完成项：
+  - shaders/interactive_garden_bg.gdshader & scripts/screens/pastel_garden_backdrop.gd：
+    新增自定义 Compatibility 兼容 GLSL 极光着色器（流动双极光丝带 + 鼠标聚光扭曲 + 响应式科技微光网格 + 全屏点击扩散波纹）；
+    在 PastelGardenBackdrop 中构建 38 枚 3D 视差星座节点（随鼠标牵引连线发光）、48 枚支持鼠标流体吹散交互的发光花瓣/星芒/光泡、鼠标星光彗尾与点击爆发星火，并提供动态主题色渐变 API。
+  - scripts/screens/holo_card_fx.gd：
+    新增零布局位移的全息卡片特效层（鼠标跟随高光斜扫、自动流光扫掠、选中/悬停发光 L 形霓虹角标与巡游边光）。
+  - scripts/screens/title_screen.gd：
+    重塑深邃霓虹花园英雄舞台，加入标题霓虹底光条、带全息扫光与悬停磁吸的主 CTA 按钮、玻璃质感退出按钮与特色胶囊；右侧 4 张角色卡全面开启交互与 3D 鼠标视差，悬停切换全屏极光主题并弹出微光，点击直接预选角色进入选人页。
+  - scripts/screens/character_select_screen.gd：
+    暗黑玻璃霓虹角色卡 + 立绘呼吸与微视差 + 全息角标；切换/悬停角色实时触发全屏极光变色与能量波纹；新增 4 条平滑插值的霓虹战力进度条（火力范围/机动移速/生存防护/战术踢弹），支持方向键/AD 快速切换。
+  - scripts/screens/map_select_screen.gd & scripts/screens/map_preview.gd：
+    四张地图各自拥有独立极光主题氛围；MapPreview 接入专属主题墙体/石柱/木箱素材并在选中时呈现战术雷达扫描线与机关脉冲标记；保持切换地图 0px 布局位移。
+  - tests/bnb_audit_and_feel_test.gd：
+    新增鼠标视差与点击脉冲、选人极光/战力条联动、选图主题极光联动等 3 项自动化断言，全量 146/146 通过。
+
+- 验证方式：
+  Godot 4.7.2 Compatibility 实机窗口渲染并直接人工审阅 3 张 1280×800 截图（标题/选人/选图）无重叠无截断无报错；headless 隔离 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn 146/146 全部 PASS，0 错误。
+
+
+---
+[2026-11-24 08:29 +0800] 局内美术与全套特效大幅重制（8x 超采样 2.5D 地块/障碍/糖果晶石道具 + 角色灵动动态 + 炫彩特效）
+
+- 本轮目标：
+  对局内墙体、地板、障碍物、10 枚道具/金币图标、角色运动表现及炸弹/爆炸/碎箱/激光特效进行全方位视觉重制，提升现代审美质感与灵动反馈。
+
+- 完成项：
+  - tools/upgrade_game_art.py & 28 张重绘素材（art/tiles/*.png、art/pickups/*.png、art/gimmicks/stone_block_*.png）：
+    以 512x512 真 Alpha 叠加超采样（8x~10x）重绘清新草地/ satin 庭院石砖地板、四大地图专属 2.5D 立体厚涂外墙/宝石石柱/丝带木箱、符文可推石块，以及全套 10 枚统一糖果水晶宝石徽章风格道具与金币图标。
+  - scripts/entities/board.gd：
+    为全部实体障碍（硬墙/石柱/木箱/石块/关闭滑门）增加 2.5D 方向性落地阴影；为传送门、加速板、传送带、警告滑门升级动态能量光晕与脉冲标记；新增棋盘顶层 18 枚主题色漂浮微光尘粒（AmbientMotes）。
+  - scripts/entities/player.gd：
+    为玩家与机器人增加 Q 版弹性跑步跳跃、步伐微倾、待机轻盈呼吸摇摆、放弹/开火/受击弹性挤压回弹、随跳跃缩放的脚底投影、人类玩家高亮引导双环、脚步尘烟/加速金星拖尾，以及持有激光/寒冰/炎爆武器时的环绕元素微光精灵（同时确保复活/传送时严密恢复 _base_sprite_scale）。
+  - scripts/entities/token.gd、explosion.gd、crate_break_vfx.gd、pickup.gd、laser_beam.gd、token_system.gd：
+    升级炸弹落地阴影 + 实时噼啪引信火花 + 临爆脉冲光环 + 踢弹滑行光尾；升级十字爆炸炽白核心 + 扩散冲击波 + 飞溅火星；新增 CrateBreakVfx 10 枚带重力旋转飞散碎箱木片；升级道具随悬浮缩放的阴影 + 旋转星环 + 环绕双星芒；升级激光/寒冰射线缠绕电弧与双重命中冲击环。
+
+- 验证方式：
+  Godot 4.7.2 资源重导 0 报错；headless 隔离 APPDATA 运行 res://tests/bnb_audit_and_feel_test.tscn 146/146 全部 PASS（0 错误）；实机 Compatibility 窗口渲染并人工检查花园竞技场与蔷薇回廊实战截图，视觉清爽立体、辨识度极佳。
+
+
+---
+[2026-11-24 08:56 +0800] 最终版精修：参考泡泡堂/织梦岛/荒野乱斗重绘全套手绘道具与阶梯花圃/星叶广场立体障碍物
+
+- 本轮目标：
+  调研泡泡堂（Crazy Arcade BnB）、塞尔达织梦岛与荒野乱斗等顶视 Q 版标杆美术风格，彻底替换偏呆板的几何道具图案与阶梯花圃/星叶广场障碍物，并进行最终版全量 Bug 体检。
+
+- 完成项：
+  - art/pickups/*.png（全套 10 枚，含 token_coin.png）：
+    生成并无白边精切全新厚涂赛璐璐 Q 版手绘独立造型道具（炽焰范围球、闪亮容弹炸弹、薄荷飞翼跑鞋、冲刺赤金拳套、幻彩紫晶莲盾、赛博棱镜激光枪、红心花蜜玻璃药瓶、霜晶雪花冰球、三连炽焰彗星、3D 倒角星光金币）。
+  - art/tiles/*_{nursery,starleaf}.png & 恢复花园/蔷薇手绘立体素材：
+    保留并统一四大地图至一致的 3/4 立体微缩花园手绘品质：花园竞技场（苔藓砖墙/花柱/木箱）、蔷薇回廊（玫瑰砖墙/玫瑰花柱/粉缎木箱）、阶梯花圃（蓝釉绣球苔墙/青瓷蕨类花盆柱/青丝带竹编嫩芽箱）、星叶广场（月星雕石墙/浮空金星神殿柱/星纹靛蓝鎏金宝箱）。
+  - scripts/entities/board.gd、scripts/screens/map_preview.gd、scripts/entities/match_hud.gd：
+    将障碍物投影改为贴合 3/4 立体底座的柔和椭圆落地阴影；修复 MapPreview 主题木箱路径（crate_%s.png）；将淘金战名次徽章移至卡片右下角彻底避免与 DeepSeek 名字重叠。
+  - 删除临时程序化画图脚本 tools/upgrade_game_art.py，保持仓库整洁。
+
+- 最终版体检结论：
+  - 全量 146 项自动化回归测试（res://tests/bnb_audit_and_feel_test.tscn）：146/146 PASS，0 FAIL，0 错误。
+  - 全仓库 res:// 资源路径完整性校验：0 缺失；隐私路径/密钥扫描：0 命中。
+  - 实机 Compatibility GPU 渲染截屏人工核验（选图页、阶梯花圃、星叶广场、花园竞技场、蔷薇回廊）无重叠、无白边、无错位，已达最终版发布标准。
+
+
+---
+[2026-11-24 09:11 +0800] 角色前景持有武器可视化 + 修复 AI 走传送带/加速板不受影响 Bug
+
+- 本轮目标：
+  1) 角色拾取激光枪/寒冰宝珠/炎爆火球后在身旁清晰可视化显示当前持有武器与剩余弹药；
+  2) 修复 AI 行走经过传送带与加速板时因逐格步进跳格/提前返回导致不受传送带与加速板影响的 Bug。
+
+- 完成项：
+  - scripts/entities/weapon_display.gd & scripts/entities/player.gd & scripts/ai/bot.gd：
+    新增前景武器挂载组件 WeaponDisplay（z_index=2），角色拾取激光枪、寒冰球或炎爆火球后在角色身侧按面朝方向实时展示对应手绘武器、发光能量环、拾取弹性弹出、开火后坐力以及武器下方剩余发数光点，弹药用尽或淘汰后自动隐藏。
+  - scripts/entities/player.gd、scripts/ai/bot.gd、scripts/entities/gimmick_system.gd：
+    1) 修复 AI 在加速板（BOOST_PAD）连续步进换格时 grid_position 提前切换导致 GimmickSystem 漏判加速的 Bug：在 _advance_grid_step() 与 GimmickSystem 中同时检测物理脚下格与落点格并即时施加 BOOST_PAD 加速；
+    2) 修复 AI 在传送带（CONVEYOR）上因 is_grid_moving() 导致传送带完全不生效的 Bug：在 _advance_grid_step() 中按顺带 +CONVEYOR_SPEED / 逆带 -CONVEYOR_SPEED 真实结算步进速度，并在 Bot._apply_conveyor_carry_if_needed() 中让停在或横穿传送带的 AI 被传送带真实沿箭头方向带动。
+  - tests/bnb_audit_and_feel_test.gd：
+    新增 5 项自动化断言覆盖武器前景显示/切换/用尽隐藏、AI 传送带顺逆加速减速、AI 传送带被动带动、AI 连续步进 100% 触发加速板（全套 151/151 PASS，0 错误）。
+
+
+---
+[2026-11-24 09:50 +0800] 调柔传送带速度并修复 AI 在闭环传送带侧向脱出时被劫持卡住的 Bug
+
+- 根因与修复：
+  - scripts/core/constants.gd & docs/DESIGN.md：将 CONVEYOR_SPEED 由 96.0 下调至更温和顺手的 54.0 像素/秒；
+  - scripts/entities/player.gd：逆传送带最低保底移速提至 64.0 像素/秒，横穿仅施加轻微 0.88 倍阻力；
+  - scripts/ai/bot.gd：_apply_conveyor_carry_if_needed() 改为仅在 AI 无主动寻路路径（静止停在带上）时触发传送带带动，不再劫持正在向侧方脱离闭环传送带的 AI 路径，彻底根治阶梯花圃闭环传送带卡死问题；
+  - tests/bnb_audit_and_feel_test.gd：新增 bot-exits-conveyor-loop-cleanly-without-getting-stuck 回归测试。
+
+
+---
+[2026-11-24 10:30 +0800] 去除选人/选图悬停白色光斑图案 + 四位角色点击专属动态 Pose 与特效
+
+- 完成项：
+  - scripts/screens/holo_card_fx.gd、character_select_screen.gd、map_select_screen.gd：
+    关闭选人/选图卡片及按钮上鼠标悬停产生的白色圆斑与斜向白色扫光图案，角标改为仅在已选中卡片以主题色呈现，悬停画面清爽无多余白斑。
+  - scripts/screens/character_pose_vfx.gd & scripts/screens/character_select_screen.gd：
+    为四位角色分别实装点击/切换触发的专属动态 Pose 动画、底栏招式胶囊与粒子特效（再次点击已选中角色亦可随时重放）：
+    - GPT（白龙少女）：龙焰腾跃（蓄力蹲伏→凌空跃起展翼摇摆→弹性落地 + 双翼光弧与紫金龙焰星火）；
+    - Claude（星芒书使）：星芒咏唱（优雅浮空发光→悬停轻晃咏唱→飘然落定 + 旋转星芒魔法阵与六枚星符）；
+    - Grok（皇冠战姬）：霸气跃斩（后仰蓄势→凌厉斜冲挥斩定格→飒爽回身 + 金红战斧月牙斩痕与爆裂星芒）；
+    - DeepSeek（鲸尾女仆）：深海旋舞（俏皮屈膝→跃起 360° 水平翻转旋身→屈膝礼落地 + 双层湛蓝水浪与晶莹海泡）。
+  - tests/bnb_audit_and_feel_test.gd：
+    新增 3 项自动化断言验证无悬停白斑及 4 角色动态 Pose 触发（全套 155/155 PASS，0 错误）。
+
+
+---
+[2026-11-24 11:45 +0800] 按预览视频复刻选人界面「点击跳跃切换手绘欢呼立绘」动态效果
+
+- 本轮目标：
+  参考 预览视频.mp4（00:15~00:18 角色选择片段），重做角色选择界面的点击/切换动态效果，使四位角色被点击时做出类似视频中“离地跃起 + 切换手绘欢呼/比耶/点赞动作立绘 + 脚底舞台投影缩放 + 持续轻快节拍晃动”的生动交互。
+
+- 完成项：
+  - scripts/screens/character_select_screen.gd：
+    - 预加载四位角色的待机立绘（portrait_select.png）与手绘欢呼动作立绘（portrait_victory.png）；
+    - 在每个立绘容器背后挂载独立接地投影节点 PoseShadow（绘制柔和主题光环与椭圆接触阴影），随角色跃起高度动态缩放，彻底还原视频中的脚底跳跃影子；
+    - 重写 _play_character_pose(id)：点击或切换角色（含再次点击当前已选角色、进入页面初始问候）时执行「蓄力下蹲（0.08s）→ 离地瞬间切至手绘欢呼立绘 + 弹性高跳与俏皮歪头 → 挤压落地 + 二次欢快小跳 → 选中期间保持欢呼立绘轻快节拍微晃」；切换离开后未选中角色立即恢复安静待机立绘并清空残余特效；
+    - 四位角色分别呈现专属动作：GPT（白龙少女双拳欢呼+闭眼灿笑+扇翼）、Claude（星芒书使展开星光魔典+元气比耶+抬脚微笑）、Grok（皇冠战姬扛斧眨眼+自信点赞）、DeepSeek（鲸尾女仆双拳举高+闭眼害羞甜笑+鲸尾摆动）。
+  - scripts/screens/character_pose_vfx.gd：
+    - 移除遮挡脚底与阴影的底栏文字胶囊，保留干净的欢呼星环与外围星芒/海泡粒子，并新增 clear_pose() 供取消选中时即时清理。
+  - tests/bnb_audit_and_feel_test.gd：
+    - 增强 character-select-all-four-dynamic-poses 断言，校验四位角色点击后均触发动态 Tween、PoseVfx 并真实切换为手绘 portrait_victory.png。
+
+- 验证结论：
+  - 全套 155 项自动化测试（res://tests/bnb_audit_and_feel_test.tscn）：155/155 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 逐个点击四角色截屏核验通过：四角色跃起动作、手绘欢呼立绘切换、脚底阴影光环与未选中角色即时复位均清晰无遮挡、无白斑。
+
+
+---
+[2026-11-26 06:28 +0800] 四大地图中央主题地标建筑与定时抛物线抛掷补给系统（参考预览视频）
+
+- 本轮目标：
+  参考 预览视频.mp4（星叶广场喷泉补给 / 圣诞雪庭 / 新春灯市中央补给），为全部 4 张地图棋盘正中央打造风格契合的手绘主题建筑，并实装定时高抛物线向全图随机空地抛掷道具的机制。
+
+- 完成项：
+  - art/landmarks/landmark_{garden,rose,nursery,starleaf}.png：
+    基于四图现有手绘石柱/宝箱色调与 3/4 微缩花园透视，通过高倍率矢量光栅化精修 4 座风格契合的 128×128 透明手绘建筑素材：
+    - 花园竞技场：绿荫花亭（青苔奶油石底座 + 木柱金珠 + 野花苔藓穹顶）
+    - 蔷薇回廊：蔷薇钟亭（粉白大理石亭 + 鎏金拱架 + 手绘层叠蔷薇花环与粉晶）
+    - 阶梯花圃：青瓷花房（釉面青瓷花盆底座 + 黄铜玻璃温室穹顶 + 蕨叶金蕾）
+    - 星叶广场：星叶喷泉（象牙白靛蓝金纹喷泉池 + 碧蓝双弧水柱 + 悬浮金星）
+  - scripts/entities/center_landmark_system.gd & scripts/core/constants.gd & scripts/core/grid.gd & scripts/core/map_catalog.gd：
+    - 新增 CenterLandmarkSystem：按行深 z_index=10 渲染中央建筑（角色前遮后挡立体效果），具备底座充能倒计时光环、抛掷前 2 秒蓄力闪烁预警、抛掷瞬间挤压弹跳与冲击光波、各图专属生态微粒；
+    - 开局 10 秒首次抛掷、之后每 15 秒循环向全图随机可走空地分批抛掷 2~3 件随机道具（高抛物线飞行 0.78s + 闪光拖尾 + 地面脉冲落点圈 + 随高度缩放的移动影子，落地后生成真实可拾取 Pickup，总在场道具软上限 8）。
+  - scripts/entities/board.gd、scripts/entities/match_controller.gd、scripts/screens/map_preview.gd & data/maps/*.txt：
+    - 四图中央格 (8,7) 固定设为不可破坏硬墙地标并保留四周畅通 3×3 广场环道（同步微调 garden_arena / terraced_nursery / starleaf_plaza 中央机关对称布局）；
+    - MatchController 自动挂载并启停 CenterLandmarkSystem；选图页 MapPreview 同步绘制四图专属微缩中央建筑并更新卡片文案。
+  - docs/DESIGN.md & tests/bnb_audit_and_feel_test.gd：
+    - 锁定 13.7 节设计规则，新增 4 项自动化测试覆盖四图独立主题建筑、抛物线抛掷落地、定时自动触发与选图缩略图加载。
+
+- 验证结论：
+  - Godot 4.7.2 headless 资源导入（--import）与全套 159 项自动化回归测试（res://tests/bnb_audit_and_feel_test.tscn）：159/159 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 截屏核验选图界面与全部 4 张地图抛掷道具瞬间：四座主题建筑风格与各自地图完全融洽、抛物线飞行道具与地面落点光圈清晰可见、选图零位移。
+
+
+---
+[2026-11-26 07:56 +0800] 将四大地图中央主题建筑升级为 3×3 宏伟庭院占位并精绘 256×256 高精细度素材
+
+- 本轮目标：
+  响应用户要求，将四张地图的中央主题建筑升级为 3×3（9 格）大型占位，并重绘更加精美细腻、带完整 3×3 庭院台基与角柱装饰的 256×256 高清主题建筑素材。
+
+- 完成项：
+  - art/landmarks/landmark_{garden,rose,nursery,starleaf}.png：
+    升级为 512×512 高倍率矢量渲染后 LANCZOS 精缩的 256×256 高清透明手绘 3×3 庭院建筑素材，严丝合缝贴合 3×3 网格台基（138×138px）：
+    - 花园竞技场（绿荫花亭）：3×3 奶油石阶庭院 + 四角青苔野花石墩 + 檐下蜂蜜灯笼 + 双层苔藓野花穹顶与金叶风向标；
+    - 蔷薇回廊（蔷薇钟亭）：3×3 粉金大理石宫廷露台 + 玫瑰红地毯阶梯 + 四角蔷薇花瓮 + 轻纱幔帐、粉晶祭坛与鎏金层叠蔷薇穹顶；
+    - 阶梯花圃（青瓷花房）：3×3 青瓷石器花台 + 四角青瓷小盆栽与花箱 + 釉面青瓷圆座 + 黄铜弧拱玻璃穹顶双开门与蕨叶金花；
+    - 星叶广场（星叶喷泉）：3×3 象牙白鎏金圣泉广场 + 四角迷你悬浮金星靛蓝方尖柱 + 四道碧蓝飞泉水弧与顶冠悬浮金星。
+  - scripts/core/constants.gd & scripts/core/grid.gd & scripts/entities/board.gd & data/maps/terraced_nursery.txt：
+    - 新增 CENTER_LANDMARK_HALF_SIZE=1 与 Grid.landmark_cells（3×3 共 9 格不可破坏硬墙）及 is_landmark_intact()/get_landmark_cells()；
+    - Board._randomize_obstacles() 自动保护中央 3×3 地标与外圈 5×5（16 格）畅通环绕广场步道；阶梯花圃中段纵向传送带同步外移 1 列环绕 3×3 花房两侧。
+  - scripts/entities/sudden_death_system.gd & scripts/entities/garden_event_system.gd：
+    - 决战落石缩圈安全区与黄金空投区域同步扩展至中央 5×5 环绕广场（绕 3×3 建筑形成 16 格决战环道，不压死存活空间）。
+  - scripts/entities/center_landmark_system.gd & scripts/screens/map_preview.gd & docs/DESIGN.md & tests/bnb_audit_and_feel_test.gd：
+    - 建筑视觉渲染放大至 158×158px（台基宽 137px 严丝合缝对齐 3×3 碰撞箱），z_index 按底部行深设为 11，同步放大外圈充能光环、冲击波与 12 枚环绕生态微粒；选图缩略图 MapPreview 同步按真实 3×3 比例绘制并跳过底层障碍。
+    - 自动化测试升级校验 4 图全部 9 格 3×3 硬墙占位与 5×5 黄金空投环。
+
+- 验证结论：
+  - Godot 4.7.2 headless 重新导入与全套 159 项自动化回归测试：159/159 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 截屏核验选图界面与 4 张地图对局抛掷瞬间：四座 3×3 主题建筑气势恢宏、风格与各自地图无缝融洽、台基与周围传送带/加速板/滑门严丝合缝无穿插。
+
+
+---
+[2026-11-27 21:02 +0800] 按参考图重做手绘绘本风 3×3 围栏中央建筑 + 全四图温馨暖阳与界面色彩协调化升级
+
+- 本轮目标：
+  响应用户参考图（圣诞雪橇 3×3 温馨绘本围栏风）与“不用写实、与参考图画风相近、地图更温馨、整体更协调”的反馈，全面重做 4 张地图的 3×3 中央建筑手绘素材，并对四张地图地板、步道、光影、桌布外框及对局 HUD 进行统一温馨协调化调色。
+
+- 完成项：
+  - art/landmarks/landmark_{garden,rose,nursery,starleaf}.png：
+    生成并精切（边缘泛洪去白底 + 零白边去染 + 精准保护云朵/灯笼/萌宠）4 座与参考图同源的暖褐线稿水彩绘本风 3×3 围栏小景素材（256×256 透明 PNG）：
+    - 花园竞技场（暖阳花车）：蜜木金球围栏 + 珊瑚花朵蝴蝶结 + 暖灯花车 + 草帽白兔烘焙师与金毛小狗、三叶草雏菊与礼盒；
+    - 蔷薇回廊（蔷薇马车）：粉白玫瑰藤围栏 + 心形粉缎蝴蝶结 + 鎏金粉南瓜茶歇马车、双暖灯、马卡龙与微笑白猫和两只铃铛小猫；
+    - 阶梯花圃（青瓷花房）：青瓷奶油围栏 + 嫩叶薄荷蝴蝶结 + 玻璃青瓷嫩芽花车、暖灯与戴叶帽小黄鸭、圆滚滚白小鸡；
+    - 星叶广场（星叶喷泉）：象牙白星辉紫金围栏 + 五角星蝴蝶结 + 软绵云朵、三层星叶碧泉与戴睡帽执星杖蓝泰迪熊、星礼盒。
+  - scripts/core/map_catalog.gd & scripts/entities/board.gd & scripts/entities/match_hud.gd & scripts/entities/center_landmark_system.gd & scripts/screens/map_preview.gd：
+    - 棋盘底衬：彻底移除左右冰冷深灰条，铺设与四图色调呼应的温馨奶油羊皮纸桌布与柔光木纹外框；
+    - 温馨地图地板与步道：调暖四图地板色调（告别刺眼荧光绿与偏冷蓝灰石砖），在草坪地图铺设暖阳石板十字花园步道与 5×5 中央广场，空地随机点缀确定性手绘迷你雏菊/落瓣/三叶草/星点，并叠加轻柔午后暖阳斜射光束与暖褐落地接触阴影；
+    - 整体色彩协调：MatchHud 顶栏/底栏/操作卡与柔金边框随所选地图自动切换至对应暖色绘本主题（橄榄木/蔷薇褐/青瓷绿/星辉蓝），CenterLandmarkSystem 微调至 152×152px 严丝合缝贴合 3×3 围栏台基；MapPreview 缩略图同步呈现十字步道与新绘本建筑。
+  - docs/DESIGN.md：同步更新四图中央建筑正式名称。
+
+- 验证结论：
+  - Godot 4.7.2 headless 重新导入与全套 159 项自动化回归测试：159/159 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 截屏逐张核验选图界面与全部 4 张地图：四座绘本风 3×3 中央建筑与周围砖墙/木箱/四位角色画风高度统一、零白边、零误抠，地图色调温暖治愈且 HUD 整体协调。
+
+
+---
+[2026-11-27 21:33 +0800] 多建筑丰富度、预览视频风现代清新 UI、近景跟随相机与全屏自适应全面升级
+
+- 本轮目标：
+  响应用户需求“建筑物可以多几种，并且画风可以跟预览视频里一样，现在就是整体画风很老，然后视角可以再近一点，全屏能适应屏幕”，全面升级地图建筑种类、基础地板与道具画风、对局现代悬浮卡片 UI、近景跟随相机与宽屏全屏自适应。
+
+- 完成项：
+  - 新增 16 张现代绘本风素材并翻新 4 张基础地板：
+    - art/landmarks/stall_{garden,rose,nursery,starleaf}.png & stall_b_{garden,rose,nursery,starleaf}.png：8 座各具特色的手绘暖褐线稿 2×1 两翼市集小屋（左右各不同造型：花茶摊/双层花架、马卡龙甜品摊/蔷薇甜点柜、玻璃花苗棚/尖顶育苗架、星愿许愿亭/星辉药水摊），精确抠除棚内透空背景并零白边；
+    - art/tiles/crate_alt_{garden,rose,nursery,starleaf}.png & decor_{garden,rose,nursery,starleaf}.png：4 款副样式可破坏道具（雏菊束口袋、粉缎礼盒、嫩芽种子袋、星愿礼袋）与 4 款树/灯装饰柱（庭院花树、心形蔷薇盆景、青瓷藤蔓庭灯、星辉吊星灯）；
+    - art/tiles/tile_grass_01/02.png & tile_stone_01/02.png：翻新为明亮通透的现代柔彩草坪与暖阳奶油石板砖，彻底消除旧版偏暗观感。
+  - scripts/core/grid.gd & scripts/entities/board.gd & scripts/core/map_catalog.gd & scripts/screens/map_preview.gd：
+    - Grid 新增 side_buildings / side_building_cells 与查询接口；Board 在四张地图左右两翼 (3,6)-(4,6) 与 (12,6)-(13,6) 挂载两座不同造型 2×1 市集小屋（独立 SideBuildingsLayer z_index=9 实现前遮后挡，并保护前后两格通行与屋檐无穿插）；
+    - 内柱按确定性比例混搭装饰树/灯柱，木箱双样式交替呈现；MapCatalog 调整为清新明快的粉彩桌面底色与主题色；MapPreview 同步渲染两翼小屋、双样式箱与装饰树灯。
+  - scenes/main.tscn & scripts/entities/match_hud.gd & scripts/entities/match_controller.gd：
+    - MatchHud 移至独立 HudLayer（CanvasLayer layer=10），全面重构为类似预览视频的清新现代悬浮卡片布局：移除老旧深色顶栏/底栏/右栏，改用左侧等高悬浮圆角名片（含「你」角标、底部实时弹/焰/速条与淘金战无重叠换位）、悬浮属性卡、紧凑操作胶囊，以及右上角自适应玻璃胶囊（地图名 + 计时 + 一键全屏按钮）；暂停菜单同步增加「全屏（F11）」复选框；
+    - MatchController 新增 BackdropLayer（layer=-10）全域无缝柔彩背景，升级 Camera2D 为近景跟随视角（1.32x~1.50x 动态自适应缩放、平滑跟随玩家、补偿左侧 HUD 宽度并严密夹紧棋盘边界，保留屏幕震动）。
+  - project.godot & scripts/autoload/session.gd & scripts/screens/title_screen.gd & scenes/screens/map_select_screen.tscn：
+    - 启用 window/stretch/aspect="expand" 彻底消除 16:9 / 超宽屏全屏黑边；Session 新增全局 F11 / Alt+Enter 全屏切换与 fullscreen_changed 信号；标题页与选图页同步适配宽屏全屏响应式布局。
+  - docs/DESIGN.md & tests/bnb_audit_and_feel_test.gd：
+    - 补充 13.8 节设计规范，新增 4 项自动化测试覆盖四图两翼小屋与多样式素材、近景跟随相机与 CanvasLayer 隔离、相机跟随移动与全屏 expand/API 校验。
+
+- 验证结论：
+  - Godot 4.7.2 headless 重新导入 20 项新增/更新美术资产（EXIT 0）并运行全套 163 项自动化回归测试（res://tests/bnb_audit_and_feel_test.tscn）：163/163 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 截屏核验 1280×800（选图页 + 全部 4 张地图）与 1600×900 16:9 全屏模拟（对局页 + 标题页）：多建筑与双样式箱/树灯画风清新宿暖统一、屋檐前后无穿插、近景视角角色与建筑清晰饱满、现代悬浮 HUD 无裁切、16:9 全屏零黑边。
+
+
+---
+[2026-11-28 09:50 +0800] 全链路品质重构：手绘海滨封面与明亮绘本 UI、正面向建筑与手绘道具、8 帧丝滑行走与物理同频相机、对称地图与四大新玩法
+
+- 本轮目标：
+  响应用户“全权负责，全面提升游戏界面、体验感、流畅度，解决行走别扭与地图建筑/加速带摆放杂乱问题，并增加有趣新玩法”的核心诉求，对视觉美术、全界面风格、行走手感、地图构图与核心玩法进行系统性重构。
+
+- 完成项：
+  - 封面插画与手绘正交建筑/道具资产：
+    - art/ui/title_cover_bg.png：生成 16:9 阳光地中海海滨花市广场绘本插画封面；
+    - art/landmarks/stall_{garden,rose,nursery,starleaf}.png & stall_b_*.png：重制 4 套严格 0° 正面向正交对齐的绘本风 2×1 市集摊位（花茶铺、马卡龙甜品铺、玻璃育苗亭、星愿祈愿亭，零斜角、透空摊窗、零白边）；
+    - art/tiles/decor_{garden,rose,nursery,starleaf}.png：重制 4 套手绘绘本风 1×1 装饰道具（樱花陶盆、珍珠玫瑰球花钵、藤蔓暖光庭灯、星辉吊星盆景），彻底取代旧版几何简笔画；
+    - art/tiles/crate_alt_{garden,rose,nursery,starleaf}.png & art/pickups/pickup_mystery.png：统一翻新为手绘主题副样式礼盒与金色神秘盲盒道具图标；
+    - art/characters/{claude,gpt,grok,deepseek}/walk_*_01..08.png & idle_*_01..04.png：四角色全向扩充至 8 帧流畅步行（12.5fps）与 4 帧呼吸待机（5.0fps），并校准统一脚底基线。
+  - 明亮绘本风全界面统一（shaders/interactive_garden_bg.gdshader、pastel_garden_backdrop.gd、title_screen.gd、character_select_screen.gd、map_select_screen.gd、map_preview.gd）：
+    - 标题界面换装海滨花市插画封面，四位 Q 版伙伴无框实景站立于阳光石板广场（支持悬停切换欢呼立绘与点击直接出战），配红金绘本「开始游戏」按钮与 F11 全屏切换；
+    - 选人页与选图页彻底告别旧版深绿霓虹底，全面升级为晴空暖阳水彩背景 + 纯白暖奶圆角卡片 + 红金主按钮，与对局画风无缝统一。
+  - 行走流畅度与物理同频优化（scripts/entities/player.gd、match_controller.gd、character_catalog.gd）：
+    - MatchController._update_camera() 迁入 60Hz _physics_process() 与角色物理移动严格同频，彻底消除画面微抖动；
+    - Player._process() 将脚步轻跃严格与 8 帧动画帧相位锁定并取消上下行走时的左右晃脑；_compute_bnb_velocity() 升级为平滑渐进拐角滑入，消除贴柱 90° 硬拐顿挫。
+  - 对称经典地图布局与柔和嵌入式机关（data/maps/*.txt、scripts/entities/board.gd）：
+    - 四张 17×15 地图重构为对称经典泡泡堂廊柱结构，Board._randomize_obstacles() 保留对称建筑石柱与装饰花盆，仅在巷道口袋随机刷新木箱；两翼摊位移至水平中轴 (3,7)-(4,7) 与 (12,7)-(13,7) 呼应中央 3×3 建筑；
+    - 彻底重构 terraced_nursery 为南北双线清爽高速传送带 + 出口加速板（移除中心缠绕乱团），rose_corridor 为对称四滑门 + 双斜角花拱传送门，starleaf_plaza 为四角加速板 + 对称星石阵；Board._draw_gimmick() 升级为柔和嵌入式木轨与暖阳加速圆垫。
+  - 四大新玩法实装（project.godot、constants.gd、player.gd、pickup.gd、pickup_system.gd、token_system.gd、market_stall_system.gd、match_controller.gd、match_hud.gd）：
+    - 花园冲刺（Shift / J）：0.16s 高速瞬移 + 半透明彩色残影 + 0.13s 极短闪避窗 + 3.5s 冷却及左侧 HUD 实时状态显示；
+    - 神秘盲盒道具（Pickup.Type.MYSTERY）：随机触发狂欢加速 / 三连排弹 / 全图磁吸（7s 吸附周围道具） / 黄金祝福（护盾+回血或火力）；
+    - 两翼互动市集摊位特惠（MarketStallSystem）：定时亮起迎宾光毯与漂浮特惠招牌，首位踏上柜台前格的选手领取热茶回血/花盾/特供武器/花蜜加速并触发摊位欢快弹跳；
+    - 连锁爆破连击（TokenSystem）：连锁引爆 ≥ 2 枚 Token 或连清 ≥ 3 个木箱弹出醒目连爆飘字。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 扩展至 170 项断言，覆盖新封面与露台角色、四角色 8 帧步行/4 帧待机、花园冲刺冷却与位移、盲盒三连排弹/全图磁吸、互动摊位领奖与全四图实战回归。
+
+- 验证结论：
+  - Godot 4.7.2 headless 重新导入全部新增资产并通过 170 项自动化回归测试：170/170 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL Compatibility GPU 截屏逐张核验 1280×800 与 1600×900（16:9）标题封面、选人页、选图页及全部 4 张对局地图：界面风格明亮统一、建筑正交贴合零白边、机关柔和通透、文字零重叠零缺字。
+
+
+---
+[2026-11-28 12:38 +0800] 总制作人深度升级：固定全局视角、12 帧丝滑动画、王座争夺 90s 模式、四大角色终极技、遥控引爆器与战斗手感打磨
+
+- 本轮目标：
+  响应用户“视角变回全局视角不会再变化，作为总负责人新增有趣玩法与新模式、优化各种细节并增加行走立绘帧数让角色走得更流畅”的要求，实施一轮完整的可玩性、动画流畅度与交互细节全面升级。
+
+- 完成项：
+  - 固定全局俯视视角（scripts/entities/match_controller.gd）：
+    - 锁定 CAMERA_FIXED_GLOBAL=true，相机永久固定于 17×15 全盘居中视野并自适应窗口/全屏比例（1280×800 / 1600×900 / 1920×1080 全盘完整可见、永不随角色移动偏移），仅保留爆炸与受击屏幕微震动。
+  - 12 帧关节联动步行 + 6 帧呼吸待机动画（art/characters/*、scripts/core/character_catalog.gd、scripts/entities/player.gd）：
+    - 基于角色无损原图重制全部 4 位角色三方向 12 帧步行（16.0 fps）与 6 帧待机（6.0 fps）共 216 张清晰立绘，采用头部刚性保护与发丝/龙翼/鲸尾延迟摆动，同步更新 12 相位脚步轻跃。
+  - 新增模式三「王座争夺 90s」（scripts/entities/king_of_garden_system.gd、session.gd、map_select_screen.gd、match_controller.gd、match_hud.gd、bot.gd）：
+    - 90s 计时 / 2 HP / 3s 进度环复活 / 最后 20s 双倍积分；5 个花园战区每 18s 轮换黄金王座圈，独占享 ×2 积分与终极技充能加速，第一名头顶实时悬浮金皇冠，淘汰领跑者获 +15 斩首赏金；HUD 接入实时排行换位与结算视觉榜；AI 全面支持王座占点/抢点与两翼摊位特惠追逐。
+  - 四大角色专属终极技 [E/K] 与遥控引爆器 [Q/R]（project.godot、constants.gd、character_catalog.gd、player.gd、token_system.gd、pickup.gd、pickup_system.gd、art/pickups/pickup_remote.png、character_select_screen.gd、match_hud.gd、bot.gd）：
+    - 新增 GPT 炎龙十字爆、Claude 星芒领域（含冰冻净化与震飞周围炸弹）、Grok 皇冠巨弹、DeepSeek 潮汐瞬影（穿障闪现 3 格+留短引信雷）四大终极技及自然/破箱/拾取/淘汰多渠道充能与左下像素精确圆角充能条；普通/困难 AI 可自动施放终极技；
+    - 新增手绘绘本风遥控引爆器道具 art/pickups/pickup_remote.png，拾取获 3 次 Q/R 键即时引爆己方全部炸弹能力。
+  - 战斗细节打磨与首页玩法图鉴（match_controller.gd、token_system.gd、match_hud.gd、title_screen.gd）：
+    - 新增 0.036s 打击微顿帧（Hit-Stop）、临爆/巨型炸弹柔和地面十字预警光格、受击玫瑰粉屏边暗角闪动，以及首页「玩法图鉴」一键查阅弹窗。
+  - 自动化测试与文档同步（tests/bnb_audit_and_feel_test.gd、docs/DESIGN.md）：
+    - 扩展至 181 项自动化断言，覆盖固定全局视角不偏移、12 帧步行/6 帧待机、首页玩法图鉴、三模式切换、王座争夺占点/轮换/斩首赏金与复活队列、四大角色终极技、遥控引爆器以及全部历史回归。
+
+- 验证结论：
+  - Godot 4.7.2 headless 重新导入 217 项新增/更新资产（0 报错）并通过全量 181 项自动化测试：181/181 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏核验 1280×800 与 1600×900 标题玩法图鉴、选人终极技提示、选图三模式按钮、固定全局总览及王座争夺实机画面；发现并修复了左下角终极技充能条采用 ProgressBar 导致最小高度遮挡「冲刺就绪」标签的视觉问题（改用像素级精确圆角 Panel 轨道与填充层并复拍验证零重叠）。
+
+
+---
+[2026-11-28 16:24 +0800] 修复 AI 不放技能 Bug（终极技、花园冲刺、遥控引爆与武器索敌全接入）
+
+- 根因定位：
+  1) Bot._decide() 将终极技判定置于 ESCAPE / 危险撤离早退与简单难度跳过之后，且仅在非步进帧 + 对手曼哈顿距离 ≤ 4 时检查，导致 AI 走长路径或遇险时几乎无法触发终极技，Claude 被冰冻时也因提前 return 无法释放净化大招；
+  2) bot.gd 未接入花园冲刺（try_dash）与遥控引爆器（try_remote_detonate），且未在 Bot._physics_process 递减 dash_remaining 或在冲刺期提高步进速度；
+  3) Grok/DeepSeek 释放终极技前未自动转向最佳进攻/逃生方向，寒冰弹未限 7 格射程，炎爆散射未识别 ±24° 扇形锥内对手。
+
+- 修复内容：
+  - scripts/entities/player.gd：
+    - Grok 释放「皇冠巨弹」若朝向受阻自动尝试其余安全方向，全部受阻时全额退还能量不再空耗；
+    - 为满能量的 Bot 同步绘制脚底金色蓄能提示光环，便于玩家预判 AI 即将放大招。
+  - scripts/ai/bot.gd：
+    - 新增统一技能调度 _try_use_skills() 与 _try_use_dash()，在格中心与每步落地时即时检测，且在危险撤离与全部难度（含简单难度温和节流）下均可触发；
+    - Claude 冰冻态优先释放「星芒领域」净化脱困；GPT 具备跨距/直线/破箱释放「炎龙十字爆」；Grok 自动瞄准对手/连箱/王座区释放并踢出「皇冠巨弹」且即刻撤离避险；DeepSeek 自动评估 4 向安全落点释放「潮汐瞬影」瞬移脱险或穿障突袭；
+    - 完整接入 AI 花园冲刺（临爆 ≤ 0.95s 避险冲刺 + 直线追击/抢点爆发，驱动 DASH_SPEED 与残影尾迹）与遥控引爆器（安全预判己方爆区不自伤，命中对手或提前破箱即爆）；
+    - 寒冰弹补齐 FREEZE_RANGE_CELLS(7) 射程校验，炎爆散射新增 ±24° 锥形索敌。
+  - tests/bnb_audit_and_feel_test.gd：
+    - 新增 6 项自主放技能专项测试（GPT/Claude 冰冻净化/Grok 瞄准踢弹/DeepSeek 瞬移脱险四大终极技、花园冲刺避险、遥控引爆自动触发）。
+
+- 验证结论：
+  - Godot 4.7.2 headless 运行 res://tests/bnb_audit_and_feel_test.tscn：187/187 PASS，0 FAIL，0 ERROR。
+
+
+---
+[2026-11-28 16:56 +0800] 新增第五张主题地图「新春庙会（newyear_fair）」：中央迎春爆竹台三段点火齐鸣 + 幸运红包雨特色玩法
+
+- 本轮目标：
+  响应用户需求“再新增一张地图，规格与之前类似，主题是新年，中间建筑物是鞭炮，然后要有特色，让人玩起来容易上瘾”，制作第 5 张 17×15 新年主题地图「新春庙会」，配备全套手绘绘本风新年建筑与砖箱素材、高爽感三段点火爆竹连环齐鸣与幸运红包雨机制，并升级选图界面无缝展示 5 张地图。
+
+- 完成项：
+  - 全套 9 张手绘绘本风新年美术资产（均经透明抠图去白边与棋盘格质检）：
+    - art/landmarks/landmark_newyear.png（256×256 中央 3×3 迎春爆竹台：大红鞭炮架、红灯笼、招财猫与金桔盆栽）
+    - art/landmarks/stall_newyear.png & stall_b_newyear.png（192×168 正交两翼摊位：冰糖葫芦铺 & 年糕灯笼坊，窗洞透空）
+    - art/tiles/wall_border_newyear.png、wall_pillar_newyear.png、decor_newyear.png（96×112 金桔盆栽）、crate_newyear.png、crate_alt_newyear.png 与 art/pickups/pickup_red_envelope.png（64×64 幸运大红包徽章）。
+  - 新地图数据与目录接入（data/maps/newyear_fair.txt、map_catalog.gd、session.gd、board.gd、center_landmark_system.gd、market_stall_system.gd）：
+    - 17×15 对称庙会格局：四角出生点、中央 3×3 迎春爆竹台、两翼冰糖葫芦铺/年糕灯笼坊、双斜角灯笼传送门与 4 处迎春加速板，地面点缀红金碎纸与梅花瓣；Session.VALID_MAP_IDS 同步注册 &"newyear_fair"。
+  - 新春专属上瘾玩法系统（scripts/entities/newyear_firecracker_system.gd、match_controller.gd、bot.gd、constants.gd）：
+    - 迎春爆竹台三段点火（炸中庭 5×5 环带累计 1/3→2/3→3/3，每次 +15% 终极技充能），第 3 次点火触发「新春鞭炮大齐鸣」（点火者享 2.5s 疾速与齐鸣免疫，1.15s 红金地面预警靶圈同步接入 TokenSystem.get_danger_cells() 供 AI 闪避，随后 4 波连环爆破破箱清场）；
+    - 齐鸣收尾降下 3 枚「幸运大红包」（破箱另有 24% 额外掉落），抢红包立获 +25% 终极技充能 + 随机鸿运祝福（火力/疾速重刷冲刺/护盾/遥控礼炮，淘金与王座模式额外 +20 分），Bot AI 积极竞争抢红包。
+  - 5 图选图界面（scenes/screens/map_select_screen.tscn、scripts/screens/map_select_screen.gd）：
+    - 上方经典 2×2 地图网格保持高间距（h_gap=42px、v_gap=28px），下方新增通栏「新春庙会 · ✦ 节日特色新图」聚焦卡片，单屏无滚动且 5 图切换零位移。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 扩展至 193 项测试，覆盖 Session 保存、5 图零位移、新春庙会布局与连通性、爆竹三段点火与危险同步、齐鸣免疫/伤敌/红包雨、红包拾取增益以及全 5 图实战运行。
+
+- 验证结论：
+  - Godot 4.7.2 headless 导入全部 9 项新年资产并通过 193 项自动化测试：193/193 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏核验 1280×800（5 图选图页 + 新春庙会全景）与 1600×900（鞭炮大齐鸣预警实景），发现并修复了 Session.VALID_MAP_IDS 漏配 &"newyear_fair" 与爆竹台飘字轻微重叠两处细节后复拍确认完美。
+
+
+---
+[2026-11-28 19:15 +0800] 新增第四玩法模式「落板求生（sky_drop）」：无炸弹无道具无建筑、浮空云海 3D 塌陷重聚与每人 2 命纯走位求生
+
+- 本轮目标：
+  响应用户需求“设计一个新的游戏模式，角色不用放炸弹、不会有道具、没有建筑物、每过一段时间地图上随机部分区域消失后续会出现、踩在上面少一条命、每人两条命、效果做好一点”，全权制作高完成度的派对生存新模式「落板求生（sky_drop）」。
+
+- 完成项：
+  - 新增 5 张晴空浮岛美术资产（4× 超采样绘本风）：
+    - art/ui/sky_drop_abyss.png（晴空暖阳云海深渊背景）、art/tiles/sky_slab_01.png & sky_slab_02.png（双色暖阳雕刻浮空石板）、art/gimmicks/sky_crack_light.png & sky_crack_heavy.png（两阶段松动/重裂纹预警叠层）。
+  - 核心系统 SkyDropSystem（scripts/entities/sky_drop_system.gd、constants.gd、session.gd、board.gd）：
+    - Board.apply_sky_drop_open_arena() 清空内部建筑、石柱、木箱、石块与机关，形成宽敞 15×13 浮空竞技场；
+    - 完整 5 阶段地块动画生命周期（SOLID -> 两阶段震颤裂纹 WARN -> 翻滚缩落碎石 FALLING -> 晴空云海 VOID 与 3D 浮空石板厚边 -> 螺旋云雾弹起 REFORMING -> 回归 SOLID）；
+    - 4 种派对塌陷图案（浮岛拼块 / 裂谷彩带 / 棋盘跳岛 / 漩涡环切）节奏渐强且恒保至少 58 块稳固浮板；
+    - 踩空虚空扣 1 命并触发云浪溅射，剩余 1 命自动乘云安全归位（附 1.8s 无敌），第 2 命耗尽淘汰；支持冲刺飞跨 1 格空洞与冲刺轻推撞飞对手。
+  - 全链路交互、AI 与界面适配（player.gd、bot.gd、match_controller.gd、match_hud.gd、map_select_screen.gd、title_screen.gd）：
+    - Player 禁用放弹/武器/终极技/开局护盾，SPACE 与 SHIFT 均触发 2.0s 短冷却高跃冲刺；
+    - Bot 新增专属 _decide_sky_drop() 浮岛求生大脑（规避 VOID、读取 WARN 预警、寻找稳固岛心并临塌冲刺、零放弹）；
+    - MatchHud 适配展示 2 命心形、当前波次、稳固浮板比例条与跃板冲刺提示；MapSelectScreen 底栏清爽容纳 4 种模式按钮（含晴空蓝「落板求生」）；首页玩法图鉴同步更新四大模式说明。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 新增 7 项落板求生专项断言（总数 200 项），覆盖 4 模式切换、全空无建筑无道具 2 命校验、空格不放弹改冲刺、地块预警与 AI 危险同步、消失后重聚回归、踩空扣命归位再踩空淘汰以及 150 帧实机 AI 零放弹运行。
+
+- 验证结论：
+  - Godot 4.7.2 headless 导入全部 5 项新资产并通过全量 200 项自动化回归测试：200/200 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏核验 1280×800（4 模式选图页 + 落板求生实景）与 1600×900 宽屏画面，并微调云海背景边界精确对齐内框与左下角辅助文案，确保零遮挡、零错位。
+
+
+---
+[2026-11-28 20:55 +0800] 落板求生 2.0 升级（瞬间消失 + 16 人 4 大阵营 1 命阵亡随机接管）+ 独立「模式选择界面」
+
+- 本轮目标：
+  响应用户最新设计需求：将「落板求生」地板消失改为瞬间消失、角色总数扩充为 16 人（四大 AI 形象各 4 人分阵营）、每人改为 1 条命、玩家操控成员阵亡后不退出而是随机接管同形象存活队友、仅当一整个 AI 形象阵营全部阵亡才算该阵营失败，并为玩法模式选择单独开设独立界面。
+
+- 完成项：
+  - 独立「模式选择界面」与 3 步流畅导航（mode_select_screen.gd/.tscn、title_screen.gd、character_select_screen.gd、map_select_screen.gd）：
+    - 新建 ModeSelectScreen（2×2 绘本风卡片 + 自定义徽章绘制 + 规则胶囊 + 键盘/鼠标双操作），将入口串联为「主菜单 → 选模式 → 选角色/阵营 → 选地图 → 开战」；
+    - CharacterSelectScreen 在落板求生模式下动态切换为「选择你的阵营」与 16 人规则说明；
+    - MapSelectScreen 移除底栏模式按钮堆叠，替换为清爽的「当前模式徽章 + 切换模式」快捷入口。
+  - 地板瞬间消失与队友好感细节（constants.gd、sky_drop_system.gd）：
+    - WARN 倒计时归零后全波次地块同步在 1 帧内直接切入 VOID 云海空洞（SKY_DROP_FALL_ANIM_SECONDS = 0.0），并附瞬闪爆点特效，约 4.2s 后继续重聚恢复；
+    - 冲刺撞飞屏蔽同阵营队友防误伤；新增阵亡接管金色引导光轨与聚焦光环；顶部波次胶囊改为显示实时存活人数（X/16）并偏左对齐彻底避让右上 HUD 与事件横幅。
+  - 16 人 4 阵营、1 命与无缝接管（player.gd、bot.gd、match_controller.gd、match_hud.gd）：
+    - MatchController 在落板模式动态扩编至 16 人（4 AI 形象 × 4 人）并按四象限 2×2 间隔方阵布阵，全员 1 条命；
+    - Player 新增 is_human_controlled、squad_index、is_allied_to_player 与头顶金色「你」/薄荷「友」标识；Bot 在 is_human_controlled=true 时无缝转发至玩家连续操控，并增加 16 人分散寻路与临塌跃板冲刺；
+    - 玩家操控体阵亡后同步随机挑选同阵营存活队友接管（含 0.95s 接管无敌保护与 HUD 换绑），仅当整个阵营 4 人全灭才触发阵营失败/胜利结算；
+    - MatchHud 左侧 4 卡动态补齐第 4 颗心形图标，以「阵营存活 / FACTIONS」形式实时显示 4 大阵营剩余成员数与当前操控编号。
+  - 自动化测试升级（tests/bnb_audit_and_feel_test.gd）：
+    - 升级并扩展至 205 项自动化测试，覆盖独立模式选择页、16 人 4 阵营 1 命布局、WARN 1 帧瞬间转 VOID、阵亡随机接管同阵营队友且按键即时控制新队友、第 4 人阵亡才判负、3 敌方阵营全灭判胜以及 16 人实机 150 帧运行。
+
+- 验证结论：
+  - Godot 4.7.2 headless 导入并运行全量回归测试：205/205 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏目检 4 张核心界面（模式选择页、阵营选择页、精简地图选择页、16 人阵营落板与接管光轨实景），并微调顶部波次胶囊位置、事件横幅纵坐标及落板模式去重飘字，复拍确认零重叠零遮挡。
+
+
+---
+[2026-11-28 21:12 +0800] 落板求生 2.1 规则重构：无反应时间瞬间永久消失 + 每波少量掉落 + 空格跨空跳跃
+
+- 本轮目标：
+  响应用户最新反馈：落板求生中消失的地块不再恢复、每次消失一瞬间完成没有反应时间、每次消失数量克制不要太多，且两块地之间没有路时按空格可跳跃过去。
+
+- 完成项：
+  - 零预警瞬间永久消失与少量图案（constants.gd、sky_drop_system.gd）：
+    - trigger_wave_now() 跳过 WARN 预警直接同步将选中格转为永久 VOID（timer = -1.0，本局永不重聚），配白青瞬闪爆点与碎石粒子；
+    - 4 种小体量图案（星落小洞 / 断桥切口 / 棋盘微缺 / 孤岛蚕食）每波仅消除 6~10 格（残局缩至 2~4 格），持续雕琢出 1~2 格宽的浮空断桥。
+  - 空格跨空跳跃与落点预判（player.gd、bot.gd、sky_drop_system.gd、match_controller.gd）：
+    - 新增 SkyDropSystem.find_jump_target() / has_void_gap_ahead() 与 Player.try_sky_jump() / _update_sky_jump()：面朝 1~2 格云海空洞时渲染薄荷绿虚线抛物弧与落点准星，按 SPACE（0.65s 冷却）高弧跃过无路断口安全落地（滞空免跌落、无对岸落脚点不自杀、落地可震飞敌方阵营对手）；
+    - Bot._decide_sky_drop() 接入跨空跳岛决策，孤岛被困时自动跃向更宽阔浮岛。
+  - UI 文案与测试（match_hud.gd、mode_select_screen.gd、character_select_screen.gd、title_screen.gd、tests/bnb_audit_and_feel_test.gd）：
+    - 全面更新 HUD、独立模式选择页（含跨空跳跃新徽章）、阵营选择页与玩法指南文案；
+    - 全量自动化测试更新并验证 204/204 PASS（覆盖每波 6~10 格零预警瞬隐、360 帧永不恢复、按空格跨 2 格云海空洞安全落地对岸及 16 人阵营接管全流程）。
+
+- 验证结论：
+  - Godot 4.7.2 headless 全量自动化回归测试：204/204 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏核验新版模式选择页与 16 人跨空跳跃虚线弧线实景，画面清爽无遮挡。
+
+
+---
+[2026-11-28 21:33 +0800] 落板求生 2.2 升级：每次消失前脉冲倒计时 + 精确消除现存 1/3 浮板
+
+- 本轮目标：
+  响应用户需求“每次消失前都有倒计时，每次消失的数量都为现存的三分之一”，在不暴露即将消失位置（保持瞬间盲抽紧张感）且保留永久消失、空格跨空跳跃与 16 人 4 阵营接管的前提下，升级波次倒计时表现与精确 1/3 消失算法。
+
+- 完成项：
+  - 倒计时与 1/3 消失算法（constants.gd、sky_drop_system.gd）：
+    - 新增 SKY_DROP_WAVE_COUNTDOWN_SECONDS = 4.0、SKY_DROP_DROP_FRACTION = 1.0 / 3.0 与 SkyDropSystem.compute_wave_drop_count()，确保每波严格消失现存稳固格的 1/3（195 -> -65 剩 130 -> -43 剩 87 -> -29 剩 58 -> ... -> 1）；
+    - 顶部波次胶囊实时显示倒计时与本波即将消失格数，最后 3 秒（3/2/1）伴随滴答音效与棋盘上方醒目圆形脉冲倒数环及「即将瞬隐 1/3 (-XX 格)」提示，归零瞬间永久消失并弹出「瞬间消失 -XX 格！」闪标。
+  - HUD 与模式界面同步（match_hud.gd、mode_select_screen.gd、character_select_screen.gd、title_screen.gd）：
+    - 左侧属性卡第 2 项改为「下波倒计时（X.Xs）」，模式选择页/阵营选择页/玩法指南文案全部同步为「倒计时瞬隐现存 1/3」。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 新增精确校验 4.0s 初始倒计时与前三波精确 65 / 43 / 29 格递减消除断言，实机 AI 测试延长至 260 帧完整走完首个 4 秒倒计时自然触发首波消失，204/204 PASS（0 FAIL，0 ERROR）。
+
+- 验证结论：
+  - Godot 4.7.2 headless 全量自动化回归测试：204/204 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏核验倒计时圆环与 1/3 消失后战局排版，无遮挡无重叠。
+
+
+---
+[2026-11-28 22:13 +0800] 新增 16 张全新角色动态立绘帧（每角色 4 帧）并接入主界面/选人界面实时动画
+
+- 本轮目标：
+  响应用户需求“再增加一点角色立绘，比如在一开始的界面多画几帧显得像动起来一样，并且要与原来不一样”，为四位角色各自新增 4 帧与原静态立绘截然不同的连续动态立绘并接入开场主界面与选人界面。
+
+- 完成项：
+  - 新增 16 张 256×256 透明 PNG 动态立绘资产（每角色 portrait_title_01.png ~ 04.png）：
+    - GPT：全新 AI 绘制 4 帧「星光宝珠玩耍」连续动作（捧球/眨眼/抛星/抱星），经外圈漫水抠图与脚底统一基线对齐，零白边；
+    - Claude / Grok / DeepSeek：结合 Live2D 级平滑网格形变（MLS 变形驱动魔法书/挥手/双马尾/战斧/鲸尾独立摆动）与 4× 超采样刘海保护眨眼/弯眼笑/星眼表情及金属刀光、星光、海洋泡泡绘制，逐帧 5 轮目检消除一切边缘晕影，达到统一手绘绘本质感。
+  - 代码与动画接入（character_catalog.gd、title_screen.gd、character_select_screen.gd）：
+    - CharacterCatalog 新增 portrait_title_frames 声明与 get_title_portrait_textures() 接口；
+    - TitleScreen 4 位开场广场角色默认即以全新 4 帧立绘错开相位独立循环（2.6 fps 常态、4.4 fps 悬停欢快加速 + 换帧柔和弹性微弹），让开场界面鲜活灵动；
+    - CharacterSelectScreen 选中角色完成欢呼登场后同步循环播放 4 帧全新动态立绘。
+  - 自动化测试（tests/bnb_audit_and_feel_test.gd）：
+    - 新增 2 项自动化测试（总数 206 项），验证 4 角色均具备 4 帧与原立绘不同的新动态立绘且 TitleScreen 在运行时实时切帧驱动动画。
+
+- 验证结论：
+  - Godot 4.7.2 headless 导入全部 16 张新动态立绘并通过全量自动化回归测试：206/206 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏对比开场主界面两帧不同时刻，4 位角色均展示与旧版不同的新姿态并实时切帧，画面精致协调无遮挡。
+
+
+---
+[2026-11-28 22:36 +0800] 重制 3 帧无扭曲立绘并改为仅鼠标悬停触发（复刻预览视频跳跃节奏）
+
+- 本轮目标：
+  响应用户反馈“图片很诡异、动态效果只有鼠标移到它身上才显现、生成三帧立绘好了，仿照预览视频的动态效果”，彻底废弃此前带网格形变的 4 帧循环方案，重制 12 张干净自然的 3 帧立绘并改为仅悬停触发预览视频同款跳跃循环。
+
+- 完成项：
+  - 美术资产重制与清理（art/characters/{gpt,claude,grok,deepseek}/portrait_title_01..03.png）：
+    - 删除全部废弃的 portrait_title_04.png 与 .import；
+    - 保留零扭曲 3 帧规范：第 1 帧静立、第 2 帧腾空欢呼（GPT 抛星原画、Claude 展书比耶、Grok 扛斧眨眼、DeepSeek 双拳甜笑）、第 3 帧缓冲闭眼落地（GPT 俏皮 Wink；Claude/Grok/DeepSeek 按 4× 标尺精测眼位与刘海保护生成无晕影下弯闭眼与柔和腮红）。
+  - 仅悬停触发的预览视频动态（character_catalog.gd、title_screen.gd、character_select_screen.gd）：
+    - CharacterCatalog.TITLE_PORTRAIT_FRAME_COUNT 调整为 3，并新增统一采样函数 sample_hover_bounce(elapsed)（0.84s 周期：蓄力轻蹲 -> 腾空欢呼切第 2 帧 -> 缓冲闭眼落地切第 3 帧 -> 平滑回正第 1 帧）；
+    - TitleScreen 与 CharacterSelectScreen 未悬停角色严格保持完全静止（零自动切帧、零持续晃动/旋转），仅鼠标移到角色身上时才播放 3 帧欢快跳跃循环（配脚底阴影随腾空高度动态缩放），移开立即还原第 1 帧静止态。
+  - 自动化测试与文档同步（tests/bnb_audit_and_feel_test.gd、docs/DESIGN.md）：
+    - 更新并扩充自动化测试（207/207 PASS，0 FAIL，0 ERROR），覆盖 4 角色 3 帧完整性、未悬停绝对静止校验及仅悬停单角色完整 3 帧跳跃-闭眼-还原链路。
+
+- 验证结论：
+  - Godot 4.7.2 headless 导入并运行全量自动化回归测试：207/207 PASS，0 FAIL，0 ERROR。
+  - 实机 OpenGL 3.3 Compatibility GPU 截屏目检 3 张主界面状态（未悬停静止态 / 悬停 Claude 腾空欢呼态 / 悬停 DeepSeek 闭眼落地态），画面自然干净、刘海与眼位零破绽、非悬停角色纹丝不动。

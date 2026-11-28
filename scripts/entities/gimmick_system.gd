@@ -41,10 +41,15 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(actor) or not actor.alive:
 			continue
 		var cell: Vector2i = actor.grid_position
-		if _board.grid.get_gimmick_type(cell) == Grid.GimmickType.BOOST_PAD:
+		var phys_cell: Vector2i = _board.global_to_grid(actor.global_position)
+		if (
+			_board.grid.get_gimmick_type(cell) == Grid.GimmickType.BOOST_PAD
+			or _board.grid.get_gimmick_type(phys_cell) == Grid.GimmickType.BOOST_PAD
+		):
 			actor.apply_speed_boost(Constants.BOOST_PAD_DURATION_SECONDS)
-		_track_gimmick_contact(actor, cell, current_contacts)
-		_move_entity(actor, cell, delta)
+		var contact_cell: Vector2i = phys_cell if _board.grid.get_gimmick_type(phys_cell) >= 0 else cell
+		_track_gimmick_contact(actor, contact_cell, current_contacts)
+		_move_entity(actor, contact_cell, delta)
 
 	for token in _tokens.get_active_tokens():
 		if not is_instance_valid(token) or token.exploded:

@@ -1,0 +1,691 @@
+class_name ModeSelectScreen
+extends Control
+
+const TITLE_SCENE_PATH: String = "res://scenes/screens/title_screen.tscn"
+const CHARACTER_SCENE_PATH: String = "res://scenes/screens/character_select_screen.tscn"
+
+const INK: Color = Color(1.0, 0.98, 0.93, 1.0)
+const TEXT_BRIGHT: Color = Color(0.18, 0.14, 0.11, 1.0)
+const TEXT_MINT: Color = Color(0.38, 0.32, 0.27, 1.0)
+const TEXT_MUTED: Color = Color(0.48, 0.42, 0.36, 1.0)
+const CARD_CREAM: Color = Color(1.0, 0.992, 0.972, 0.96)
+const CARD_BORDER_IDLE: Color = Color(0.86, 0.79, 0.67, 0.92)
+const CTA_BURGUNDY: Color = Color(0.71, 0.27, 0.21, 1.0)
+const CTA_BURGUNDY_HOVER: Color = Color(0.80, 0.33, 0.25, 1.0)
+const GRASS: Color = Color(0.32, 0.68, 0.42, 1.0)
+
+const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
+const TEX_BOMB: Texture2D = preload("res://art/bombs/token_black_01.png")
+const TEX_COIN: Texture2D = preload("res://art/pickups/token_coin.png")
+const TEX_SLAB: Texture2D = preload("res://art/tiles/sky_slab_01.png")
+const TEX_CRACK: Texture2D = preload("res://art/gimmicks/sky_crack_heavy.png")
+const TEX_CROWN_STAR: Texture2D = preload("res://art/pickups/pickup_mystery.png")
+
+const MODE_DEFS: Array[Dictionary] = [
+	{
+		"id": &"survival",
+		"title": "经典生存战",
+		"badge": "4人混战 · 经典规则",
+		"tags": ["放置炸弹", "强化道具与终极技", "幽灵复仇"],
+		"description": "经典 Token 花园炸弹对战，拆箱拾取强力道具、积攒角色专属大招，淘汰全部对手笑到最后。",
+		"accent": Color(0.28, 0.68, 0.42, 1.0),
+		"accent_secondary": Color(0.24, 0.78, 0.84, 1.0),
+		"cta_hint": "下一步：选择角色  →",
+		"highlight_tag": "",
+	},
+	{
+		"id": &"gold_rush",
+		"title": "淘金狂欢 90s",
+		"badge": "90秒限时 · 积分冲榜",
+		"tags": ["1命速战", "3秒自动复活", "最后20s双倍"],
+		"description": "炸箱夺金币、淘汰抢赏分！节奏紧凑不怕出局，最后 20 秒全图双倍积分冲刺决出金王。",
+		"accent": Color(0.86, 0.58, 0.16, 1.0),
+		"accent_secondary": Color(0.98, 0.78, 0.26, 1.0),
+		"cta_hint": "下一步：选择角色  →",
+		"highlight_tag": "",
+	},
+	{
+		"id": &"king_of_garden",
+		"title": "王座争夺 90s",
+		"badge": "90秒限时 · 占点连霸",
+		"tags": ["王座每18s轮换", "占点持续得分", "斩首高额赏金"],
+		"description": "抢占发光花园王座区域稳收连霸积分，击败领跑者触发高额赏金，正面硬碰硬的团战抢点！",
+		"accent": Color(0.56, 0.34, 0.78, 1.0),
+		"accent_secondary": Color(0.84, 0.44, 0.74, 1.0),
+		"cta_hint": "下一步：选择角色  →",
+		"highlight_tag": "",
+	},
+	{
+		"id": &"sky_drop",
+		"title": "落板求生 · 16人阵营战",
+		"badge": "16人 4大阵营 · 每形象4人",
+		"tags": ["1条命 · 零炸弹零道具", "倒计时瞬隐现存1/3", "无路按空格跨空跳跃"],
+		"description": "16人全开阔浮空大逃杀！四大 AI 形象各派 4 人，每次消失前均有倒计时，归零瞬间永久消失现存 1/3 地板不复原，无路按空格跨越；阵亡随机接管同形象队友，整支阵营全灭才算失败！",
+		"accent": Color(0.20, 0.56, 0.88, 1.0),
+		"accent_secondary": Color(0.32, 0.82, 0.94, 1.0),
+		"cta_hint": "下一步：选择阵营  →",
+		"highlight_tag": "★ 热门新模式",
+	},
+]
+
+var _selected_id: StringName = Session.DEFAULT_GAME_MODE
+var _hovered_id: StringName = &""
+var _navigating: bool = false
+var _backdrop: PastelGardenBackdrop = null
+var _mode_cards: Dictionary = {}
+var _mode_buttons: Dictionary = {}
+var _card_holos: Dictionary = {}
+var _card_selected_labels: Dictionary = {}
+var _back_button: Button = null
+var _next_button: Button = null
+var _summary_label: Label = null
+var _next_hovered: bool = false
+
+
+func _ready() -> void:
+	_selected_id = Session.game_mode if Session.is_valid_game_mode(Session.game_mode) else Session.DEFAULT_GAME_MODE
+	_mount_backdrop()
+	_build_ui()
+	_refresh_cards(false)
+	if _next_button != null:
+		_next_button.grab_focus()
+
+
+func _process(delta: float) -> void:
+	var lerp_t: float = clampf(delta * 10.0, 0.0, 1.0)
+	for def: Dictionary in MODE_DEFS:
+		var id: StringName = def["id"] as StringName
+		var card: PanelContainer = _mode_cards.get(id) as PanelContainer
+		if card == null:
+			continue
+		card.pivot_offset = card.size * 0.5
+		var is_sel: bool = id == _selected_id
+		var is_hov: bool = id == _hovered_id
+		var tgt_scale: Vector2 = Vector2(1.018, 1.018) if is_sel else (Vector2(1.010, 1.010) if is_hov else Vector2.ONE)
+		card.scale = card.scale.lerp(tgt_scale, lerp_t)
+	if _next_button != null:
+		_next_button.pivot_offset = _next_button.size * 0.5
+		_next_button.scale = _next_button.scale.lerp(
+			Vector2(1.04, 1.04) if _next_hovered else Vector2.ONE,
+			lerp_t
+		)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _navigating:
+		return
+	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
+		_on_back_pressed()
+		get_viewport().set_input_as_handled()
+		return
+	var idx: int = _get_mode_index(_selected_id)
+	if event.is_action_pressed(&"ui_right"):
+		_select_mode(MODE_DEFS[(idx + 1) % MODE_DEFS.size()]["id"] as StringName)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_left"):
+		_select_mode(MODE_DEFS[(idx - 1 + MODE_DEFS.size()) % MODE_DEFS.size()]["id"] as StringName)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_up"):
+		_select_mode(MODE_DEFS[(idx + 2) % MODE_DEFS.size()]["id"] as StringName)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_accept"):
+		_on_next_pressed()
+		get_viewport().set_input_as_handled()
+
+
+func _get_mode_index(id: StringName) -> int:
+	for i: int in range(MODE_DEFS.size()):
+		if MODE_DEFS[i]["id"] == id:
+			return i
+	return 0
+
+
+func _get_mode_def(id: StringName) -> Dictionary:
+	for def: Dictionary in MODE_DEFS:
+		if def["id"] == id:
+			return def
+	return MODE_DEFS[0]
+
+
+func _mount_backdrop() -> void:
+	_backdrop = PastelGardenBackdrop.new()
+	_backdrop.name = "PastelGardenBackdrop"
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
+
+
+func _build_ui() -> void:
+	var margin := MarginContainer.new()
+	margin.name = "Margin"
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 44)
+	margin.add_theme_constant_override("margin_right", 44)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 26)
+	add_child(margin)
+
+	var layout := VBoxContainer.new()
+	layout.name = "Layout"
+	layout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_theme_constant_override("separation", 18)
+	margin.add_child(layout)
+
+	# 顶部标题区
+	var header := VBoxContainer.new()
+	header.name = "Header"
+	header.add_theme_constant_override("separation", 4)
+	layout.add_child(header)
+
+	var crumb := Label.new()
+	crumb.name = "Crumb"
+	crumb.text = "✦  TOKEN 花园  /  模式选择  ·  方向键或鼠标切换  ✦"
+	crumb.add_theme_font_override("font", FONT_BOLD)
+	crumb.add_theme_font_size_override("font_size", 14)
+	crumb.add_theme_color_override("font_color", Color(0.64, 0.34, 0.22, 1.0))
+	header.add_child(crumb)
+
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 16)
+	header.add_child(title_row)
+
+	var title := Label.new()
+	title.name = "Title"
+	title.text = "选择游玩模式"
+	title.add_theme_font_override("font", FONT_BOLD)
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", Color(0.11, 0.31, 0.21, 1.0))
+	title.add_theme_color_override("font_shadow_color", Color(1.0, 0.99, 0.94, 0.85))
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	title_row.add_child(title)
+
+	var step_pill := PanelContainer.new()
+	step_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sp_st := StyleBoxFlat.new()
+	sp_st.bg_color = Color(1.0, 0.99, 0.95, 0.92)
+	sp_st.border_color = Color(0.84, 0.76, 0.62, 0.90)
+	sp_st.set_border_width_all(1)
+	sp_st.set_corner_radius_all(14)
+	sp_st.content_margin_left = 14
+	sp_st.content_margin_right = 14
+	sp_st.content_margin_top = 6
+	sp_st.content_margin_bottom = 6
+	step_pill.add_theme_stylebox_override("panel", sp_st)
+	var step_lbl := Label.new()
+	step_lbl.text = "步骤 1 / 3  ·  选模式  →  选角色/阵营  →  选地图"
+	step_lbl.add_theme_font_override("font", FONT_BOLD)
+	step_lbl.add_theme_font_size_override("font_size", 13)
+	step_lbl.add_theme_color_override("font_color", TEXT_MINT)
+	step_pill.add_child(step_lbl)
+	title_row.add_child(step_pill)
+
+	var subtitle := Label.new()
+	subtitle.name = "Subtitle"
+	subtitle.text = "四种截然不同的派对竞技规则：从经典炸弹混战、限时淘金抢王座，到 16 人四大阵营落板求生！"
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", TEXT_MINT)
+	header.add_child(subtitle)
+
+	# 中部 2×2 宽敞模式卡片网格
+	var grid := GridContainer.new()
+	grid.name = "ModeGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 20)
+	layout.add_child(grid)
+
+	_mode_cards.clear()
+	_mode_buttons.clear()
+	_card_holos.clear()
+	_card_selected_labels.clear()
+
+	for def: Dictionary in MODE_DEFS:
+		var card: PanelContainer = _create_mode_card(def)
+		grid.add_child(card)
+
+	# 底部操作栏
+	var actions := HBoxContainer.new()
+	actions.name = "Actions"
+	actions.add_theme_constant_override("separation", 16)
+	layout.add_child(actions)
+
+	_back_button = Button.new()
+	_back_button.name = "BackButton"
+	_back_button.text = "←  返回主菜单"
+	_back_button.custom_minimum_size = Vector2(188.0, 56.0)
+	_back_button.focus_mode = Control.FOCUS_NONE
+	_back_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_back_button.pressed.connect(_on_back_pressed)
+	_back_button.mouse_entered.connect(_play_hover)
+	actions.add_child(_back_button)
+
+	_summary_label = Label.new()
+	_summary_label.name = "ModeSummaryLabel"
+	_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_summary_label.add_theme_font_override("font", FONT_BOLD)
+	_summary_label.add_theme_font_size_override("font_size", 15)
+	_summary_label.add_theme_color_override("font_color", TEXT_MINT)
+	actions.add_child(_summary_label)
+
+	_next_button = Button.new()
+	_next_button.name = "NextButton"
+	_next_button.text = "下一步：选择角色  →"
+	_next_button.custom_minimum_size = Vector2(264.0, 58.0)
+	_next_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_next_button.pressed.connect(_on_next_pressed)
+	_next_button.mouse_entered.connect(func() -> void:
+		_next_hovered = true
+		_play_hover()
+	)
+	_next_button.mouse_exited.connect(func() -> void: _next_hovered = false)
+	actions.add_child(_next_button)
+
+	_style_buttons()
+
+
+func _create_mode_card(def: Dictionary) -> PanelContainer:
+	var id: StringName = def["id"] as StringName
+	var accent: Color = def["accent"] as Color
+
+	var card := PanelContainer.new()
+	card.name = "ModeCard_" + String(id)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.mouse_entered.connect(_on_card_hover.bind(id, true))
+	card.mouse_exited.connect(_on_card_hover.bind(id, false))
+	card.gui_input.connect(_on_card_gui_input.bind(id))
+
+	var inner_margin := MarginContainer.new()
+	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner_margin.add_theme_constant_override("margin_left", 22)
+	inner_margin.add_theme_constant_override("margin_right", 22)
+	inner_margin.add_theme_constant_override("margin_top", 18)
+	inner_margin.add_theme_constant_override("margin_bottom", 18)
+	card.add_child(inner_margin)
+
+	var body := HBoxContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", 18)
+	inner_margin.add_child(body)
+
+	# 左侧模式精致插画徽章框
+	var art_box := PanelContainer.new()
+	art_box.custom_minimum_size = Vector2(118.0, 118.0)
+	art_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	art_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art_st := StyleBoxFlat.new()
+	art_st.bg_color = Color(0.99, 0.98, 0.94, 0.98).lerp(accent, 0.14)
+	art_st.border_color = accent.lightened(0.18)
+	art_st.set_border_width_all(2)
+	art_st.set_corner_radius_all(20)
+	art_box.add_theme_stylebox_override("panel", art_st)
+	body.add_child(art_box)
+
+	var emblem := Control.new()
+	emblem.custom_minimum_size = Vector2(104.0, 104.0)
+	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	emblem.draw.connect(_draw_mode_emblem.bind(emblem, id, accent))
+	art_box.add_child(emblem)
+
+	# 右侧文字信息栏
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 8)
+	body.add_child(col)
+
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_theme_constant_override("separation", 10)
+	col.add_child(top_row)
+
+	var name_lbl := Label.new()
+	name_lbl.text = String(def["title"])
+	name_lbl.add_theme_font_override("font", FONT_BOLD)
+	name_lbl.add_theme_font_size_override("font_size", 23)
+	name_lbl.add_theme_color_override("font_color", accent.darkened(0.32) if id == &"sky_drop" else TEXT_BRIGHT)
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(name_lbl)
+
+	var hl_tag: String = String(def.get("highlight_tag", ""))
+	if not hl_tag.is_empty():
+		var hl_pill := PanelContainer.new()
+		hl_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hl_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hs := StyleBoxFlat.new()
+		hs.bg_color = accent
+		hs.set_corner_radius_all(10)
+		hs.content_margin_left = 10
+		hs.content_margin_right = 10
+		hs.content_margin_top = 3
+		hs.content_margin_bottom = 3
+		hl_pill.add_theme_stylebox_override("panel", hs)
+		var hl_lbl := Label.new()
+		hl_lbl.text = hl_tag
+		hl_lbl.add_theme_font_override("font", FONT_BOLD)
+		hl_lbl.add_theme_font_size_override("font_size", 12)
+		hl_lbl.add_theme_color_override("font_color", INK)
+		hl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hl_pill.add_child(hl_lbl)
+		top_row.add_child(hl_pill)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(spacer)
+
+	var sel_lbl := Label.new()
+	sel_lbl.text = ""
+	sel_lbl.add_theme_font_override("font", FONT_BOLD)
+	sel_lbl.add_theme_font_size_override("font_size", 14)
+	sel_lbl.add_theme_color_override("font_color", accent.darkened(0.24))
+	sel_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(sel_lbl)
+	_card_selected_labels[id] = sel_lbl
+
+	var badge_lbl := Label.new()
+	badge_lbl.text = String(def["badge"])
+	badge_lbl.add_theme_font_override("font", FONT_BOLD)
+	badge_lbl.add_theme_font_size_override("font_size", 14)
+	badge_lbl.add_theme_color_override("font_color", accent.darkened(0.18))
+	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(badge_lbl)
+
+	var desc_lbl := Label.new()
+	desc_lbl.text = String(def["description"])
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc_lbl.add_theme_font_size_override("font_size", 14)
+	desc_lbl.add_theme_color_override("font_color", TEXT_MINT)
+	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(desc_lbl)
+
+	# 底部规则标签胶囊行
+	var tag_row := HBoxContainer.new()
+	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_row.add_theme_constant_override("separation", 8)
+	col.add_child(tag_row)
+
+	for tag_str: String in (def["tags"] as Array):
+		var tag_pill := PanelContainer.new()
+		tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ts := StyleBoxFlat.new()
+		ts.bg_color = Color(0.97, 0.95, 0.90, 0.96).lerp(accent, 0.08)
+		ts.border_color = accent.lightened(0.32)
+		ts.set_border_width_all(1)
+		ts.set_corner_radius_all(9)
+		ts.content_margin_left = 9
+		ts.content_margin_right = 9
+		ts.content_margin_top = 3
+		ts.content_margin_bottom = 3
+		tag_pill.add_theme_stylebox_override("panel", ts)
+		var tl := Label.new()
+		tl.text = "· " + tag_str
+		tl.add_theme_font_override("font", FONT_BOLD)
+		tl.add_theme_font_size_override("font_size", 12)
+		tl.add_theme_color_override("font_color", TEXT_BRIGHT)
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag_pill.add_child(tl)
+		tag_row.add_child(tag_pill)
+
+	# 隐藏语义按钮，供键盘/自动化测试触发一致的 pressed 信号
+	var hidden_btn := Button.new()
+	hidden_btn.name = "ModeButton_" + String(id)
+	hidden_btn.visible = false
+	hidden_btn.pressed.connect(_select_mode.bind(id))
+	card.add_child(hidden_btn)
+	_mode_buttons[id] = hidden_btn
+
+	# 全息柔光边框层
+	var holo := HoloCardFx.new()
+	holo.name = "HoloCardFx"
+	holo.accent_color = accent
+	card.add_child(holo)
+	_card_holos[id] = holo
+	_mode_cards[id] = card
+	return card
+
+
+func _draw_mode_emblem(canvas: Control, mode_id: StringName, accent: Color) -> void:
+	var c: Vector2 = canvas.size * 0.5
+	match mode_id:
+		&"survival":
+			canvas.draw_circle(c, 42.0, Color(accent.r, accent.g, accent.b, 0.16))
+			canvas.draw_arc(c, 36.0, 0.0, TAU, 28, Color(accent.r, accent.g, accent.b, 0.45), 2.2, true)
+			canvas.draw_texture_rect(TEX_BOMB, Rect2(c - Vector2(30.0, 30.0), Vector2(60.0, 60.0)), false)
+		&"gold_rush":
+			canvas.draw_circle(c, 42.0, Color(1.0, 0.84, 0.30, 0.22))
+			canvas.draw_texture_rect(TEX_COIN, Rect2(c - Vector2(30.0, 26.0), Vector2(44.0, 44.0)), false)
+			canvas.draw_texture_rect(TEX_COIN, Rect2(c - Vector2(12.0, 14.0), Vector2(48.0, 48.0)), false)
+		&"king_of_garden":
+			canvas.draw_circle(c, 42.0, Color(accent.r, accent.g, accent.b, 0.18))
+			canvas.draw_arc(c, 35.0, 0.0, TAU, 24, Color(0.98, 0.78, 0.26, 0.85), 3.0, true)
+			var pts: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-24.0, 14.0),
+				c + Vector2(-28.0, -14.0),
+				c + Vector2(-10.0, -2.0),
+				c + Vector2(0.0, -22.0),
+				c + Vector2(10.0, -2.0),
+				c + Vector2(28.0, -14.0),
+				c + Vector2(24.0, 14.0),
+			])
+			canvas.draw_colored_polygon(pts, Color(0.98, 0.78, 0.24, 1.0))
+			canvas.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.64, 0.38, 0.08, 0.95), 2.2, true)
+			canvas.draw_circle(c + Vector2(0.0, -24.0), 4.2, Color(1.0, 0.94, 0.56))
+		&"sky_drop":
+			# 晴空云海 + 断开的浮空石板 + 跨空虚线跳跃弧 + 4大阵营色彩圆点
+			canvas.draw_rect(Rect2(c - Vector2(42.0, 42.0), Vector2(84.0, 84.0)), Color(0.56, 0.82, 0.98, 0.42), true)
+			var s: float = 32.0
+			var r_left := Rect2(c + Vector2(-38.0, -4.0), Vector2(s, s))
+			var r_right := Rect2(c + Vector2(6.0, -4.0), Vector2(s, s))
+			# 中间云海空洞白雾
+			canvas.draw_circle(c + Vector2(0.0, 14.0), 10.0, Color(1.0, 1.0, 1.0, 0.78))
+			canvas.draw_circle(c + Vector2(-9.0, 20.0), 7.5, Color(1.0, 1.0, 1.0, 0.65))
+			canvas.draw_texture_rect(TEX_SLAB, r_left, false)
+			canvas.draw_texture_rect(TEX_SLAB, r_right, false)
+			# 跨空跳跃虚线抛物弧 + 对岸落点准星
+			var jp0: Vector2 = r_left.get_center()
+			var jp1: Vector2 = r_right.get_center()
+			var jmid: Vector2 = (jp0 + jp1) * 0.5 + Vector2(0.0, -34.0)
+			for di: int in range(1, 7):
+				var u: float = float(di) / 7.0
+				var dp: Vector2 = jp0.lerp(jmid, u).lerp(jmid.lerp(jp1, u), u)
+				canvas.draw_circle(dp, 3.0, Color(0.18, 0.78, 0.54, 0.95))
+			canvas.draw_arc(jp1, 8.5, 0.0, TAU, 18, Color(0.18, 0.78, 0.54, 0.95), 2.2, true)
+			# 4 阵营代表色徽章点
+			var f_cols: Array[Color] = [
+				Color(0.95, 0.54, 0.32),
+				Color(0.68, 0.50, 0.95),
+				Color(0.96, 0.76, 0.24),
+				Color(0.28, 0.54, 0.94),
+			]
+			for i: int in range(4):
+				var px: float = c.x - 27.0 + float(i) * 18.0
+				canvas.draw_circle(Vector2(px, c.y + 39.0), 5.5, Color(1.0, 1.0, 1.0, 0.92))
+				canvas.draw_circle(Vector2(px, c.y + 39.0), 4.0, f_cols[i])
+
+
+func _on_card_hover(id: StringName, entered: bool) -> void:
+	var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+	if entered:
+		_hovered_id = id
+		_play_hover()
+		if holo != null:
+			holo.hovered = true
+		_apply_backdrop_theme(id)
+	else:
+		if _hovered_id == id:
+			_hovered_id = &""
+		if holo != null:
+			holo.hovered = false
+		_apply_backdrop_theme(_selected_id)
+
+
+func _on_card_gui_input(event: InputEvent, id: StringName) -> void:
+	if _navigating:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			if mb.double_click and id == _selected_id:
+				_on_next_pressed()
+			else:
+				_select_mode(id)
+
+
+func _select_mode(id: StringName) -> void:
+	if _navigating or not Session.is_valid_game_mode(id):
+		return
+	var changed: bool = id != _selected_id
+	_selected_id = id
+	Session.set_game_mode(_selected_id)
+	if changed:
+		Audio.play_sfx(&"ui_confirm")
+	_refresh_cards(changed)
+
+
+func _refresh_cards(emit_pulse: bool = true) -> void:
+	for def: Dictionary in MODE_DEFS:
+		var id: StringName = def["id"] as StringName
+		var accent: Color = def["accent"] as Color
+		var selected: bool = id == _selected_id
+		var card: PanelContainer = _mode_cards.get(id) as PanelContainer
+		if card != null:
+			card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
+		var sel_lbl: Label = _card_selected_labels.get(id) as Label
+		if sel_lbl != null:
+			sel_lbl.text = "✦ 已选择" if selected else ""
+		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+		if holo != null:
+			holo.active = selected
+			holo.accent_color = accent
+		if selected and emit_pulse and _backdrop != null and card != null:
+			_backdrop.trigger_pulse(card.global_position + card.size * 0.5, accent)
+
+	var active_def: Dictionary = _get_mode_def(_selected_id)
+	if _summary_label != null:
+		_summary_label.text = "当前模式：%s  ·  %s" % [String(active_def["title"]), String(active_def["badge"])]
+	if _next_button != null:
+		_next_button.text = String(active_def["cta_hint"])
+	_apply_backdrop_theme(_selected_id)
+
+
+func _apply_backdrop_theme(id: StringName) -> void:
+	if _backdrop == null:
+		return
+	var def: Dictionary = _get_mode_def(id)
+	_backdrop.set_theme_accent(def["accent"] as Color, def["accent_secondary"] as Color)
+
+
+func _style_buttons() -> void:
+	if _back_button != null:
+		_back_button.add_theme_font_override("font", FONT_BOLD)
+		_back_button.add_theme_font_size_override("font_size", 19)
+		_back_button.add_theme_stylebox_override(
+			"normal",
+			_make_action_style(CARD_CREAM, CARD_BORDER_IDLE, 20, Color(0.26, 0.20, 0.14, 0.12), 8)
+		)
+		_back_button.add_theme_stylebox_override(
+			"hover",
+			_make_action_style(Color(1.0, 0.99, 0.96, 1.0), Color(0.76, 0.52, 0.40, 0.92), 20, Color(0.32, 0.22, 0.14, 0.18), 10)
+		)
+		_back_button.add_theme_stylebox_override(
+			"pressed",
+			_make_action_style(Color(0.95, 0.91, 0.85, 1.0), CARD_BORDER_IDLE, 20, Color(0.20, 0.16, 0.12, 0.10), 4)
+		)
+		_back_button.add_theme_color_override("font_color", TEXT_BRIGHT)
+		_back_button.add_theme_color_override("font_hover_color", CTA_BURGUNDY)
+		_back_button.add_theme_color_override("font_pressed_color", CTA_BURGUNDY)
+
+	if _next_button != null:
+		_next_button.add_theme_font_override("font", FONT_BOLD)
+		_next_button.add_theme_font_size_override("font_size", 21)
+		_next_button.add_theme_stylebox_override(
+			"normal",
+			_make_action_style(CTA_BURGUNDY, Color(0.96, 0.85, 0.62, 0.96), 24, Color(0.38, 0.14, 0.10, 0.30), 14)
+		)
+		_next_button.add_theme_stylebox_override(
+			"hover",
+			_make_action_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, Color(0.50, 0.20, 0.14, 0.38), 18)
+		)
+		_next_button.add_theme_stylebox_override(
+			"focus",
+			_make_action_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, Color(0.50, 0.20, 0.14, 0.38), 18)
+		)
+		_next_button.add_theme_stylebox_override(
+			"pressed",
+			_make_action_style(CTA_BURGUNDY.darkened(0.12), Color(0.90, 0.76, 0.56, 0.95), 24, Color(0.28, 0.10, 0.08, 0.24), 8)
+		)
+		_next_button.add_theme_color_override("font_color", INK)
+		_next_button.add_theme_color_override("font_hover_color", INK)
+		_next_button.add_theme_color_override("font_focus_color", INK)
+		_next_button.add_theme_color_override("font_pressed_color", INK)
+
+
+func _make_action_style(
+	bg: Color, border: Color, radius: int, shadow_col: Color, shadow_sz: int
+) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(2)
+	style.border_color = border
+	style.shadow_color = shadow_col
+	style.shadow_size = shadow_sz
+	style.shadow_offset = Vector2(0, 4)
+	style.anti_aliasing = true
+	return style
+
+
+func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(22)
+	style.set_border_width_all(3)
+	style.anti_aliasing = true
+	if selected:
+		style.bg_color = Color(1.0, 0.996, 0.985, 0.99).lerp(accent, 0.07)
+		style.border_color = accent.darkened(0.10)
+		style.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
+		style.shadow_size = 16
+		style.shadow_offset = Vector2(0, 5)
+	else:
+		style.bg_color = CARD_CREAM
+		style.border_color = CARD_BORDER_IDLE
+		style.shadow_color = Color(0.26, 0.20, 0.14, 0.10)
+		style.shadow_size = 6
+		style.shadow_offset = Vector2(0, 2)
+	return style
+
+
+func _on_back_pressed() -> void:
+	if _navigating:
+		return
+	_navigating = true
+	Audio.play_sfx(&"ui_confirm")
+	_change_scene(TITLE_SCENE_PATH)
+
+
+func _on_next_pressed() -> void:
+	if _navigating:
+		return
+	_navigating = true
+	Audio.play_sfx(&"ui_confirm")
+	Session.set_game_mode(_selected_id)
+	_change_scene(CHARACTER_SCENE_PATH)
+
+
+func _change_scene(path: String) -> void:
+	var error: int = get_tree().change_scene_to_file(path)
+	if error != OK:
+		_navigating = false
+		push_error("场景切换失败：%s（错误码 %d）" % [path, error])
+
+
+func _play_hover() -> void:
+	Audio.play_sfx(&"ui_hover")

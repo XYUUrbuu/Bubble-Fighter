@@ -21,6 +21,10 @@ var tokens_placed: int = 0
 var _actors: Array = []
 var _pickups: PickupSystem = null
 var _gold_rush: GoldRushSystem = null
+var _king_system: KingOfGardenSystem = null
+var _market_stalls: MarketStallSystem = null
+var _newyear_system: NewYearFirecrackerSystem = null
+var _sky_drop: SkyDropSystem = null
 var _configured: bool = false
 var _decision_remaining: float = 0.0
 var _decision_interval: float = Constants.BOT_NORMAL_DECISION_SECONDS
@@ -28,6 +32,7 @@ var _speed_scale: float = Constants.BOT_NORMAL_SPEED_SCALE
 var _path: Array[Vector2i] = []
 var _rng := RandomNumberGenerator.new()
 var _bot_kick_cooldown: float = 0.0
+var _bot_skill_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -55,11 +60,32 @@ func apply_difficulty(difficulty_id: StringName) -> void:
 
 
 func get_current_speed() -> float:
-	return super.get_current_speed() * _speed_scale
+	if is_human_controlled:
+		return super.get_current_speed()
+	var base: float = super.get_current_speed() * _speed_scale
+	if dash_remaining > 0.0:
+		return maxf(base, Constants.DASH_SPEED)
+	return base
 
 
 func set_gold_rush_system(gold_rush: GoldRushSystem) -> void:
 	_gold_rush = gold_rush
+
+
+func set_king_of_garden_system(king_sys: KingOfGardenSystem) -> void:
+	_king_system = king_sys
+
+
+func set_market_stall_system(stalls: MarketStallSystem) -> void:
+	_market_stalls = stalls
+
+
+func set_newyear_firecracker_system(newyear_sys: NewYearFirecrackerSystem) -> void:
+	_newyear_system = newyear_sys
+
+
+func set_sky_drop_system(sky_drop: SkyDropSystem) -> void:
+	_sky_drop = sky_drop
 
 
 func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void:
@@ -75,20 +101,51 @@ func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void
 
 
 func _physics_process(delta: float) -> void:
+	if is_human_controlled:
+		super._physics_process(delta)
+		return
 	_visual_elapsed += delta
 	freeze_remaining = maxf(freeze_remaining - delta, 0.0)
+	dash_remaining = maxf(dash_remaining - delta, 0.0)
+	dash_cooldown_remaining = maxf(dash_cooldown_remaining - delta, 0.0)
+	jump_cooldown_remaining = maxf(jump_cooldown_remaining - delta, 0.0)
+	magnet_remaining = maxf(magnet_remaining - delta, 0.0)
+	if jump_active and alive and controls_enabled:
+		var before_j: Vector2 = global_position
+		_update_sky_jump(delta)
+		total_distance += global_position.distance_to(before_j)
+		_update_animation(true)
+		return
 	_sync_shield_visual()
 	_update_invincibility(delta)
 	update_boost(delta)
 	_laser_cooldown_remaining = maxf(_laser_cooldown_remaining - delta, 0.0)
 	_bot_kick_cooldown = maxf(_bot_kick_cooldown - delta, 0.0)
+	_bot_skill_cooldown = maxf(_bot_skill_cooldown - delta, 0.0)
+	if alive and controls_enabled and freeze_remaining <= 0.0 and not sky_drop_mode:
+		add_ultimate_charge(Constants.ULTIMATE_PASSIVE_CHARGE_PER_SEC * delta)
+	# Claude 机器人被冰冻且大招满能量时立即释放星芒领域净化脱困！
+	if (
+		alive
+		and controls_enabled
+		and _configured
+		and freeze_remaining > 0.0
+		and character_id == &"claude"
+		and is_ultimate_ready()
+		and _board != null
+		and _tokens != null
+		and _board.grid != null
+	):
+		try_cast_ultimate()
 	if not alive or not controls_enabled or freeze_remaining > 0.0 or not _configured:
+		dash_remaining = 0.0
 		_settle_grid_step()
 		velocity = Vector2.ZERO
 		if alive:
 			_update_animation(false)
 		return
 	if _board == null or _tokens == null or _board.grid == null:
+		dash_remaining = 0.0
 		_settle_grid_step()
 		velocity = Vector2.ZERO
 		_update_animation(false)
@@ -97,16 +154,21 @@ func _physics_process(delta: float) -> void:
 	_decision_remaining = maxf(_decision_remaining - delta, 0.0)
 	# 步进中不重新决策，路径只在到达格中心后消费。
 	if not grid_step_active:
-		_try_fire_laser_at_enemy()
 		var danger: Dictionary = _tokens.get_danger_cells()
+		if _try_use_skills(danger):
+			danger = _tokens.get_danger_cells()
 		if _decision_remaining <= 0.0 or _path_is_invalid(danger):
 			_decide(danger)
+		_try_use_dash(danger)
 	_move_along_path(delta)
 
 
 func _decide(danger: Dictionary) -> void:
 	_decision_remaining = _decision_interval
-	if _try_fire_laser_at_enemy():
+	if _sky_drop != null and _sky_drop.is_active():
+		_decide_sky_drop(danger)
+		return
+	if _try_use_skills(danger):
 		return
 	if state == State.ESCAPE and not _path.is_empty() and not _path_is_invalid(danger):
 		return
@@ -133,12 +195,42 @@ func _decide(danger: Dictionary) -> void:
 		_choose_wander(danger)
 		return
 
-	if _pickups != null or (_gold_rush != null and _gold_rush.is_active()):
+	# 王座争夺战：积极抢占并坚守当前发光王座区！
+	if _king_system != null and _king_system.is_active():
+		var zone_cells: Array[Vector2i] = _king_system.get_active_zone_cells()
+		if not zone_cells.is_empty():
+			if zone_cells.has(grid_position):
+				# 已在王座区内：如有对手同在圈内争抢，伺机放弹逼退，否则稳守拿双倍分！
+				if _king_system.zone_contested and _tokens.get_active_token_count(self) < token_capacity:
+					if _should_attempt_bomb() and _try_place_token_with_escape(danger):
+						return
+				state = State.IDLE
+				return
+			var zone_goals: Dictionary = {}
+			for zc: Vector2i in zone_cells:
+				if _can_enter(zc, danger):
+					zone_goals[zc] = true
+			if not zone_goals.is_empty():
+				var zpath: Array[Vector2i] = _find_path(grid_position, zone_goals, danger)
+				if not zpath.is_empty():
+					state = State.HUNT
+					_path = zpath
+					return
+
+	if _pickups != null or (_gold_rush != null and _gold_rush.is_active()) or _market_stalls != null or (_newyear_system != null and _newyear_system.is_active()):
 		var pickup_goals: Dictionary = {}
+		if _newyear_system != null and _newyear_system.is_active():
+			for env_cell: Vector2i in _newyear_system.get_envelope_cells():
+				if _can_enter(env_cell, danger):
+					pickup_goals[env_cell] = true
 		if _gold_rush != null and _gold_rush.is_active():
 			for coin_cell: Vector2i in _gold_rush.get_coin_cells():
 				if _can_enter(coin_cell, danger):
 					pickup_goals[coin_cell] = true
+		if _market_stalls != null:
+			for promo_cell: Vector2i in _market_stalls.get_active_promo_cells():
+				if _can_enter(promo_cell, danger) and (absi(promo_cell.x - grid_position.x) + absi(promo_cell.y - grid_position.y)) <= 7:
+					pickup_goals[promo_cell] = true
 		if _pickups != null:
 			for cell: Vector2i in _pickups.get_pickup_cells():
 				# 仅追逐对自身仍有提升空间的道具，避免属性满级后站在无法消费的道具上死锁。
@@ -187,30 +279,47 @@ func _try_fire_laser_at_enemy() -> bool:
 	if not has_weapon or _laser_cooldown_remaining > 0.0 or _board == null or _tokens == null:
 		return false
 	for direction: Vector2i in DIRECTIONS:
-		if not _has_enemy_in_laser_line(direction):
-			continue
-		if difficulty == &"easy" and _rng.randf() > 0.5:
-			continue
-		facing_direction = direction
-		_update_animation(false)
-		if laser_charges > 0 and _tokens.fire_laser(self, grid_position, direction):
-			laser_charges = maxi(laser_charges - 1, 0)
-			_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
-			return true
-		if freeze_charges > 0 and _tokens.fire_freeze_ray(self, grid_position, direction):
-			freeze_charges = maxi(freeze_charges - 1, 0)
-			_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
-			return true
-		if fireball_charges > 0 and _tokens.fire_fireball_spread(self, global_position, direction):
-			fireball_charges = maxi(fireball_charges - 1, 0)
-			_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
-			return true
+		if laser_charges > 0 and _has_enemy_in_laser_line(direction, 99):
+			if difficulty == &"easy" and _rng.randf() > 0.55:
+				continue
+			facing_direction = direction
+			_update_animation(false)
+			if _tokens.fire_laser(self, grid_position, direction):
+				laser_charges = maxi(laser_charges - 1, 0)
+				_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+				trigger_action_pop(0.9)
+				_sync_shield_visual()
+				return true
+		if freeze_charges > 0 and _has_enemy_in_laser_line(direction, Constants.FREEZE_RANGE_CELLS):
+			if difficulty == &"easy" and _rng.randf() > 0.55:
+				continue
+			facing_direction = direction
+			_update_animation(false)
+			if _tokens.fire_freeze_ray(self, grid_position, direction):
+				freeze_charges = maxi(freeze_charges - 1, 0)
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				trigger_action_pop(0.9)
+				_sync_shield_visual()
+				return true
+		if fireball_charges > 0 and _has_enemy_in_fireball_cone(direction):
+			if difficulty == &"easy" and _rng.randf() > 0.55:
+				continue
+			facing_direction = direction
+			_update_animation(false)
+			if _tokens.fire_fireball_spread(self, global_position, direction):
+				fireball_charges = maxi(fireball_charges - 1, 0)
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				trigger_action_pop(0.95)
+				_sync_shield_visual()
+				return true
 	return false
 
 
-func _has_enemy_in_laser_line(direction: Vector2i) -> bool:
+func _has_enemy_in_laser_line(direction: Vector2i, max_range: int = 99) -> bool:
+	var steps: int = 0
 	var cursor: Vector2i = grid_position + direction
-	while _board.grid.is_inside(cursor):
+	while _board.grid.is_inside(cursor) and steps < max_range:
+		steps += 1
 		var cell_type: int = _board.grid.get_cell(cursor)
 		if (
 			cell_type == Grid.CellType.HARD_WALL
@@ -226,6 +335,331 @@ func _has_enemy_in_laser_line(direction: Vector2i) -> bool:
 			if opponent != null and opponent.alive and opponent.grid_position == cursor:
 				return true
 		cursor += direction
+	return false
+
+
+func _has_enemy_in_fireball_cone(direction: Vector2i) -> bool:
+	var front_cell: Vector2i = grid_position + direction
+	if not _board.grid.is_inside(front_cell):
+		return false
+	var front_type: int = _board.grid.get_cell(front_cell)
+	if front_type == Grid.CellType.HARD_WALL or front_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(front_cell):
+		return false
+	if _has_enemy_in_laser_line(direction, 9):
+		return true
+	# 炎爆散射为 ±24° 三连火球：检测前方锥形视野内 7 格内的存活对手。
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opponent := actor as Player
+		if opponent == null or not opponent.alive:
+			continue
+		var diff: Vector2i = opponent.grid_position - grid_position
+		var fwd: int = diff.x * direction.x + diff.y * direction.y
+		var side: int = absi(diff.x * direction.y - diff.y * direction.x)
+		if fwd >= 1 and fwd <= 7 and float(side) <= float(fwd) * 0.55:
+			return true
+	return false
+
+
+func _try_use_skills(danger: Dictionary) -> bool:
+	if sky_drop_mode:
+		return false
+	if _try_fire_laser_at_enemy():
+		return true
+	if _try_use_remote_detonator():
+		return true
+	if _try_use_ultimate(danger):
+		return true
+	return false
+
+
+func _try_use_remote_detonator() -> bool:
+	if remote_charges <= 0 or _tokens == null or _board == null or _board.grid == null:
+		return false
+	if _tokens.get_active_token_count(self) <= 0:
+		return false
+	var oid: int = get_instance_id()
+	var blast_cells: Dictionary = {}
+	var has_early_token: bool = false
+	for tok: Token in _tokens._tokens:
+		if not is_instance_valid(tok) or tok.exploded or tok.owner_id != oid:
+			continue
+		if tok.fuse_remaining > 0.30:
+			has_early_token = true
+		_collect_token_blast_preview(tok, blast_cells)
+	if blast_cells.is_empty():
+		return false
+	# 避免遥控引爆把自己炸伤（除非护盾/无敌保护）
+	if blast_cells.has(grid_position) and invincible_remaining <= 0.25 and not has_shield:
+		return false
+	var hits_enemy: bool = false
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opp := actor as Player
+		if opp != null and opp.alive and blast_cells.has(opp.grid_position):
+			hits_enemy = true
+			break
+	var hits_crate: bool = false
+	if not hits_enemy and has_early_token and difficulty != &"easy":
+		for c_val: Variant in blast_cells.keys():
+			var c: Vector2i = Vector2i(c_val)
+			if _board.grid.get_cell(c) == Grid.CellType.CRATE:
+				hits_crate = true
+				break
+	if not hits_enemy and not hits_crate:
+		return false
+	return try_remote_detonate()
+
+
+func _collect_token_blast_preview(token: Token, out_cells: Dictionary) -> void:
+	out_cells[token.cell] = true
+	var arm_len: int = floori(float(token.blast_range - 1) / 2.0)
+	for dir: Vector2i in DIRECTIONS:
+		for dist: int in range(1, arm_len + 1):
+			var c: Vector2i = token.cell + dir * dist
+			var ct: int = _board.grid.get_cell(c)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(c):
+				break
+			out_cells[c] = true
+			if ct == Grid.CellType.CRATE and not token.is_mega:
+				break
+
+
+func _try_use_ultimate(danger: Dictionary) -> bool:
+	if not is_ultimate_ready() or _board == null or _tokens == null or _board.grid == null:
+		return false
+	if difficulty == &"easy":
+		if _bot_skill_cooldown > 0.0:
+			return false
+		_bot_skill_cooldown = 1.4
+		if _rng.randf() > 0.45:
+			return false
+
+	match character_id:
+		&"claude":
+			var in_zone_fight: bool = (
+				_king_system != null
+				and _king_system.is_active()
+				and _king_system.zone_contested
+				and _king_system.get_active_zone_cells().has(grid_position)
+			)
+			var should_cast: bool = (
+				freeze_remaining > 0.0
+				or danger.has(grid_position)
+				or _has_nearby_token(2)
+				or in_zone_fight
+				or (not has_shield and _has_nearby_opponent(8))
+			)
+			if should_cast and try_cast_ultimate():
+				return true
+		&"deepseek":
+			var best_dir: Vector2i = _choose_best_deepseek_direction(danger)
+			if best_dir != Vector2i.ZERO:
+				facing_direction = best_dir
+				if try_cast_ultimate():
+					_path.clear()
+					_decision_remaining = 0.0
+					return true
+		&"grok":
+			var best_dir: Vector2i = _choose_best_grok_direction(danger)
+			if best_dir != Vector2i.ZERO:
+				facing_direction = best_dir
+				if try_cast_ultimate():
+					_path.clear()
+					var new_danger: Dictionary = _tokens.get_danger_cells()
+					if new_danger.has(grid_position):
+						state = State.ESCAPE
+						_path = _find_escape_path(new_danger)
+					_decision_remaining = 0.0
+					return true
+		&"gpt":
+			var has_line_target: bool = false
+			for d: Vector2i in DIRECTIONS:
+				if _has_enemy_in_laser_line(d, 11):
+					has_line_target = true
+					break
+			var cross_crates: int = _count_cardinal_crates()
+			if has_line_target or _has_nearby_opponent(8) or cross_crates >= 2:
+				if try_cast_ultimate():
+					return true
+		_:
+			if _has_nearby_opponent(8) and try_cast_ultimate():
+				return true
+	return false
+
+
+func _choose_best_deepseek_direction(danger: Dictionary) -> Vector2i:
+	var in_danger: bool = danger.has(grid_position)
+	var cur_enemy_dist: int = _nearest_opponent_distance(grid_position)
+	var best_dir: Vector2i = Vector2i.ZERO
+	var best_score: int = 0
+	var zone_cells: Array[Vector2i] = []
+	if _king_system != null and _king_system.is_active():
+		zone_cells = _king_system.get_active_zone_cells()
+
+	for dir: Vector2i in DIRECTIONS:
+		var dest: Vector2i = grid_position
+		var jumped_obstacle: bool = false
+		for step: int in range(1, 4):
+			var cand: Vector2i = grid_position + dir * step
+			if _board.grid.is_inside(cand) and _board.grid.is_walkable(cand) and not _tokens.has_token(cand):
+				dest = cand
+			elif step < 3:
+				jumped_obstacle = true
+		if dest == grid_position or danger.has(dest) or _is_living_actor_at(dest):
+			continue
+		var score: int = 0
+		if in_danger:
+			score += 120
+		var new_enemy_dist: int = _nearest_opponent_distance(dest)
+		if cur_enemy_dist <= 10 and new_enemy_dist < cur_enemy_dist:
+			score += (cur_enemy_dist - new_enemy_dist) * 18
+		if jumped_obstacle and cur_enemy_dist <= 11:
+			score += 24
+		if not zone_cells.is_empty() and zone_cells.has(dest) and not zone_cells.has(grid_position):
+			score += 45
+		if _has_adjacent_crate(grid_position):
+			score += 18
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+	return best_dir if best_score >= 24 else Vector2i.ZERO
+
+
+func _choose_best_grok_direction(danger: Dictionary) -> Vector2i:
+	var best_dir: Vector2i = Vector2i.ZERO
+	var best_score: int = 0
+	var zone_cells: Array[Vector2i] = []
+	if _king_system != null and _king_system.is_active():
+		zone_cells = _king_system.get_active_zone_cells()
+
+	for dir: Vector2i in DIRECTIONS:
+		var spawn_cell: Vector2i = grid_position
+		if _tokens.has_token(spawn_cell) or not _board.grid.is_walkable(spawn_cell):
+			spawn_cell = grid_position + dir
+			if not _board.grid.is_walkable(spawn_cell) or _tokens.has_token(spawn_cell):
+				continue
+		var slide_first: Vector2i = spawn_cell + dir
+		var can_slide_away: bool = _board.grid.is_walkable(slide_first) and not _tokens.has_token(slide_first) and not _is_living_actor_at(slide_first)
+		if not can_slide_away:
+			# 无法向前滑出时，至少确保自身有安全逃生路才放巨弹。
+			if _find_escape_path(_danger_with_candidate(danger)).is_empty():
+				continue
+		var score: int = 10 if can_slide_away else 0
+		var crates_in_line: int = 0
+		var enemy_in_line: bool = false
+		var zone_in_line: bool = false
+		var cursor: Vector2i = spawn_cell + dir
+		for _step: int in range(1, 10):
+			if not _board.grid.is_inside(cursor):
+				break
+			var ct: int = _board.grid.get_cell(cursor)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cursor):
+				break
+			if ct == Grid.CellType.CRATE:
+				crates_in_line += 1
+			if not zone_cells.is_empty() and zone_cells.has(cursor):
+				zone_in_line = true
+			for actor: Variant in _actors:
+				if not is_instance_valid(actor) or actor == self:
+					continue
+				var opp := actor as Player
+				if opp != null and opp.alive:
+					var d_perp: int = absi(opp.grid_position.x - cursor.x) + absi(opp.grid_position.y - cursor.y)
+					if d_perp <= 1:
+						enemy_in_line = true
+			cursor += dir
+		if enemy_in_line:
+			score += 70
+		score += crates_in_line * 16
+		if zone_in_line:
+			score += 28
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+	return best_dir if best_score >= 28 else Vector2i.ZERO
+
+
+func _try_use_dash(danger: Dictionary) -> bool:
+	if dash_cooldown_remaining > 0.0 or dash_remaining > 0.0 or _path.is_empty():
+		return false
+	if _board == null or _board.grid == null:
+		return false
+	var next_cell: Vector2i = _path[0]
+	var dir: Vector2i = next_cell - grid_position
+	if not DIRECTIONS.has(dir) or not _can_occupy(next_cell):
+		return false
+	# 1) 紧急避险冲刺：脚下即将引爆（≤ 0.95s）时立刻冲刺脱险并享受闪避无敌帧！
+	if danger.has(grid_position) and float(danger[grid_position]) <= 0.95:
+		if difficulty == &"easy" and _rng.randf() > 0.30:
+			return false
+		return try_dash(dir)
+	# 2) 进攻/抢点/抢道具直线冲刺（普通与困难 AI）：前方连续 2 格安全直行时爆发加速！
+	if difficulty != &"easy" and _path.size() >= 2 and (state == State.HUNT or state == State.COLLECT):
+		var second_cell: Vector2i = _path[1]
+		if (second_cell - next_cell) == dir and _can_enter(next_cell, danger) and _can_enter(second_cell, danger):
+			return try_dash(dir)
+	return false
+
+
+func _has_nearby_token(max_manhattan: int) -> bool:
+	if _tokens == null:
+		return false
+	for tok: Token in _tokens._tokens:
+		if not is_instance_valid(tok) or tok.exploded:
+			continue
+		var d: int = absi(tok.cell.x - grid_position.x) + absi(tok.cell.y - grid_position.y)
+		if d > 0 and d <= max_manhattan:
+			return true
+	return false
+
+
+func _count_cardinal_crates() -> int:
+	var count: int = 0
+	for dir: Vector2i in DIRECTIONS:
+		var cursor: Vector2i = grid_position + dir
+		for _step: int in range(1, 9):
+			if not _board.grid.is_inside(cursor):
+				break
+			var ct: int = _board.grid.get_cell(cursor)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cursor):
+				break
+			if ct == Grid.CellType.CRATE:
+				count += 1
+				break
+			cursor += dir
+	return count
+
+
+func _has_adjacent_crate(cell: Vector2i) -> bool:
+	for dir: Vector2i in DIRECTIONS:
+		if _board.grid.get_cell(cell + dir) == Grid.CellType.CRATE:
+			return true
+	return false
+
+
+func _nearest_opponent_distance(from_cell: Vector2i) -> int:
+	var best: int = 999
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opp := actor as Player
+		if opp != null and opp.alive:
+			var d: int = absi(opp.grid_position.x - from_cell.x) + absi(opp.grid_position.y - from_cell.y)
+			if d < best:
+				best = d
+	return best
+
+
+func _is_living_actor_at(cell: Vector2i) -> bool:
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opp := actor as Player
+		if opp != null and opp.alive and opp.grid_position == cell:
+			return true
 	return false
 
 
@@ -435,6 +869,8 @@ func _can_enter(cell: Vector2i, danger: Dictionary) -> bool:
 func _can_occupy(cell: Vector2i) -> bool:
 	if not _board.grid.is_walkable(cell) or _tokens.has_token(cell):
 		return false
+	if _sky_drop != null and _sky_drop.is_active() and _sky_drop.is_cell_void(cell):
+		return false
 	var gimmick_type: int = _board.grid.get_gimmick_type(cell)
 	# 允许机器人正常踏上传送带与加速板，仅主动规避传送门避免往返循环。
 	if gimmick_type == Grid.GimmickType.PORTAL:
@@ -485,11 +921,22 @@ func _move_along_path(delta: float) -> void:
 				# 步中被动态阻挡并退回起始格，放弃路径等待重新决策。
 				_path.clear()
 				_decision_remaining = 0.0
-			elif not _path.is_empty() and _path[0] == target_cell:
-				_path.remove_at(0)
+			else:
+				if not _path.is_empty() and _path[0] == target_cell:
+					_path.remove_at(0)
+				# 每抵达一个格中心即检测技能（武器/遥控引爆/终极技/避险冲刺），绝不因走长路径错过施放时机！
+				if _tokens != null:
+					var mid_danger: Dictionary = _tokens.get_danger_cells()
+					if _try_use_skills(mid_danger):
+						mid_danger = _tokens.get_danger_cells()
+					_try_use_dash(mid_danger)
 
 	# 到达格中心后若仍有剩余帧时间，立即衔接下一相邻节点，避免格中心停顿帧。
-	while not grid_step_active and remaining > 0.0 and not _path.is_empty():
+	while not grid_step_active and remaining > 0.0:
+		# 踩上传送带且下一步并非顺/逆带轴向（如横穿或停在带上）时，让传送带真实带动 AI 顺向滑行一格！
+		_apply_conveyor_carry_if_needed()
+		if _path.is_empty():
+			break
 		var offset: Vector2i = _path[0] - grid_position
 		if absi(offset.x) + absi(offset.y) != 1:
 			_path.clear()
@@ -514,8 +961,112 @@ func _move_along_path(delta: float) -> void:
 	_update_animation(grid_step_active)
 
 
+func _apply_conveyor_carry_if_needed() -> void:
+	if _board == null or _board.grid == null:
+		return
+	# 仅当 AI 停留在传送带上无主动寻路目标时由传送带温和带动；
+	# 有主动路径（如横穿或脱离传送带环）时不再劫持路径，防止被困在闭环传送带上。
+	if not _path.is_empty():
+		return
+	if _board.grid.get_gimmick_type(grid_position) != Grid.GimmickType.CONVEYOR:
+		return
+	var belt_dir: Vector2i = _board.grid.get_gimmick(grid_position).get("direction", Vector2i.ZERO)
+	if belt_dir == Vector2i.ZERO:
+		return
+	var carried_cell: Vector2i = grid_position + belt_dir
+	if not _can_occupy(carried_cell):
+		return
+	if state == State.ESCAPE and _tokens != null and _tokens.get_danger_cells().has(carried_cell):
+		return
+	_path = [carried_cell]
+	_decision_remaining = 0.0
+
+
+func _has_nearby_opponent(max_manhattan: int) -> bool:
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opponent := actor as Player
+		if opponent != null and opponent.alive:
+			var d: int = absi(opponent.grid_position.x - grid_position.x) + absi(opponent.grid_position.y - grid_position.y)
+			if d <= max_manhattan:
+				return true
+	return false
+
+
 func _update_facing(movement: Vector2) -> void:
 	if absf(movement.x) > absf(movement.y):
 		facing_direction = Vector2i.RIGHT if movement.x > 0.0 else Vector2i.LEFT
 	else:
 		facing_direction = Vector2i.DOWN if movement.y > 0.0 else Vector2i.UP
+
+
+func _decide_sky_drop(danger: Dictionary) -> void:
+	if jump_active:
+		return
+	if state == State.ESCAPE and not _path.is_empty() and not _path_is_invalid(danger):
+		return
+	_path.clear()
+
+	# 1) 评估当前立足点是否孤立/狭窄；若周围有跨空跳跃可达的更大稳固浮岛，立即按空格机制跃过空洞！
+	var cur_solid_neighbors: int = _count_sky_solid_neighbors(grid_position, danger)
+	if jump_cooldown_remaining <= 0.0 and cur_solid_neighbors <= 2:
+		var best_jump_dir: Vector2i = Vector2i.ZERO
+		var best_jump_score: int = cur_solid_neighbors
+		for d: Vector2i in DIRECTIONS:
+			if not _sky_drop.has_void_gap_ahead(grid_position, d):
+				continue
+			var land_cell: Vector2i = _sky_drop.find_jump_target(grid_position, d)
+			if land_cell == Vector2i(-1, -1):
+				continue
+			var land_nb: int = _count_sky_solid_neighbors(land_cell, danger)
+			if land_nb > best_jump_score or (cur_solid_neighbors == 0 and land_nb >= 0):
+				best_jump_score = land_nb
+				best_jump_dir = d
+		if best_jump_dir != Vector2i.ZERO and try_sky_jump(best_jump_dir):
+			state = State.ESCAPE
+			return
+
+	# 2) 已站在较宽阔浮板上：保留适度自然驻足，否则向更大、更少拥挤的稳固浮岛核心分散移动
+	if cur_solid_neighbors >= 3 and _rng.randf() < (0.58 if difficulty == &"easy" else 0.38):
+		state = State.IDLE
+		return
+
+	var occupied_cells: Dictionary = {}
+	for other: Variant in _actors:
+		if other is Player and is_instance_valid(other) and other != self and (other as Player).alive:
+			occupied_cells[(other as Player).grid_position] = true
+
+	var safe_hubs: Dictionary = {}
+	var solid_cells: Array[Vector2i] = _sky_drop.get_solid_cells()
+	var cx: int = _board.grid.size.x / 2
+	var cy: int = _board.grid.size.y / 2
+	for c: Vector2i in solid_cells:
+		if not _can_enter(c, danger) or occupied_cells.has(c):
+			continue
+		var n_cnt: int = _count_sky_solid_neighbors(c, danger)
+		if n_cnt >= 3 and (absi(c.x - cx) + absi(c.y - cy)) <= 9:
+			safe_hubs[c] = true
+	if safe_hubs.is_empty():
+		for c: Vector2i in solid_cells:
+			if _can_enter(c, danger) and _count_sky_solid_neighbors(c, danger) >= 2:
+				safe_hubs[c] = true
+	if not safe_hubs.is_empty():
+		var hub_path: Array[Vector2i] = _find_path(grid_position, safe_hubs, danger)
+		if not hub_path.is_empty():
+			state = State.HUNT
+			_path = hub_path
+			return
+
+	_choose_wander(danger)
+
+
+func _count_sky_solid_neighbors(cell: Vector2i, danger: Dictionary) -> int:
+	if _sky_drop == null:
+		return 0
+	var count: int = 0
+	for d: Vector2i in DIRECTIONS:
+		var nb: Vector2i = cell + d
+		if _sky_drop.is_cell_safe(nb) and not danger.has(nb):
+			count += 1
+	return count

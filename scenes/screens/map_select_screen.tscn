@@ -56,20 +56,28 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_background")
 
 [node name="GreenBlobTopRight" type="Panel" parent="."]
-layout_mode = 0
-offset_left = 820.0
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -460.0
 offset_top = -320.0
-offset_right = 1520.0
+offset_right = 240.0
 offset_bottom = 380.0
+grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_blob")
 
 [node name="GreenBlobBottomLeft" type="Panel" parent="."]
-layout_mode = 0
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
 offset_left = -280.0
-offset_top = 580.0
+offset_top = -220.0
 offset_right = 320.0
-offset_bottom = 1180.0
+offset_bottom = 380.0
+grow_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_blob_small")
 
@@ -82,14 +90,14 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 52
-theme_override_constants/margin_top = 34
+theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 52
-theme_override_constants/margin_bottom = 34
+theme_override_constants/margin_bottom = 20
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="Header" type="VBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
@@ -152,14 +160,15 @@ stretch_mode = 5
 [node name="Cards" type="GridContainer" parent="Margin/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
+size_flags_stretch_ratio = 2.08
 mouse_filter = 2
 theme_override_constants/h_separation = 42
-theme_override_constants/v_separation = 34
+theme_override_constants/v_separation = 28
 columns = 2
 
 [node name="MapCard_garden_arena" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 206)
+custom_minimum_size = Vector2(520, 174)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -169,9 +178,9 @@ mouse_filter = 0
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin"]
 layout_mode = 2
@@ -179,14 +188,14 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -238,7 +247,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_rose_corridor" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 206)
+custom_minimum_size = Vector2(520, 174)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -248,9 +257,9 @@ mouse_filter = 0
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin"]
 layout_mode = 2
@@ -258,14 +267,14 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -317,7 +326,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_terraced_nursery" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 206)
+custom_minimum_size = Vector2(520, 174)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -327,9 +336,9 @@ mouse_filter = 0
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin"]
 layout_mode = 2
@@ -337,14 +346,14 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -396,7 +405,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_starleaf_plaza" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 206)
+custom_minimum_size = Vector2(520, 174)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -406,9 +415,9 @@ mouse_filter = 0
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin"]
 layout_mode = 2
@@ -416,14 +425,14 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(208, 176)
+custom_minimum_size = Vector2(176, 150)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -468,6 +477,86 @@ size_flags_horizontal = 3
 mouse_filter = 2
 
 [node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MapCard_newyear_fair" type="PanelContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 172)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.96
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/MapCard_newyear_fair"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 20
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body"]
+custom_minimum_size = Vector2(176, 150)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(176, 150)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Name" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.14, 0.12, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 24
+text = "新春庙会"
+
+[node name="Description" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.42, 0.28, 0.24, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 15
+text = "炸响中庭 3 次点燃迎春爆竹大齐鸣，漫天红包雨狂涨终极技，配灯笼传送门与迎春红毯！"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.76, 0.22, 0.16, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2

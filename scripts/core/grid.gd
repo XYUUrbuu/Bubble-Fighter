@@ -11,6 +11,10 @@ var spawn_points: Array[Vector2i] = []
 var gimmicks: Dictionary = {}
 var gate_states: Dictionary = {}
 var falling_stones: Dictionary = {}
+var landmark_cell: Vector2i = Vector2i(-1, -1)
+var landmark_cells: Dictionary = {}
+var side_buildings: Array[Dictionary] = []
+var side_building_cells: Dictionary = {}
 
 
 func _init(grid_size: Vector2i = Constants.GRID_SIZE) -> void:
@@ -67,6 +71,31 @@ func is_walkable(cell: Vector2i) -> bool:
 
 func is_falling_stone(cell: Vector2i) -> bool:
 	return bool(falling_stones.get(cell, false))
+
+
+func is_landmark(cell: Vector2i) -> bool:
+	return bool(landmark_cells.get(cell, false)) and get_cell(cell) == CellType.HARD_WALL
+
+
+func is_landmark_intact() -> bool:
+	return landmark_cell.x >= 0 and is_landmark(landmark_cell)
+
+
+func get_landmark_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cell_val: Variant in landmark_cells.keys():
+		var c: Vector2i = Vector2i(cell_val)
+		if is_landmark(c):
+			out.append(c)
+	return out
+
+
+func is_side_building_cell(cell: Vector2i) -> bool:
+	return bool(side_building_cells.get(cell, false)) and get_cell(cell) == CellType.HARD_WALL
+
+
+func get_side_buildings() -> Array[Dictionary]:
+	return side_buildings
 
 
 func clear_gimmick(cell: Vector2i) -> void:

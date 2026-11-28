@@ -1,5 +1,7 @@
 extends Node
 
+signal fullscreen_changed(enabled: bool)
+
 const SETTINGS_PATH = "user://settings.cfg"
 const DEFAULT_CHARACTER_ID: StringName = &"claude"
 const DEFAULT_MAP_ID: StringName = &"garden_arena"
@@ -11,6 +13,7 @@ const VALID_MAP_IDS: Array[StringName] = [
 	&"rose_corridor",
 	&"terraced_nursery",
 	&"starleaf_plaza",
+	&"newyear_fair",
 ]
 const VALID_BOT_DIFFICULTIES: Array[StringName] = [
 	&"easy",
@@ -25,10 +28,14 @@ const BOT_DIFFICULTY_LABELS: Dictionary = {
 const VALID_GAME_MODES: Array[StringName] = [
 	&"survival",
 	&"gold_rush",
+	&"king_of_garden",
+	&"sky_drop",
 ]
 const GAME_MODE_LABELS: Dictionary = {
 	&"survival": "生存战",
 	&"gold_rush": "淘金战 90s",
+	&"king_of_garden": "王座争夺 90s",
+	&"sky_drop": "落板求生",
 }
 
 var selected_character_id: StringName = DEFAULT_CHARACTER_ID
@@ -48,7 +55,57 @@ var total_eliminations: int = 0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_settings()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_event: InputEventKey = event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	var is_f11: bool = (
+		key_event.keycode == KEY_F11
+		and not key_event.alt_pressed
+		and not key_event.ctrl_pressed
+		and not key_event.shift_pressed
+	)
+	var is_alt_enter: bool = (
+		key_event.alt_pressed
+		and (key_event.keycode == KEY_ENTER or key_event.keycode == KEY_KP_ENTER)
+	)
+	if is_f11 or is_alt_enter:
+		toggle_fullscreen()
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			vp.set_input_as_handled()
+
+
+func is_fullscreen() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	var mode: int = DisplayServer.window_get_mode()
+	return (
+		mode == DisplayServer.WINDOW_MODE_FULLSCREEN
+		or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	)
+
+
+func set_fullscreen(enabled: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		fullscreen_changed.emit(enabled)
+		return
+	var target_mode: int = (
+		DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED
+	)
+	if DisplayServer.window_get_mode() != target_mode:
+		DisplayServer.window_set_mode(target_mode)
+	fullscreen_changed.emit(is_fullscreen())
+
+
+func toggle_fullscreen() -> void:
+	set_fullscreen(not is_fullscreen())
 
 
 func load_settings(path: String = SETTINGS_PATH) -> void:
@@ -200,6 +257,14 @@ func get_game_mode_label(mode_id: StringName = &"") -> String:
 
 func is_gold_rush_mode() -> bool:
 	return game_mode == &"gold_rush"
+
+
+func is_king_of_garden_mode() -> bool:
+	return game_mode == &"king_of_garden"
+
+
+func is_sky_drop_mode() -> bool:
+	return game_mode == &"sky_drop"
 
 
 func record_match_result(won: bool, round_eliminations: int = 0) -> void:

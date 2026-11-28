@@ -1,18 +1,20 @@
 class_name CharacterSelectScreen
 extends Control
 
+const MODE_SELECT_SCENE_PATH: String = "res://scenes/screens/mode_select_screen.tscn"
 const TITLE_SCENE_PATH: String = "res://scenes/screens/title_screen.tscn"
 const MAP_SCENE_PATH: String = "res://scenes/screens/map_select_screen.tscn"
 
-const INK: Color = Color(0.12, 0.27, 0.2)
-const MUTED_INK: Color = Color(0.42, 0.5, 0.43)
-const CREAM: Color = Color(1.0, 0.985, 0.945)
-const CARD_IDLE: Color = Color(0.925, 0.945, 0.895)
-const GRASS: Color = Color(0.69, 0.82, 0.46)
-const GRASS_HOVER: Color = Color(0.78, 0.88, 0.58)
-const BUTTON_DEEP: Color = Color(0.075, 0.22, 0.18)
-const BUTTON_DEEP_HOVER: Color = Color(0.16, 0.34, 0.27)
-const BUTTON_DEEP_PRESSED: Color = Color(0.05, 0.16, 0.13)
+const INK: Color = Color(1.0, 0.98, 0.93, 1.0)
+const TEXT_BRIGHT: Color = Color(0.18, 0.14, 0.11, 1.0)
+const TEXT_MINT: Color = Color(0.38, 0.32, 0.27, 1.0)
+const TEXT_MUTED: Color = Color(0.48, 0.42, 0.36, 1.0)
+const CARD_CREAM: Color = Color(1.0, 0.992, 0.972, 0.96)
+const CARD_BORDER_IDLE: Color = Color(0.86, 0.79, 0.67, 0.92)
+const CTA_BURGUNDY: Color = Color(0.71, 0.27, 0.21, 1.0)
+const CTA_BURGUNDY_HOVER: Color = Color(0.80, 0.33, 0.25, 1.0)
+const GRASS: Color = Color(0.34, 0.72, 0.44, 1.0)
+const GRASS_HOVER: Color = Color(0.42, 0.80, 0.52, 1.0)
 
 const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 
@@ -26,58 +28,274 @@ const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 @onready var _confirm_button: Button = %ConfirmButton
 
 var _selected_id: StringName = &""
+var _hovered_id: StringName = &""
 var _navigating: bool = false
-var _difficulty_buttons: Dictionary = {}
+var _backdrop: PastelGardenBackdrop = null
+var _card_holos: Dictionary = {}
+var _card_portraits: Dictionary = {}
+var _card_shadows: Dictionary = {}
+var _select_textures: Dictionary = {}
+var _victory_textures: Dictionary = {}
+var _title_anim_textures: Dictionary = {}
+var _card_pose_vfx: Dictionary = {}
+var _pose_tweens: Dictionary = {}
+var _stat_bars: Dictionary = {}
+var _stat_targets: Dictionary = {}
+var _stat_values: Dictionary = {}
+var _elapsed: float = 0.0
+var _hover_bounce_elapsed: float = 0.0
+var _confirm_hovered: bool = false
 
 
 func _ready() -> void:
 	_mount_backdrop()
 	_polish_header_and_info_bar()
+	_build_stat_bars_strip()
 	_build_cards()
 	_selected_id = _initial_selection()
-	_refresh_cards()
-	_apply_static_text()
+	_refresh_cards(false)
+	call_deferred("_play_character_pose", _selected_id)
 	_style_buttons()
 	_back_button.pressed.connect(_on_back_pressed)
 	_confirm_button.pressed.connect(_on_confirm_pressed)
 	_back_button.mouse_entered.connect(_play_hover)
-	_confirm_button.mouse_entered.connect(_play_hover)
+	_confirm_button.mouse_entered.connect(func() -> void:
+		_confirm_hovered = true
+		_play_hover()
+	)
+	_confirm_button.mouse_exited.connect(func() -> void: _confirm_hovered = false)
 	_confirm_button.grab_focus()
 
 
+func _process(delta: float) -> void:
+	_elapsed += delta
+	var lerp_t: float = clampf(delta * 10.0, 0.0, 1.0)
+
+	if _hovered_id != &"" and not is_pose_playing(_hovered_id):
+		_hover_bounce_elapsed += delta
+
+	# 卡片平滑缩放与悬停专属 3 帧预览视频欢快跳跃（未悬停时立绘完全静止）
+	for id: StringName in CharacterCatalog.get_ids():
+		var card: PanelContainer = _cards.get(id) as PanelContainer
+		if card == null or not card.visible:
+			continue
+		card.pivot_offset = card.size * 0.5
+		var is_sel: bool = id == _selected_id
+		var is_hov: bool = id == _hovered_id
+		var target_scale: Vector2 = Vector2(1.032, 1.032) if is_sel else (Vector2(1.018, 1.018) if is_hov else Vector2.ONE)
+		card.scale = card.scale.lerp(target_scale, lerp_t)
+		card.z_index = 4 if is_sel else (3 if is_hov else 1)
+
+		var shadow_node: Control = _card_shadows.get(id) as Control
+		if shadow_node != null:
+			shadow_node.queue_redraw()
+		var portrait: TextureRect = _card_portraits.get(id) as TextureRect
+		if portrait != null:
+			portrait.pivot_offset = Vector2(portrait.size.x * 0.5, portrait.size.y * 0.90)
+			if not is_pose_playing(id):
+				var t_frames: Array = _title_anim_textures.get(id, []) as Array
+				if is_hov and not t_frames.is_empty():
+					# 仅在鼠标悬停时播放仿照预览视频的 3 帧蓄力轻蹲 -> 腾空欢呼 -> 轻柔闭眼落地循环
+					var bounce: Dictionary = CharacterCatalog.sample_hover_bounce(_hover_bounce_elapsed)
+					var f_i: int = clampi(int(bounce["frame"]), 0, t_frames.size() - 1)
+					var f_tex: Texture2D = t_frames[f_i] as Texture2D
+					if f_tex != null and portrait.texture != f_tex:
+						portrait.texture = f_tex
+					portrait.position = Vector2(0.0, float(bounce["offset_y"]))
+					portrait.scale = bounce["scale"] as Vector2
+					portrait.rotation = float(bounce["rotation"])
+					portrait.modulate = Color.WHITE
+				else:
+					# 未悬停时保持干净静止立绘（零持续晃动、零自动切帧）
+					var rest_tex: Texture2D = (
+						_victory_textures.get(id) as Texture2D
+						if is_sel
+						else (t_frames[0] as Texture2D if not t_frames.is_empty() else _select_textures.get(id) as Texture2D)
+					)
+					if rest_tex != null and portrait.texture != rest_tex:
+						portrait.texture = rest_tex
+					portrait.position = portrait.position.lerp(Vector2.ZERO, lerp_t)
+					if portrait.position.length_squared() < 0.04:
+						portrait.position = Vector2.ZERO
+					portrait.scale = portrait.scale.lerp(Vector2.ONE, lerp_t)
+					if portrait.scale.distance_squared_to(Vector2.ONE) < 0.0001:
+						portrait.scale = Vector2.ONE
+					portrait.rotation = lerpf(portrait.rotation, 0.0, lerp_t)
+					if absf(portrait.rotation) < 0.001:
+						portrait.rotation = 0.0
+					portrait.modulate = portrait.modulate.lerp(Color.WHITE, lerp_t)
+
+	# 确认按钮柔和磁吸缩放
+	_confirm_button.pivot_offset = _confirm_button.size * 0.5
+	_confirm_button.scale = _confirm_button.scale.lerp(
+		Vector2(1.04, 1.04) if _confirm_hovered else Vector2.ONE, lerp_t
+	)
+
+	# 属性能量条平滑插值
+	for key: String in _stat_bars.keys():
+		var bar: ProgressBar = _stat_bars[key] as ProgressBar
+		if bar != null:
+			var cur: float = float(_stat_values.get(key, 0.0))
+			var tgt: float = float(_stat_targets.get(key, 0.0))
+			cur = lerpf(cur, tgt, clampf(delta * 8.5, 0.0, 1.0))
+			_stat_values[key] = cur
+			bar.value = cur
+
+
 func _mount_backdrop() -> void:
-	var backdrop := PastelGardenBackdrop.new()
-	backdrop.name = "PastelGardenBackdrop"
-	add_child(backdrop)
-	move_child(backdrop, 3)
+	for legacy_name: String in ["Background", "DecorTopRight", "DecorBottomLeft"]:
+		var legacy: Control = get_node_or_null(legacy_name) as Control
+		if legacy != null:
+			legacy.visible = false
+	_backdrop = PastelGardenBackdrop.new()
+	_backdrop.name = "PastelGardenBackdrop"
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
 
 
 func _polish_header_and_info_bar() -> void:
-	var subtitle: Label = get_node_or_null("Margin/Layout/Header/Subtitle") as Label
-	if subtitle != null:
-		subtitle.text = "选择你的出战伙伴，每位角色都拥有专属开局天赋。"
+	var is_sky_drop: bool = Session.is_sky_drop_mode()
+	var mode_name: String = Session.get_game_mode_label()
+	var crumb: Label = get_node_or_null("Margin/Layout/Header/Crumb") as Label
+	if crumb != null:
+		crumb.text = (
+			"✦  TOKEN 花园  /  步骤 2/3 选择阵营  ·  落板求生 16人4大阵营  ✦"
+			if is_sky_drop
+			else "✦  TOKEN 花园  /  步骤 2/3 伙伴集结  ·  当前模式：%s  ✦" % mode_name
+		)
+		crumb.add_theme_font_override("font", FONT_BOLD)
+		crumb.add_theme_font_size_override("font_size", 14)
+		crumb.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0) if is_sky_drop else Color(0.64, 0.34, 0.22, 1.0))
+
 	var title: Label = get_node_or_null("Margin/Layout/Header/Title") as Label
 	if title != null:
-		title.add_theme_color_override("font_shadow_color", Color(0.62, 0.78, 0.44, 0.34))
-		title.add_theme_constant_override("shadow_offset_y", 3)
-	var info_bar: PanelContainer = get_node_or_null("Margin/Layout/InfoBar") as PanelContainer
-	if info_bar != null:
-		var s := _make_round_style(Color(0.96, 0.97, 0.92, 0.96), 16)
-		s.set_border_width_all(2)
-		s.border_color = Color(0.76, 0.85, 0.68, 1.0)
-		s.shadow_color = Color(0.08, 0.18, 0.12, 0.08)
-		s.shadow_size = 6
-		s.shadow_offset = Vector2(0, 3)
-		info_bar.add_theme_stylebox_override("panel", s)
+		if is_sky_drop:
+			title.text = "选择你的阵营"
+		title.add_theme_color_override("font_color", Color(0.11, 0.31, 0.21, 1.0))
+		title.add_theme_color_override("font_shadow_color", Color(1.0, 0.99, 0.94, 0.85))
+		title.add_theme_constant_override("shadow_offset_y", 2)
+
+	var subtitle: Label = get_node_or_null("Margin/Layout/Header/Subtitle") as Label
+	if subtitle != null:
+		subtitle.text = (
+			"四大 AI 形象各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡后自动随机接管同形象存活队友，整支阵营全灭才算失败。"
+			if is_sky_drop
+			else "选择你的出战伙伴，每位角色都拥有专属开局天赋与欢呼动作。"
+		)
+		subtitle.add_theme_font_size_override("font_size", 17)
+		subtitle.add_theme_color_override("font_color", TEXT_MINT)
+
+	var fair_label: Label = get_node_or_null("Margin/Layout/InfoBar/InfoMargin/InfoRow/FairLabel") as Label
+	if fair_label != null:
+		fair_label.text = "✦ 阵营规则" if is_sky_drop else "✦ 战力配置"
+		fair_label.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0) if is_sky_drop else Color(0.64, 0.34, 0.22, 1.0))
+
+	var detail_label: Label = get_node_or_null("%DetailLabel") as Label
+	if detail_label != null:
+		detail_label.add_theme_font_override("font", FONT_BOLD)
+		detail_label.add_theme_color_override("font_color", TEXT_BRIGHT)
+
+	var hint_label: Label = get_node_or_null("%HintLabel") as Label
+	if hint_label != null:
+		hint_label.add_theme_color_override("font_color", TEXT_MUTED)
+
+
+func _build_stat_bars_strip() -> void:
+	var layout: VBoxContainer = get_node_or_null("Margin/Layout") as VBoxContainer
+	var info_bar: Node = get_node_or_null("Margin/Layout/InfoBar")
+	if layout == null or info_bar == null:
+		return
+
+	var strip := HBoxContainer.new()
+	strip.name = "HeroStatBars"
+	strip.add_theme_constant_override("separation", 18)
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(strip)
+	layout.move_child(strip, info_bar.get_index() + 1)
+
+	var defs: Array[Array] = [
+		["power", "火力范围", Color(0.98, 0.56, 0.36)],
+		["speed", "机动移速", Color(0.38, 0.86, 1.0)],
+		["defense", "生存防护", Color(0.48, 0.94, 0.58)],
+		["tactic", "战术踢弹", Color(0.98, 0.80, 0.34)],
+	]
+	for item: Array in defs:
+		var key: String = String(item[0])
+		var title_text: String = String(item[1])
+		var col: Color = item[2] as Color
+
+		var box := HBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 10)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var lbl := Label.new()
+		lbl.text = title_text
+		lbl.add_theme_font_override("font", FONT_BOLD)
+		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_color_override("font_color", TEXT_MINT)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(lbl)
+
+		var bar := ProgressBar.new()
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.custom_minimum_size = Vector2(0.0, 12.0)
+		bar.min_value = 0.0
+		bar.max_value = 100.0
+		bar.value = 50.0
+		bar.show_percentage = false
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var bg_st := StyleBoxFlat.new()
+		bg_st.bg_color = Color(0.92, 0.89, 0.82, 0.95)
+		bg_st.set_corner_radius_all(6)
+		bg_st.set_border_width_all(1)
+		bg_st.border_color = Color(0.80, 0.74, 0.64, 0.75)
+		bar.add_theme_stylebox_override("background", bg_st)
+
+		var fill_st := StyleBoxFlat.new()
+		fill_st.bg_color = col.darkened(0.08)
+		fill_st.set_corner_radius_all(6)
+		fill_st.shadow_color = Color(col.r, col.g, col.b, 0.24)
+		fill_st.shadow_size = 4
+		bar.add_theme_stylebox_override("fill", fill_st)
+
+		box.add_child(bar)
+		strip.add_child(box)
+		_stat_bars[key] = bar
+		_stat_values[key] = 50.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_back_pressed()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"move_left") or event.is_action_pressed(&"ui_left"):
+		_cycle_selection(-1)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"move_right") or event.is_action_pressed(&"ui_right"):
+		_cycle_selection(1)
+		get_viewport().set_input_as_handled()
+
+
+func _cycle_selection(step: int) -> void:
+	var order: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek"]
+	var idx: int = order.find(_selected_id)
+	if idx < 0:
+		idx = 0
+	var next_idx: int = posmod(idx + step, order.size())
+	_select_character(order[next_idx])
 
 
 func _build_cards() -> void:
+	_card_holos.clear()
+	_card_portraits.clear()
+	_card_shadows.clear()
+	_select_textures.clear()
+	_victory_textures.clear()
+	_card_pose_vfx.clear()
+	_pose_tweens.clear()
 	for id: StringName in CharacterCatalog.get_ids():
 		var card: PanelContainer = _cards.get(id)
 		if card == null:
@@ -90,7 +308,13 @@ func _build_cards() -> void:
 			card.visible = false
 			continue
 
-		card.mouse_entered.connect(_play_hover)
+		var accent: Color = GRASS
+		var accent_value: Variant = info.get("accent_color")
+		if accent_value is Color:
+			accent = accent_value
+
+		card.mouse_entered.connect(_on_card_hover.bind(id, true))
+		card.mouse_exited.connect(_on_card_hover.bind(id, false))
 		card.gui_input.connect(_on_card_gui_input.bind(id))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -98,9 +322,49 @@ func _build_cards() -> void:
 		var role_title: Label = card.get_node("Margin/Column/Footer/RoleTitle")
 		var name_label: Label = card.get_node("Margin/Column/Name")
 		name_label.text = display_name
+		name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
 		role_title.text = String(info.get("title", ""))
+		role_title.add_theme_color_override("font_color", TEXT_MINT)
 		_apply_card_talent_badge(card, info)
 		_apply_card_portrait(card, id, info, display_name)
+
+		var holo := HoloCardFx.new()
+		holo.name = "HoloCardFx"
+		holo.accent_color = accent.lightened(0.18)
+		card.add_child(holo)
+		_card_holos[id] = holo
+
+
+func _on_card_hover(id: StringName, entered: bool) -> void:
+	if entered:
+		if _hovered_id != id:
+			_hover_bounce_elapsed = 0.0
+		_hovered_id = id
+		_play_hover()
+		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+		if holo != null:
+			holo.hovered = true
+		var info: Dictionary = CharacterCatalog.get_info(id)
+		var accent_value: Variant = info.get("accent_color")
+		if _backdrop != null and accent_value is Color:
+			_backdrop.set_theme_accent(accent_value as Color)
+	else:
+		if _hovered_id == id:
+			_hovered_id = &""
+			_hover_bounce_elapsed = 0.0
+		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+		if holo != null:
+			holo.hovered = false
+		_sync_backdrop_to_selected()
+
+
+func _sync_backdrop_to_selected() -> void:
+	if _backdrop == null:
+		return
+	var info: Dictionary = CharacterCatalog.get_info(_selected_id)
+	var accent_value: Variant = info.get("accent_color")
+	if accent_value is Color:
+		_backdrop.set_theme_accent(accent_value as Color)
 
 
 func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
@@ -120,17 +384,21 @@ func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
 		accent = accent_value
 	var pill := PanelContainer.new()
 	pill.name = "TalentBadge"
-	var pill_style: StyleBoxFlat = _make_round_style(accent.lerp(CREAM, 0.76), 10)
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(1.0, 0.985, 0.95, 1.0).lerp(accent, 0.16)
+	pill_style.set_corner_radius_all(10)
 	pill_style.set_content_margin_all(6)
 	pill_style.set_border_width_all(1)
-	pill_style.border_color = accent.lerp(INK, 0.25)
+	pill_style.border_color = Color(accent.r, accent.g, accent.b, 0.58)
 	pill.add_theme_stylebox_override("panel", pill_style)
 	var label := Label.new()
 	label.text = "%s · %s" % [talent_tag, talent_desc]
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", FONT_BOLD)
 	label.add_theme_font_size_override("font_size", 14)
-	label.add_theme_color_override("font_color", INK)
+	label.add_theme_color_override("font_color", accent.darkened(0.42))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
 	var footer: Node = column.get_node_or_null("Footer")
 	column.add_child(pill)
@@ -142,6 +410,7 @@ func _apply_card_portrait(
 	card: PanelContainer, id: StringName, info: Dictionary, display_name: String
 ) -> void:
 	var holder: Control = card.get_node("Margin/Column/PortraitHolder")
+	holder.clip_contents = false
 	var backdrop: Panel = holder.get_node("Backdrop")
 	var portrait: TextureRect = holder.get_node("Portrait")
 	var fallback: Label = holder.get_node("Fallback")
@@ -158,6 +427,15 @@ func _apply_card_portrait(
 	elif ResourceLoader.exists(path):
 		texture = ResourceLoader.load(path) as Texture2D
 
+	var victory_tex: Texture2D = null
+	var victory_path: String = String(info.get("portrait_victory", ""))
+	if not victory_path.is_empty() and ResourceLoader.exists(victory_path):
+		victory_tex = ResourceLoader.load(victory_path) as Texture2D
+
+	_select_textures[id] = texture
+	_victory_textures[id] = victory_tex if victory_tex != null else texture
+	_title_anim_textures[id] = CharacterCatalog.get_title_portrait_textures(id)
+
 	if texture != null:
 		portrait.texture = texture
 		portrait.show()
@@ -169,10 +447,43 @@ func _apply_card_portrait(
 		fallback.text = display_name.substr(0, 1)
 		fallback.show()
 
+	_card_portraits[id] = portrait
+	var shadow := Control.new()
+	shadow.name = "PoseShadow"
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shadow.draw.connect(_draw_portrait_shadow.bind(shadow, portrait, id, accent))
+	holder.add_child(shadow)
+	holder.move_child(shadow, portrait.get_index())
+	_card_shadows[id] = shadow
+
+	var pose_vfx := CharacterPoseVfx.new()
+	pose_vfx.name = "PoseVfx"
+	pose_vfx.bind_portrait(portrait)
+	holder.add_child(pose_vfx)
+	_card_pose_vfx[id] = pose_vfx
 	fallback.add_theme_color_override("font_color", accent.darkened(0.25))
-	backdrop.add_theme_stylebox_override(
-		"panel", _make_round_style(accent.lerp(CREAM, 0.82), 26)
-	)
+	var bg_st := StyleBoxFlat.new()
+	bg_st.bg_color = Color(0.99, 0.975, 0.94, 0.95).lerp(accent, 0.14)
+	bg_st.border_color = Color(accent.r, accent.g, accent.b, 0.36)
+	bg_st.set_border_width_all(1)
+	bg_st.set_corner_radius_all(20)
+	backdrop.add_theme_stylebox_override("panel", bg_st)
+
+
+func _draw_portrait_shadow(shadow_ctrl: Control, portrait: TextureRect, id: StringName, accent: Color) -> void:
+	if shadow_ctrl.size.x < 16.0 or shadow_ctrl.size.y < 16.0:
+		return
+	var lift: float = maxf(0.0, -portrait.position.y) if is_instance_valid(portrait) else 0.0
+	var shrink: float = clampf(1.0 - lift * 0.017, 0.50, 1.0)
+	var foot_center := Vector2(shadow_ctrl.size.x * 0.5, shadow_ctrl.size.y - 11.0)
+	if id == _selected_id:
+		shadow_ctrl.draw_set_transform(foot_center, 0.0, Vector2(1.08, 0.25))
+		shadow_ctrl.draw_circle(Vector2.ZERO, 58.0, Color(accent.r, accent.g, accent.b, 0.18 + 0.06 * shrink))
+		shadow_ctrl.draw_arc(Vector2.ZERO, 54.0, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, 0.44 * shrink), 2.2, true)
+	shadow_ctrl.draw_set_transform(foot_center, 0.0, Vector2(shrink, 0.24 * shrink))
+	shadow_ctrl.draw_circle(Vector2.ZERO, 44.0, Color(0.24, 0.18, 0.12, 0.22 * shrink))
+	shadow_ctrl.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _initial_selection() -> StringName:
@@ -182,7 +493,8 @@ func _initial_selection() -> StringName:
 	return Session.DEFAULT_CHARACTER_ID
 
 
-func _refresh_cards() -> void:
+func _refresh_cards(emit_pulse: bool = true) -> void:
+	var selected_accent: Color = GRASS
 	for id: StringName in CharacterCatalog.get_ids():
 		var card: PanelContainer = _cards.get(id)
 		if card == null or not card.visible:
@@ -195,11 +507,59 @@ func _refresh_cards() -> void:
 			accent = accent_value
 
 		var selected: bool = id == _selected_id
+		if selected:
+			selected_accent = accent
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Column/Footer/Selected")
-		selected_label.text = "✓ 已出战" if selected else ""
-		selected_label.add_theme_color_override("font_color", accent.darkened(0.50))
+		selected_label.text = "✦ 已出战" if selected else ""
+		selected_label.add_theme_font_override("font", FONT_BOLD)
+		selected_label.add_theme_color_override("font_color", accent.darkened(0.32))
+
+		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+		if holo != null:
+			holo.active = selected
+			holo.accent_color = accent.lightened(0.20)
+
+		# 未选中角色恢复安静待机立绘并清空欢呼特效；选中角色在跳跃 Pose 中切至手绘欢呼/比耶/点赞立绘
+		if not selected:
+			var prev_tw: Tween = _pose_tweens.get(id) as Tween
+			if prev_tw != null and prev_tw.is_running():
+				prev_tw.kill()
+			var prev_vfx: CharacterPoseVfx = _card_pose_vfx.get(id) as CharacterPoseVfx
+			if prev_vfx != null:
+				prev_vfx.clear_pose()
+			var p_node: TextureRect = _card_portraits.get(id) as TextureRect
+			var t_frames: Array = _title_anim_textures.get(id, []) as Array
+			var rest_tex: Texture2D = t_frames[0] as Texture2D if not t_frames.is_empty() else _select_textures.get(id) as Texture2D
+			if p_node != null and rest_tex != null:
+				p_node.texture = rest_tex
+		elif not emit_pulse:
+			var p_node: TextureRect = _card_portraits.get(id) as TextureRect
+			var vic_tex: Texture2D = _victory_textures.get(id) as Texture2D
+			if p_node != null and vic_tex != null:
+				p_node.texture = vic_tex
+
+		if selected and emit_pulse and _backdrop != null:
+			_backdrop.trigger_pulse(card.global_position + card.size * 0.5, accent)
+
+	_sync_backdrop_to_selected()
+	_refresh_info_bar_style(selected_accent)
 	_apply_static_text()
+
+
+func _refresh_info_bar_style(accent: Color) -> void:
+	var info_bar: PanelContainer = get_node_or_null("Margin/Layout/InfoBar") as PanelContainer
+	if info_bar == null:
+		return
+	var s := StyleBoxFlat.new()
+	s.bg_color = CARD_CREAM
+	s.set_corner_radius_all(16)
+	s.set_border_width_all(2)
+	s.border_color = accent.lerp(CARD_BORDER_IDLE, 0.35)
+	s.shadow_color = Color(0.28, 0.22, 0.16, 0.10)
+	s.shadow_size = 10
+	s.shadow_offset = Vector2(0, 3)
+	info_bar.add_theme_stylebox_override("panel", s)
 
 
 func _apply_static_text() -> void:
@@ -207,17 +567,27 @@ func _apply_static_text() -> void:
 	var start_range: int = Constants.INITIAL_BLAST_RANGE
 	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
 	var perk_text: String = ""
+	_stat_targets = {"power": 58.0, "speed": 62.0, "defense": 62.0, "tactic": 55.0}
 	match _selected_id:
 		&"claude":
 			perk_text = "  /  开局护盾 ×1"
+			_stat_targets = {"power": 60.0, "speed": 62.0, "defense": 96.0, "tactic": 66.0}
 		&"gpt":
 			start_range = mini(Constants.INITIAL_BLAST_RANGE + Constants.TALENT_GPT_RANGE_BONUS, Constants.MAX_BLAST_RANGE)
 			perk_text = "  /  天赋火力加成"
+			_stat_targets = {"power": 96.0, "speed": 62.0, "defense": 64.0, "tactic": 64.0}
 		&"grok":
 			perk_text = "  /  开局自带踢弹"
+			_stat_targets = {"power": 66.0, "speed": 66.0, "defense": 62.0, "tactic": 98.0}
 		&"deepseek":
 			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
 			perk_text = "  /  移速 %d" % start_speed
+			_stat_targets = {"power": 60.0, "speed": 96.0, "defense": 62.0, "tactic": 74.0}
+	if Session.is_sky_drop_mode():
+		detail.text = "阵营 4 人（全场 16 人）  /  每人 1 命  /  每波倒计时瞬隐现存 1/3 地板  /  无路按空格跨空跳跃"
+		var hint_sd: Label = %HintLabel
+		hint_sd.text = "★ 阵亡接管：你操控的成员阵亡后，自动随机接管同形象存活队友；该阵营 4 人全灭才出局！"
+		return
 	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆%s" % [
 		Constants.INITIAL_HEALTH,
 		Constants.INITIAL_TOKEN_CAPACITY,
@@ -226,96 +596,69 @@ func _apply_static_text() -> void:
 		perk_text,
 	]
 	var hint: Label = %HintLabel
-	hint.text = "%d × %d 格 · 无时间限制 · 淘汰可幽灵复仇" % [
-		Constants.GRID_SIZE.x,
-		Constants.GRID_SIZE.y,
-	]
-
-
-func _build_difficulty_selector() -> void:
-	var info_row: HBoxContainer = get_node_or_null("Margin/Layout/InfoBar/InfoMargin/InfoRow") as HBoxContainer
-	if info_row == null:
-		return
-	var group := HBoxContainer.new()
-	group.name = "DifficultySelector"
-	group.add_theme_constant_override("separation", 8)
-	info_row.add_child(group)
-
-	var caption := Label.new()
-	caption.text = "  |  机器人难度："
-	caption.add_theme_font_override("font", FONT_BOLD)
-	caption.add_theme_font_size_override("font_size", 18)
-	caption.add_theme_color_override("font_color", INK)
-	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	group.add_child(caption)
-
-	for diff_id: StringName in Session.VALID_BOT_DIFFICULTIES:
-		var btn := Button.new()
-		btn.name = "DifficultyButton_" + String(diff_id)
-		btn.text = Session.get_bot_difficulty_label(diff_id)
-		btn.custom_minimum_size = Vector2(72.0, 34.0)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.mouse_entered.connect(_play_hover)
-		btn.pressed.connect(_on_difficulty_selected.bind(diff_id))
-		group.add_child(btn)
-		_difficulty_buttons[diff_id] = btn
-	_refresh_difficulty_buttons()
-
-
-func _on_difficulty_selected(difficulty_id: StringName) -> void:
-	if _navigating or Session.bot_difficulty == difficulty_id:
-		return
-	Session.set_bot_difficulty(difficulty_id)
-	Audio.play_sfx(&"ui_confirm")
-	_refresh_difficulty_buttons()
-
-
-func _refresh_difficulty_buttons() -> void:
-	for diff_id: StringName in _difficulty_buttons.keys():
-		var btn: Button = _difficulty_buttons[diff_id] as Button
-		if btn == null:
-			continue
-		var active: bool = diff_id == Session.bot_difficulty
-		var bg: Color = GRASS if active else CREAM
-		var hover_bg: Color = GRASS_HOVER if active else CARD_IDLE
-		var fg: Color = INK if active else MUTED_INK
-		btn.add_theme_font_override("font", FONT_BOLD)
-		btn.add_theme_font_size_override("font_size", 16)
-		btn.add_theme_stylebox_override("normal", _make_round_style(bg, 10))
-		btn.add_theme_stylebox_override("hover", _make_round_style(hover_bg, 10))
-		btn.add_theme_stylebox_override("pressed", _make_round_style(GRASS.darkened(0.08), 10))
-		btn.add_theme_color_override("font_color", fg)
-		btn.add_theme_color_override("font_hover_color", INK)
-		btn.add_theme_color_override("font_pressed_color", INK)
+	var sel_info: Dictionary = CharacterCatalog.get_info(_selected_id)
+	var ult_name: String = String(sel_info.get("ultimate_name", "花园终极技"))
+	var ult_desc: String = String(sel_info.get("ultimate_desc", ""))
+	hint.text = "★ 终极技 [E]：%s — %s" % [ult_name, ult_desc]
 
 
 func _style_buttons() -> void:
-	_style_button(
-		_back_button, BUTTON_DEEP, BUTTON_DEEP_HOVER, BUTTON_DEEP_PRESSED, CREAM
+	_back_button.text = "←  重选模式"
+	_back_button.add_theme_font_override("font", FONT_BOLD)
+	_back_button.add_theme_font_size_override("font_size", 19)
+	_back_button.add_theme_stylebox_override(
+		"normal",
+		_make_glow_style(CARD_CREAM, CARD_BORDER_IDLE, 20, 2, Color(0.26, 0.20, 0.14, 0.12), 8),
 	)
-	_style_button(_confirm_button, GRASS, GRASS_HOVER, GRASS.darkened(0.08), INK)
+	_back_button.add_theme_stylebox_override(
+		"hover",
+		_make_glow_style(Color(1.0, 0.99, 0.96, 1.0), Color(0.76, 0.52, 0.40, 0.92), 20, 2, Color(0.32, 0.22, 0.14, 0.18), 10),
+	)
+	_back_button.add_theme_stylebox_override(
+		"pressed",
+		_make_glow_style(Color(0.95, 0.91, 0.85, 1.0), CARD_BORDER_IDLE, 20, 2, Color(0.20, 0.16, 0.12, 0.10), 4),
+	)
+	_back_button.add_theme_color_override("font_color", TEXT_BRIGHT)
+	_back_button.add_theme_color_override("font_hover_color", CTA_BURGUNDY)
+	_back_button.add_theme_color_override("font_pressed_color", CTA_BURGUNDY)
+
+	_confirm_button.text = "选定阵营 · 选地图  →" if Session.is_sky_drop_mode() else "选择地图  →"
+	_confirm_button.add_theme_font_override("font", FONT_BOLD)
+	_confirm_button.add_theme_font_size_override("font_size", 22)
+	_confirm_button.add_theme_stylebox_override(
+		"normal",
+		_make_glow_style(CTA_BURGUNDY, Color(0.96, 0.85, 0.62, 0.96), 24, 3, Color(0.38, 0.14, 0.10, 0.30), 14),
+	)
+	_confirm_button.add_theme_stylebox_override(
+		"hover",
+		_make_glow_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, 3, Color(0.50, 0.20, 0.14, 0.38), 18),
+	)
+	_confirm_button.add_theme_stylebox_override(
+		"focus",
+		_make_glow_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, 3, Color(0.50, 0.20, 0.14, 0.38), 18),
+	)
+	_confirm_button.add_theme_stylebox_override(
+		"pressed",
+		_make_glow_style(CTA_BURGUNDY.darkened(0.14), Color(0.90, 0.76, 0.56, 0.95), 24, 3, Color(0.28, 0.10, 0.08, 0.24), 8),
+	)
+	_confirm_button.add_theme_color_override("font_color", INK)
+	_confirm_button.add_theme_color_override("font_hover_color", INK)
+	_confirm_button.add_theme_color_override("font_focus_color", INK)
+	_confirm_button.add_theme_color_override("font_pressed_color", INK)
 
 
-func _style_button(
-	button: Button, normal: Color, hover: Color, pressed: Color, font_color: Color
-) -> void:
-	button.add_theme_font_override("font", FONT_BOLD)
-	button.add_theme_font_size_override("font_size", 22)
-	button.add_theme_stylebox_override("normal", _make_round_style(normal, 14))
-	button.add_theme_stylebox_override("hover", _make_round_style(hover, 14))
-	button.add_theme_stylebox_override("pressed", _make_round_style(pressed, 14))
-	button.add_theme_stylebox_override("focus", _make_round_style(hover, 14))
-	button.add_theme_color_override("font_color", font_color)
-	button.add_theme_color_override("font_hover_color", font_color)
-	button.add_theme_color_override("font_focus_color", font_color)
-	button.add_theme_color_override("font_pressed_color", font_color)
-
-
-func _make_round_style(color: Color, radius: int) -> StyleBoxFlat:
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color
+func _make_glow_style(
+	bg: Color, border: Color, radius: int, border_w: int, shadow_col: Color, shadow_sz: int
+) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(border_w)
 	style.set_corner_radius_all(radius)
+	style.shadow_color = shadow_col
+	style.shadow_size = shadow_sz
+	style.shadow_offset = Vector2(0, 4)
+	style.anti_aliasing = true
 	return style
 
 
@@ -325,17 +668,17 @@ func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
 	style.set_border_width_all(3 if selected else 2)
 	style.anti_aliasing = true
 	if selected:
-		style.bg_color = accent.lerp(CREAM, 0.66)
-		style.border_color = accent.darkened(0.35)
-		style.shadow_color = Color(accent.r * 0.4, accent.g * 0.4, accent.b * 0.4, 0.28)
-		style.shadow_size = 12
-		style.shadow_offset = Vector2(0, 5)
+		style.bg_color = Color(1.0, 0.996, 0.982, 0.99).lerp(accent, 0.07)
+		style.border_color = accent.darkened(0.10)
+		style.shadow_color = Color(accent.r, accent.g, accent.b, 0.30)
+		style.shadow_size = 18
+		style.shadow_offset = Vector2(0, 6)
 	else:
-		style.bg_color = Color(0.965, 0.972, 0.942, 0.96)
-		style.border_color = Color(0.83, 0.87, 0.79, 1.0)
-		style.shadow_color = Color(0.08, 0.18, 0.12, 0.08)
-		style.shadow_size = 5
-		style.shadow_offset = Vector2(0, 2)
+		style.bg_color = CARD_CREAM
+		style.border_color = CARD_BORDER_IDLE
+		style.shadow_color = Color(0.26, 0.20, 0.14, 0.10)
+		style.shadow_size = 8
+		style.shadow_offset = Vector2(0, 3)
 	return style
 
 
@@ -343,7 +686,11 @@ func _on_card_gui_input(event: InputEvent, id: StringName) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
-			_select_character(id)
+			if id == _selected_id and not _navigating:
+				Audio.play_sfx(&"ui_confirm")
+				_play_character_pose(id)
+			else:
+				_select_character(id)
 
 
 func _select_character(id: StringName) -> void:
@@ -351,7 +698,137 @@ func _select_character(id: StringName) -> void:
 		return
 	_selected_id = id
 	Audio.play_sfx(&"ui_confirm")
-	_refresh_cards()
+	_refresh_cards(true)
+	_play_character_pose(id)
+
+
+func is_pose_playing(id: StringName) -> bool:
+	var tw: Tween = _pose_tweens.get(id) as Tween
+	return tw != null and tw.is_running()
+
+
+func _play_character_pose(id: StringName) -> void:
+	var portrait: TextureRect = _card_portraits.get(id) as TextureRect
+	if portrait == null:
+		return
+	var prev_tw: Tween = _pose_tweens.get(id) as Tween
+	if prev_tw != null and prev_tw.is_running():
+		prev_tw.kill()
+
+	var sel_tex: Texture2D = _select_textures.get(id) as Texture2D
+	var vic_tex: Texture2D = _victory_textures.get(id) as Texture2D
+	if sel_tex != null:
+		portrait.texture = sel_tex
+
+	portrait.pivot_offset = portrait.size * 0.5
+	portrait.position = Vector2.ZERO
+	portrait.scale = Vector2.ONE
+	portrait.rotation = 0.0
+	portrait.modulate = Color.WHITE
+
+	var vfx: CharacterPoseVfx = _card_pose_vfx.get(id) as CharacterPoseVfx
+	if vfx != null:
+		vfx.trigger_pose(id)
+
+	var swap_to_victory: Callable = func() -> void:
+		if is_instance_valid(portrait) and vic_tex != null:
+			portrait.texture = vic_tex
+
+	var tw: Tween = create_tween()
+	_pose_tweens[id] = tw
+
+	# 复刻预览视频「蓄力下蹲 -> 欢快腾空切换手绘欢呼立绘 -> 弹性落地二次小跳 -> 开心定格」动态反馈
+	match id:
+		&"gpt":
+			# GPT 白龙少女：蓄力下蹲 -> 跃起切至「双拳欢呼+闭眼灿笑+扇动龙翼」立绘 -> 左右欢快摇摆 -> 弹性落地再小跳
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 9.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.11, 0.87), 0.08)
+			tw.chain().tween_callback(swap_to_victory)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -24.0), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(0.95, 1.12), 0.18)
+			tw.tween_property(portrait, "rotation", -0.09, 0.18)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 4.0), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(portrait, "scale", Vector2(1.09, 0.92), 0.14)
+			tw.tween_property(portrait, "rotation", 0.07, 0.14)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -12.0), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.02, 1.06), 0.13)
+			tw.tween_property(portrait, "rotation", -0.05, 0.13)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.15)
+			tw.tween_property(portrait, "rotation", 0.0, 0.15)
+		&"claude":
+			# Claude 星芒书使：轻蹲起跳 -> 跃起切至「展开星光魔典+元气比耶+抬脚微笑」立绘 -> 轻柔悬浮轻晃 -> 优雅落定
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 7.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.09, 0.89), 0.08)
+			tw.chain().tween_callback(swap_to_victory)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -22.0), 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.06, 1.09), 0.20)
+			tw.tween_property(portrait, "rotation", -0.06, 0.20)
+			tw.tween_property(portrait, "modulate", Color(1.12, 1.08, 1.0, 1.0), 0.20)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -14.0), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(portrait, "rotation", 0.07, 0.16)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 3.0), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(portrait, "scale", Vector2(1.07, 0.94), 0.14)
+			tw.tween_property(portrait, "rotation", -0.03, 0.14)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.16)
+			tw.tween_property(portrait, "rotation", 0.0, 0.16)
+			tw.tween_property(portrait, "modulate", Color.WHITE, 0.16)
+		&"grok":
+			# Grok 皇冠战姬：俏皮蓄势 -> 飒爽跃起切至「扛斧眨眼+自信点赞」立绘 -> 酷炫倾斜定格 -> 弹性落稳
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(-6.0, 8.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "rotation", -0.10, 0.08)
+			tw.tween_property(portrait, "scale", Vector2(1.10, 0.88), 0.08)
+			tw.chain().tween_callback(swap_to_victory)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(6.0, -24.0), 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "rotation", 0.10, 0.17)
+			tw.tween_property(portrait, "scale", Vector2(1.06, 1.10), 0.17)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(2.0, 4.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(portrait, "rotation", -0.06, 0.13)
+			tw.tween_property(portrait, "scale", Vector2(1.10, 0.91), 0.13)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -10.0), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "rotation", 0.05, 0.12)
+			tw.tween_property(portrait, "scale", Vector2(1.04, 1.05), 0.12)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "rotation", 0.0, 0.16)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.16)
+		&"deepseek":
+			# DeepSeek 鲸尾女仆：元气屈膝 -> 跃起切至「双拳举高+闭眼害羞甜笑」立绘 -> 双连轻快小跳 -> 乖巧落定
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 9.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.11, 0.87), 0.08)
+			tw.chain().tween_callback(swap_to_victory)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -25.0), 0.17).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(0.95, 1.12), 0.17)
+			tw.tween_property(portrait, "rotation", 0.08, 0.17)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 4.0), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(portrait, "scale", Vector2(1.09, 0.91), 0.13)
+			tw.tween_property(portrait, "rotation", -0.07, 0.13)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -14.0), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.02, 1.07), 0.13)
+			tw.tween_property(portrait, "rotation", 0.06, 0.13)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.15)
+			tw.tween_property(portrait, "rotation", 0.0, 0.15)
 
 
 func _on_back_pressed() -> void:
@@ -359,7 +836,7 @@ func _on_back_pressed() -> void:
 		return
 	_navigating = true
 	Audio.play_sfx(&"ui_confirm")
-	_change_scene(TITLE_SCENE_PATH)
+	_change_scene(MODE_SELECT_SCENE_PATH)
 
 
 func _on_confirm_pressed() -> void:

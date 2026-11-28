@@ -6,9 +6,11 @@ signal damaged
 
 const STEP_ARRIVE_EPSILON: float = 0.5
 const CORNER_CLIP_MARGIN_PX: float = 9.0
-const SHADOW_COLOR: Color = Color(0.08, 0.16, 0.12, 0.24)
+const SHADOW_COLOR: Color = Color(0.24, 0.18, 0.12, 0.24)
 const BOOST_TINT: Color = Color(1.08, 1.06, 0.86, 1.0)
 const HURT_FLASH_SECONDS: float = 0.12
+const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
+const WALK_FRAME_HOPS: Array[float] = [0.0, 0.36, 0.78, 1.0, 0.72, 0.30, 0.0, 0.36, 0.78, 1.0, 0.72, 0.30]
 
 var health: int = Constants.INITIAL_HEALTH
 var max_health: int = Constants.INITIAL_HEALTH
@@ -31,6 +33,27 @@ var fireball_charges: int = 0
 var freeze_remaining: float = 0.0
 var is_ghost: bool = false
 var event_speed_scale: float = 1.0
+var dash_remaining: float = 0.0
+var dash_cooldown_remaining: float = 0.0
+var dash_direction: Vector2i = Vector2i.DOWN
+var magnet_remaining: float = 0.0
+var remote_charges: int = 0
+var ultimate_charge: float = 0.0
+var sky_drop_mode: bool = false
+var is_human_controlled: bool = false
+var squad_index: int = 1
+var is_allied_to_player: bool = false
+var jump_active: bool = false
+var jump_cooldown_remaining: float = 0.0
+var jump_start_pos: Vector2 = Vector2.ZERO
+var jump_end_pos: Vector2 = Vector2.ZERO
+var jump_target_cell: Vector2i = Vector2i.ZERO
+var jump_elapsed: float = 0.0
+var jump_duration: float = Constants.SKY_DROP_JUMP_DURATION_SECONDS
+var _sky_drop_ref: SkyDropSystem = null
+var _takeover_highlight_remaining: float = 0.0
+var _sky_drop_scaled: bool = false
+var _ultimate_ring_elapsed: float = 99.0
 # 逐格移动状态仅供 Bot 沿格路径使用；玩家本体走 CharacterBody2D 连续移动。
 var grid_step_active: bool = false
 var step_target_cell: Vector2i
@@ -50,7 +73,18 @@ var _hurt_flash_remaining: float = 0.0
 var _visual_elapsed: float = 0.0
 var _shield_bubble: ShieldBubble = null
 var _ice_overlay: IceCubeOverlay = null
+var _weapon_display: WeaponDisplay = null
 var _base_sprite_scale: Vector2 = Vector2.ONE
+var _base_sprite_pos: Vector2 = Vector2.ZERO
+var _accent_color: Color = Color(0.45, 0.90, 0.56)
+var _action_pop: float = 0.0
+var _walk_hop_phase: float = 0.0
+var _hop_height: float = 0.0
+var _dust_timer: float = 0.0
+var _dust_puffs: Array[Dictionary] = []
+var _dash_ghost_timer: float = 0.0
+var _dash_ghosts: Array[Dictionary] = []
+var _prev_visual_pos: Vector2 = Vector2.ZERO
 var _elimination_tween: Tween = null
 var _pending_attacker: Node2D = null
 var _pending_attack_was_ghost: bool = false
@@ -61,17 +95,23 @@ var _default_collision_mask: int = 0
 
 
 func _ready() -> void:
-	z_index = 3
+	is_human_controlled = not (self is Bot)
+	z_index = 6 if is_human_controlled else 3
 	_default_collision_layer = collision_layer
 	_default_collision_mask = collision_mask
 	if _sprite != null:
 		_base_sprite_scale = _sprite.scale
+		_base_sprite_pos = _sprite.position
+	_prev_visual_pos = global_position
 	_shield_bubble = ShieldBubble.new()
 	_shield_bubble.name = "ShieldBubble"
 	add_child(_shield_bubble)
 	_ice_overlay = IceCubeOverlay.new()
 	_ice_overlay.name = "IceCubeOverlay"
 	add_child(_ice_overlay)
+	_weapon_display = WeaponDisplay.new()
+	_weapon_display.name = "WeaponDisplay"
+	add_child(_weapon_display)
 	if not _character_applied:
 		apply_character(Session.selected_character_id)
 	if _sprite.sprite_frames != null and not _sprite.is_playing():
@@ -79,20 +119,240 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func _process(delta: float) -> void:
+	if not alive or _sprite == null:
+		return
+	var moved_dist: float = global_position.distance_to(_prev_visual_pos)
+	var is_moving_now: bool = moved_dist > 0.25 or velocity.length() > 6.0 or dash_remaining > 0.0 or jump_active
+	_prev_visual_pos = global_position
+
+	_action_pop = maxf(_action_pop - delta * 5.2, 0.0)
+	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
+
+	if jump_active:
+		var jp: float = clampf(jump_elapsed / maxf(jump_duration, 0.01), 0.0, 1.0)
+		var arc_h: float = sin(jp * PI)
+		_hop_height = arc_h * 34.0 * tile_scale
+		_sprite.position = _base_sprite_pos + Vector2(0.0, -_hop_height)
+		_sprite.rotation = float(facing_direction.x) * 0.09 * arc_h
+		_sprite.scale = Vector2(
+			_base_sprite_scale.x * (1.0 - 0.10 * arc_h),
+			_base_sprite_scale.y * (1.0 + 0.15 * arc_h)
+		)
+	elif is_moving_now and freeze_remaining <= 0.0:
+		var spd_ratio: float = clampf(get_current_speed() / Constants.INITIAL_MOVE_SPEED, 0.85, 1.55)
+		_sprite.speed_scale = spd_ratio * (1.35 if dash_remaining > 0.0 else 1.0)
+		var f_idx: int = clampi(_sprite.frame % WALK_FRAME_HOPS.size(), 0, WALK_FRAME_HOPS.size() - 1)
+		var frame_hop: float = WALK_FRAME_HOPS[f_idx]
+		var target_hop: float = frame_hop * (1.4 if dash_remaining > 0.0 else 1.9) * tile_scale
+		if sky_drop_mode and dash_remaining > 0.0:
+			var dp: float = clampf(dash_remaining / maxf(Constants.DASH_DURATION_SECONDS, 0.01), 0.0, 1.0)
+			target_hop = sin(dp * PI) * 14.0 * tile_scale
+		_hop_height = lerpf(_hop_height, target_hop, clampf(delta * 26.0, 0.0, 1.0))
+		_sprite.position = _base_sprite_pos + Vector2(0.0, -_hop_height)
+
+		# 仅水平行进时轻柔前倾，上下移动保持直立零左右晃脑
+		var target_rot: float = float(facing_direction.x) * (0.075 if dash_remaining > 0.0 else 0.036)
+		_sprite.rotation = lerpf(_sprite.rotation, target_rot, clampf(delta * 16.0, 0.0, 1.0))
+
+		var stride_spring: float = (frame_hop - 0.45) * 0.028
+		var dash_stretch: float = 0.08 if dash_remaining > 0.0 else 0.0
+		var pop_x: float = 1.0 + _action_pop * 0.14 - stride_spring + dash_stretch
+		var pop_y: float = 1.0 - _action_pop * 0.10 + stride_spring - dash_stretch * 0.65
+		_sprite.scale = Vector2(_base_sprite_scale.x * pop_x, _base_sprite_scale.y * pop_y)
+
+		_dust_timer += delta
+		var dust_interval: float = 0.045 if dash_remaining > 0.0 else (0.08 if boost_remaining > 0.0 else 0.14)
+		if _dust_timer >= dust_interval:
+			_dust_timer = 0.0
+			_spawn_footstep_dust()
+		if dash_remaining > 0.0:
+			_dash_ghost_timer += delta
+			if _dash_ghost_timer >= 0.032:
+				_dash_ghost_timer = 0.0
+				_spawn_dash_ghost()
+	else:
+		_sprite.speed_scale = 1.0
+		_hop_height = lerpf(_hop_height, 0.0, clampf(delta * 16.0, 0.0, 1.0))
+		var breathe_y: float = sin(_visual_elapsed * 2.8) * 0.65 * tile_scale if freeze_remaining <= 0.0 else 0.0
+		_sprite.position = _base_sprite_pos + Vector2(0.0, breathe_y - _hop_height)
+		_sprite.rotation = lerpf(_sprite.rotation, 0.0, clampf(delta * 14.0, 0.0, 1.0))
+		if _action_pop > 0.005:
+			_sprite.scale = Vector2(
+				_base_sprite_scale.x * (1.0 + _action_pop * 0.14),
+				_base_sprite_scale.y * (1.0 - _action_pop * 0.10)
+			)
+		else:
+			_sprite.scale = _base_sprite_scale
+
+	# 更新冲刺幻影残像、阵亡接管聚焦提示与终极技光波
+	if _takeover_highlight_remaining > 0.0:
+		_takeover_highlight_remaining = maxf(_takeover_highlight_remaining - delta, 0.0)
+	if _ultimate_ring_elapsed < 0.70:
+		_ultimate_ring_elapsed += delta
+	for g_idx: int in range(_dash_ghosts.size() - 1, -1, -1):
+		var gh: Dictionary = _dash_ghosts[g_idx]
+		gh["life"] = float(gh["life"]) + delta
+		if float(gh["life"]) >= float(gh["max_life"]):
+			_dash_ghosts.remove_at(g_idx)
+
+	# 更新脚步尘烟/加速星屑
+	for idx: int in range(_dust_puffs.size() - 1, -1, -1):
+		var puff: Dictionary = _dust_puffs[idx]
+		puff["life"] = float(puff["life"]) + delta
+		if float(puff["life"]) >= float(puff["max_life"]):
+			_dust_puffs.remove_at(idx)
+			continue
+		puff["world"] = (puff["world"] as Vector2) + (puff["vel"] as Vector2) * delta
+	queue_redraw()
+
+
+func _spawn_dash_ghost() -> void:
+	if _sprite == null or _sprite.sprite_frames == null:
+		return
+	var tex: Texture2D = _sprite.sprite_frames.get_frame_texture(_sprite.animation, _sprite.frame)
+	if tex == null:
+		return
+	if _dash_ghosts.size() >= 6:
+		_dash_ghosts.pop_front()
+	_dash_ghosts.append({
+		"tex": tex,
+		"world": global_position + _sprite.position,
+		"scale": _sprite.scale,
+		"flip_h": _sprite.flip_h,
+		"life": 0.0,
+		"max_life": 0.22,
+	})
+
+
+func _spawn_footstep_dust() -> void:
+	if _dust_puffs.size() >= 12:
+		_dust_puffs.pop_front()
+	var back_dir: Vector2 = -Vector2(facing_direction).normalized()
+	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
+	var is_dashing: bool = dash_remaining > 0.0
+	var is_boosted: bool = boost_remaining > 0.0 or is_dashing
+	var col: Color = _accent_color.lightened(0.32) if is_dashing else (Color(1.0, 0.90, 0.42, 0.85) if is_boosted else Color(0.95, 0.96, 0.90, 0.56))
+	if is_dashing:
+		col.a = 0.85
+	_dust_puffs.append({
+		"world": global_position + Vector2(0.0, 14.0 * tile_scale) + back_dir * (6.0 * tile_scale),
+		"vel": back_dir * (24.0 if is_dashing else (16.0 if is_boosted else 9.0)) + Vector2(0.0, -7.0),
+		"life": 0.0,
+		"max_life": 0.30 if is_boosted else 0.22,
+		"r": (5.4 if is_dashing else (4.6 if is_boosted else 3.4)) * tile_scale,
+		"color": col,
+	})
+
+
+func trigger_action_pop(strength: float = 0.85) -> void:
+	_action_pop = maxf(_action_pop, clampf(strength, 0.0, 1.2))
+
+
 func _draw() -> void:
 	if not alive:
 		return
 	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
-	# 脚底柔和投影，增强 Q 版角色在草地/石砖上的落地感。
-	draw_set_transform(Vector2(0.0, 18.0 * tile_scale), 0.0, Vector2(1.0, 0.45))
-	draw_circle(Vector2.ZERO, 17.0 * tile_scale, SHADOW_COLOR)
+
+	# 0. 花园冲刺柔和半透明残影
+	for gh: Dictionary in _dash_ghosts:
+		var t: float = 1.0 - float(gh["life"]) / float(gh["max_life"])
+		var tex: Texture2D = gh["tex"] as Texture2D
+		if tex == null:
+			continue
+		var lp: Vector2 = to_local(gh["world"] as Vector2)
+		var sc: Vector2 = gh["scale"] as Vector2
+		var sx: float = -sc.x if bool(gh["flip_h"]) else sc.x
+		var tint: Color = _accent_color.lightened(0.36)
+		tint.a = t * 0.48
+		draw_set_transform(lp, 0.0, Vector2(sx, sc.y))
+		var t_sz: Vector2 = tex.get_size()
+		draw_texture_rect(tex, Rect2(-t_sz * 0.5, t_sz), false, tint)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 1. 脚步轻盈尘烟 / 冲刺花瓣 / 加速金星拖尾
+	for puff: Dictionary in _dust_puffs:
+		var t: float = 1.0 - float(puff["life"]) / float(puff["max_life"])
+		var local_p: Vector2 = to_local(puff["world"] as Vector2)
+		var c: Color = puff["color"] as Color
+		c.a *= t
+		draw_circle(local_p, float(puff["r"]) * (0.55 + 0.65 * (1.0 - t)), c)
+
+	# 1.5 磁吸祝福金色光环（盲盒触发全图磁吸时呈现）
+	if magnet_remaining > 0.0:
+		var mp: float = 0.5 + 0.5 * sin(_visual_elapsed * 6.5)
+		var mr: float = (28.0 + 14.0 * (1.0 - mp)) * tile_scale
+		draw_arc(Vector2(0.0, 8.0 * tile_scale), mr, 0.0, TAU, 28, Color(1.0, 0.86, 0.34, 0.55 * mp), 2.2, true)
+		draw_arc(Vector2(0.0, 8.0 * tile_scale), mr * 0.68, _visual_elapsed * 3.0, _visual_elapsed * 3.0 + PI, 18, Color(1.0, 0.96, 0.72, 0.72), 1.8, true)
+
+	# 1.6 终极技释放瞬间扩散光波 & 满能量流光星环提示
+	if _ultimate_ring_elapsed < 0.65:
+		var ut: float = _ultimate_ring_elapsed / 0.65
+		var ur: float = lerpf(16.0, 88.0, 1.0 - pow(1.0 - ut, 2.0)) * tile_scale
+		var ucol: Color = _accent_color.lightened(0.28)
+		draw_arc(Vector2.ZERO, ur, 0.0, TAU, 32, Color(ucol.r, ucol.g, ucol.b, 0.88 * (1.0 - ut)), 4.0 * (1.0 - ut * 0.5), true)
+		draw_circle(Vector2.ZERO, ur * 0.65, Color(1.0, 0.96, 0.72, 0.24 * (1.0 - ut)))
+	elif is_ultimate_ready():
+		var up: float = 0.5 + 0.5 * sin(_visual_elapsed * 5.8)
+		var ring_alpha: float = 0.78 if is_human_controlled else 0.58
+		draw_arc(Vector2(0.0, 12.0 * tile_scale), (27.0 + 3.0 * up) * tile_scale, _visual_elapsed * 2.2, _visual_elapsed * 2.2 + PI * 1.4, 24, Color(1.0, 0.86, 0.28, ring_alpha), 2.2, true)
+
+	# 1.7 落板求生随机接管队友时的金色聚焦双光环，让视线瞬间锁定新角色！
+	if _takeover_highlight_remaining > 0.0:
+		var tk_p: float = clampf(_takeover_highlight_remaining / 2.2, 0.0, 1.0)
+		var pulse_r: float = (26.0 + sin(_visual_elapsed * 14.0) * 6.0) * tile_scale
+		draw_arc(Vector2.ZERO, pulse_r, 0.0, TAU, 28, Color(1.0, 0.90, 0.26, 0.94 * tk_p), 3.4, true)
+		draw_arc(Vector2.ZERO, pulse_r + 10.0 * tile_scale, -_visual_elapsed * 5.0, -_visual_elapsed * 5.0 + PI * 1.4, 22, Color(0.42, 0.98, 0.78, 0.88 * tk_p), 2.4, true)
+
+	# 2. 随跳跃弹性缩放的脚底投影 + 角色身份柔光环
+	var hop_shrink: float = clampf(1.0 - _hop_height * 0.04, 0.78, 1.0)
+	draw_set_transform(Vector2(0.0, 18.0 * tile_scale), 0.0, Vector2(hop_shrink, 0.44 * hop_shrink))
+	draw_circle(Vector2.ZERO, 17.5 * tile_scale, SHADOW_COLOR)
+	var is_human: bool = is_human_controlled
+	var ring_col := _accent_color.lightened(0.25)
+	if is_human:
+		# 玩家脚底清晰高亮引导光环，16 人混战一眼锁定自己
+		draw_arc(Vector2.ZERO, 21.5 * tile_scale, 0.0, TAU, 24, Color(0.42, 0.98, 0.64, 0.88), 3.0, true)
+		draw_arc(Vector2.ZERO, 25.5 * tile_scale, _visual_elapsed * 2.8, _visual_elapsed * 2.8 + PI * 1.3, 18, Color(1.0, 0.94, 0.42, 0.86), 2.2, true)
+	elif sky_drop_mode and is_allied_to_player:
+		# 同阵营存活队友：清亮薄荷金环，一眼识别备选接管队友
+		draw_arc(Vector2.ZERO, 19.5 * tile_scale, 0.0, TAU, 20, Color(0.38, 0.90, 0.82, 0.76), 2.2, true)
+	else:
+		draw_arc(Vector2.ZERO, 19.0 * tile_scale, 0.0, TAU, 20, Color(ring_col.r, ring_col.g, ring_col.b, 0.42), 1.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 3. 落板求生 16 人阵营头顶清晰身份标识（当前操控「▼ 你」/ 同阵营「友」）
+	if sky_drop_mode:
+		if is_human:
+			var bob: float = sin(_visual_elapsed * 6.5) * 2.4 * tile_scale
+			var tag_pos := Vector2(0.0, -34.0 * tile_scale - _hop_height + bob)
+			var pill := Rect2(tag_pos - Vector2(18.0, 10.0), Vector2(36.0, 17.0))
+			draw_rect(pill.grow(1.2), Color(0.18, 0.12, 0.04, 0.45), true)
+			draw_rect(pill, Color(1.0, 0.88, 0.24, 0.96), true)
+			draw_rect(pill, Color(0.56, 0.30, 0.04, 0.95), false, 1.5)
+			var tri := PackedVector2Array([
+				Vector2(tag_pos.x - 4.5, pill.end.y),
+				Vector2(tag_pos.x + 4.5, pill.end.y),
+				Vector2(tag_pos.x, pill.end.y + 5.0),
+			])
+			draw_colored_polygon(tri, Color(1.0, 0.88, 0.24, 0.96))
+			draw_string(FONT_BOLD, Vector2(pill.position.x, pill.position.y + 12.6), "你", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 11, Color(0.24, 0.12, 0.02, 1.0))
+		elif is_allied_to_player:
+			var ally_pos := Vector2(0.0, -30.0 * tile_scale - _hop_height)
+			var apill := Rect2(ally_pos - Vector2(11.0, 8.0), Vector2(22.0, 14.0))
+			draw_rect(apill, Color(0.16, 0.64, 0.56, 0.86), true)
+			draw_rect(apill, Color(0.86, 0.99, 0.94, 0.92), false, 1.2)
+			draw_string(FONT_BOLD, Vector2(apill.position.x, apill.position.y + 10.6), "友", HORIZONTAL_ALIGNMENT_CENTER, apill.size.x, 9, Color(1.0, 1.0, 1.0, 0.98))
 
 
 func apply_character(id: StringName) -> bool:
 	var valid: bool = CharacterCatalog.is_valid(id)
 	character_id = id if valid else CharacterCatalog.DEFAULT_ID
 	_character_applied = true
+	var info: Dictionary = CharacterCatalog.get_info(character_id)
+	var accent_val: Variant = info.get("accent_color")
+	if accent_val is Color:
+		_accent_color = accent_val as Color
 	_apply_character_talent()
 	if _sprite == null:
 		return valid
@@ -142,6 +402,233 @@ func apply_speed_boost(duration: float) -> void:
 	boost_remaining = maxf(boost_remaining, duration)
 
 
+func apply_magnet(duration: float) -> void:
+	if duration <= 0.0:
+		return
+	magnet_remaining = maxf(magnet_remaining, duration)
+
+
+func add_ultimate_charge(amount: float) -> void:
+	if amount <= 0.0 or not alive:
+		return
+	var was_ready: bool = is_ultimate_ready()
+	ultimate_charge = minf(ultimate_charge + amount, Constants.ULTIMATE_MAX_CHARGE)
+	if not was_ready and is_ultimate_ready() and is_human_controlled:
+		Audio.play_sfx(&"ui_confirm")
+		Events.floating_text_requested.emit(global_position + Vector2(0.0, -24.0), "★ 终极技就绪 [E]!", Color(1.0, 0.86, 0.26))
+
+
+func is_ultimate_ready() -> bool:
+	return ultimate_charge >= Constants.ULTIMATE_MAX_CHARGE - 0.01
+
+
+func get_ultimate_ratio() -> float:
+	return clampf(ultimate_charge / maxf(Constants.ULTIMATE_MAX_CHARGE, 1.0), 0.0, 1.0)
+
+
+func try_remote_detonate() -> bool:
+	if not alive or not controls_enabled or freeze_remaining > 0.0 or remote_charges <= 0 or _tokens == null:
+		return false
+	var count: int = _tokens.detonate_owner_tokens(self)
+	if count <= 0:
+		return false
+	remote_charges = maxi(remote_charges - 1, 0)
+	trigger_action_pop(0.85)
+	Events.floating_text_requested.emit(global_position + Vector2(0.0, -18.0), "⚡ 遥控引爆 ×%d!" % count, Color(1.0, 0.44, 0.36))
+	return true
+
+
+func try_cast_ultimate() -> bool:
+	if not alive or not controls_enabled or not is_ultimate_ready() or _board == null or _board.grid == null or _tokens == null:
+		return false
+	# Claude 星芒领域可在被冰冻时瞬间净化脱困！
+	if freeze_remaining > 0.0 and character_id != &"claude":
+		return false
+
+	var info: Dictionary = CharacterCatalog.get_info(character_id)
+	var ult_name: String = String(info.get("ultimate_name", "花园终极技"))
+	ultimate_charge = 0.0
+	_ultimate_ring_elapsed = 0.0
+	trigger_action_pop(1.15)
+
+	match character_id:
+		&"gpt":
+			_tokens.fire_cross_fireballs(self, global_position)
+		&"claude":
+			freeze_remaining = 0.0
+			has_shield = true
+			_sync_shield_visual()
+			apply_speed_boost(3.2)
+			_tokens.repel_nearby_tokens(self, grid_position, 2)
+			Audio.play_sfx(&"shield_block")
+		&"grok":
+			var mega_tok: Token = _tokens.spawn_ultimate_mega_token(self, grid_position, facing_direction)
+			if mega_tok == null:
+				for alt_dir: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+					if alt_dir == facing_direction:
+						continue
+					mega_tok = _tokens.spawn_ultimate_mega_token(self, grid_position, alt_dir)
+					if mega_tok != null:
+						facing_direction = alt_dir
+						break
+			if mega_tok == null:
+				ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+				_ultimate_ring_elapsed = 99.0
+				return false
+		&"deepseek":
+			var origin_cell: Vector2i = grid_position
+			var dir: Vector2i = facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
+			var dest: Vector2i = origin_cell
+			for step: int in range(1, 4):
+				var candidate: Vector2i = origin_cell + dir * step
+				if _board.grid.is_inside(candidate) and _board.grid.is_walkable(candidate) and not _tokens.has_token(candidate):
+					dest = candidate
+			if dest != origin_cell:
+				_spawn_dash_ghost()
+				teleport_to(dest)
+				_tokens.spawn_short_fuse_token(self, origin_cell, blast_range, 1.1)
+			else:
+				_tokens.spawn_short_fuse_token(self, origin_cell, blast_range, 1.1)
+			dash_cooldown_remaining = 0.0
+			invincible_remaining = maxf(invincible_remaining, 0.25)
+			apply_speed_boost(2.2)
+			Audio.play_sfx(&"portal")
+		_:
+			_tokens.fire_cross_fireballs(self, global_position)
+
+	Events.floating_text_requested.emit(
+		global_position + Vector2(0.0, -28.0),
+		"★ %s!" % ult_name,
+		_accent_color.lightened(0.28)
+	)
+	_tokens.ultimate_cast.emit(self)
+	return true
+
+
+func set_human_controlled(enabled: bool, with_takeover_fx: bool = false) -> void:
+	is_human_controlled = enabled
+	if enabled:
+		set_physics_process(true)
+		grid_step_active = false
+		velocity = Vector2.ZERO
+		z_index = 6
+		if alive:
+			controls_enabled = true
+		if with_takeover_fx:
+			_takeover_highlight_remaining = 2.2
+			invincible_remaining = maxf(invincible_remaining, Constants.SKY_DROP_TAKEOVER_GRACE_SECONDS)
+			trigger_action_pop(1.15)
+	else:
+		z_index = 3
+	queue_redraw()
+
+
+func set_sky_drop_system_ref(sky_drop: SkyDropSystem) -> void:
+	_sky_drop_ref = sky_drop
+
+
+func get_sky_jump_preview_direction() -> Vector2i:
+	if is_human_controlled:
+		var input_vec: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+		var d: Vector2i = _resolve_bnb_direction(input_vec)
+		if d != Vector2i.ZERO:
+			return d
+	return facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
+
+
+func try_sky_jump(preferred_dir: Vector2i = Vector2i.ZERO) -> bool:
+	if not alive or not controls_enabled or freeze_remaining > 0.0:
+		return false
+	if jump_active or jump_cooldown_remaining > 0.0:
+		return false
+	if _board == null or _board.grid == null or _sky_drop_ref == null:
+		return false
+	var dir: Vector2i = preferred_dir if preferred_dir != Vector2i.ZERO else facing_direction
+	if dir == Vector2i.ZERO:
+		dir = Vector2i.DOWN
+	facing_direction = dir
+	var target_cell: Vector2i = _sky_drop_ref.find_jump_target(grid_position, dir)
+	if target_cell == Vector2i(-1, -1):
+		return false
+	jump_active = true
+	jump_elapsed = 0.0
+	jump_duration = Constants.SKY_DROP_JUMP_DURATION_SECONDS
+	jump_start_pos = global_position
+	jump_end_pos = _board.grid_to_global(target_cell)
+	jump_target_cell = target_cell
+	jump_cooldown_remaining = Constants.SKY_DROP_JUMP_COOLDOWN_SECONDS
+	grid_step_active = false
+	dash_remaining = 0.0
+	_dash_ghost_timer = 0.0
+	_spawn_dash_ghost()
+	_spawn_footstep_dust()
+	trigger_action_pop(0.85)
+	Audio.play_sfx(&"boost")
+	return true
+
+
+func _update_sky_jump(delta: float) -> void:
+	jump_elapsed += delta
+	var p: float = clampf(jump_elapsed / maxf(jump_duration, 0.01), 0.0, 1.0)
+	var flight_t: float = lerpf(p, 1.0 - pow(1.0 - p, 2.0), 0.35)
+	global_position = jump_start_pos.lerp(jump_end_pos, flight_t)
+	sync_grid_position()
+	_dash_ghost_timer += delta
+	if _dash_ghost_timer >= 0.055:
+		_dash_ghost_timer = 0.0
+		_spawn_dash_ghost()
+	if p >= 1.0:
+		jump_active = false
+		global_position = jump_end_pos
+		grid_position = jump_target_cell
+		trigger_action_pop(0.95)
+		_spawn_footstep_dust()
+		if _sky_drop_ref != null:
+			_sky_drop_ref.on_actor_jump_landed(self, jump_target_cell)
+
+
+func set_sky_drop_mode(enabled: bool) -> void:
+	sky_drop_mode = enabled
+	if enabled:
+		has_shield = false
+		can_kick = false
+		laser_charges = 0
+		freeze_charges = 0
+		fireball_charges = 0
+		remote_charges = 0
+		ultimate_charge = 0.0
+		move_speed = Constants.INITIAL_MOVE_SPEED + 14.0
+		if not _sky_drop_scaled:
+			_sky_drop_scaled = true
+			_base_sprite_scale *= 0.84
+			if _sprite != null:
+				_sprite.scale = _base_sprite_scale
+		_sync_shield_visual()
+
+
+func try_dash(preferred_dir: Vector2i = Vector2i.ZERO) -> bool:
+	if not alive or not controls_enabled or freeze_remaining > 0.0:
+		return false
+	if dash_cooldown_remaining > 0.0 or dash_remaining > 0.0:
+		return false
+	if _board == null or _board.grid == null:
+		return false
+	var dir: Vector2i = preferred_dir if preferred_dir != Vector2i.ZERO else facing_direction
+	if dir == Vector2i.ZERO:
+		dir = Vector2i.DOWN
+	facing_direction = dir
+	dash_direction = dir
+	dash_remaining = Constants.DASH_DURATION_SECONDS
+	dash_cooldown_remaining = Constants.SKY_DROP_DASH_COOLDOWN_SECONDS if sky_drop_mode else Constants.DASH_COOLDOWN_SECONDS
+	invincible_remaining = maxf(invincible_remaining, Constants.DASH_DODGE_GRACE_SECONDS)
+	_dash_ghost_timer = 0.0
+	_spawn_dash_ghost()
+	_spawn_footstep_dust()
+	trigger_action_pop(0.75)
+	Audio.play_sfx(&"boost")
+	return true
+
+
 func get_current_speed() -> float:
 	var base: float = maxf(move_speed, Constants.BOOST_PAD_SPEED) if boost_remaining > 0.0 else move_speed
 	return base * event_speed_scale
@@ -164,6 +651,7 @@ func teleport_to(cell: Vector2i) -> void:
 	step_target_cell = cell
 	_step_start_cell = cell
 	global_position = _board.grid_to_global(cell)
+	_prev_visual_pos = global_position
 	grid_position = cell
 	velocity = Vector2.ZERO
 	_sync_depth_order()
@@ -207,11 +695,20 @@ func _restore_living_visuals() -> void:
 		_elimination_tween.kill()
 	_elimination_tween = null
 	freeze_remaining = 0.0
+	dash_remaining = 0.0
+	dash_cooldown_remaining = 0.0
+	magnet_remaining = 0.0
+	_action_pop = 0.0
+	_hop_height = 0.0
+	_dust_puffs.clear()
+	_dash_ghosts.clear()
 	visible = true
 	modulate = Color.WHITE
 	scale = Vector2.ONE
 	if _sprite != null:
 		_sprite.scale = _base_sprite_scale
+		_sprite.position = _base_sprite_pos
+		_sprite.rotation = 0.0
 		_sprite.modulate = Color.WHITE
 
 
@@ -280,8 +777,10 @@ func take_damage() -> bool:
 	health = maxi(health - 1, 0)
 	invincible_remaining = Constants.HIT_INVINCIBILITY_SECONDS
 	_hurt_flash_remaining = HURT_FLASH_SECONDS
+	trigger_action_pop(1.15)
 	damaged.emit()
-	Events.floating_text_requested.emit(global_position, "-1 生命", Color(1.0, 0.44, 0.42))
+	if not sky_drop_mode:
+		Events.floating_text_requested.emit(global_position, "-1 生命", Color(1.0, 0.44, 0.42))
 	if health == 0:
 		alive = false
 		controls_enabled = false
@@ -306,26 +805,61 @@ func _physics_process(delta: float) -> void:
 	_place_buffer_remaining = maxf(_place_buffer_remaining - delta, 0.0)
 	_laser_cooldown_remaining = maxf(_laser_cooldown_remaining - delta, 0.0)
 	freeze_remaining = maxf(freeze_remaining - delta, 0.0)
+	dash_cooldown_remaining = maxf(dash_cooldown_remaining - delta, 0.0)
+	jump_cooldown_remaining = maxf(jump_cooldown_remaining - delta, 0.0)
+	magnet_remaining = maxf(magnet_remaining - delta, 0.0)
+	if alive and controls_enabled and freeze_remaining <= 0.0 and not sky_drop_mode:
+		add_ultimate_charge(Constants.ULTIMATE_PASSIVE_CHARGE_PER_SEC * delta)
 	velocity = Vector2.ZERO
-	if not alive or not controls_enabled or freeze_remaining > 0.0 or _board == null or _board.grid == null or _tokens == null:
+	if not alive or not controls_enabled or _board == null or _board.grid == null or _tokens == null:
+		dash_remaining = 0.0
+		jump_active = false
 		if alive:
 			_update_animation(false)
 		return
+	if jump_active:
+		_update_sky_jump(delta)
+		_update_animation(true)
+		return
+	# Claude 允许冰冻时直接按 E 施放星芒领域净化脱困（落板求生无技能）
+	if not sky_drop_mode and Input.is_action_just_pressed(&"ultimate") and is_ultimate_ready():
+		try_cast_ultimate()
+	if freeze_remaining > 0.0:
+		dash_remaining = 0.0
+		_update_animation(false)
+		return
+	if not sky_drop_mode and Input.is_action_just_pressed(&"remote_detonate"):
+		try_remote_detonate()
 
 	var input_vector: Vector2 = Input.get_vector(
 		&"move_left", &"move_right", &"move_up", &"move_down"
 	)
 	var move_dir: Vector2i = _resolve_bnb_direction(input_vector)
-	var is_moving: bool = move_dir != Vector2i.ZERO
-	if is_moving:
+	if sky_drop_mode:
+		if Input.is_action_just_pressed(&"place_token") or Input.is_action_just_pressed(&"dash"):
+			if try_sky_jump(move_dir):
+				_update_animation(true)
+				return
+	elif Input.is_action_just_pressed(&"dash"):
+		try_dash(move_dir)
+
+	var is_moving: bool = false
+	if dash_remaining > 0.0:
+		dash_remaining = maxf(dash_remaining - delta, 0.0)
+		facing_direction = dash_direction
+		velocity = _compute_bnb_velocity(dash_direction, Constants.DASH_SPEED)
+		is_moving = true
+	elif move_dir != Vector2i.ZERO:
 		facing_direction = move_dir
 		velocity = _compute_bnb_velocity(move_dir, get_current_speed())
+		is_moving = true
 	move_and_slide()
 	# 连续移动允许停在格内任意位置，逻辑格每帧按实际位置同步。
 	sync_grid_position()
 
-	_update_walk_push_and_kick(move_dir, delta)
-	_handle_token_and_push_input()
+	if not sky_drop_mode:
+		_update_walk_push_and_kick(dash_direction if dash_remaining > 0.0 else move_dir, delta)
+		_handle_token_and_push_input()
 	_update_animation(is_moving)
 
 
@@ -334,6 +868,8 @@ func _sync_shield_visual() -> void:
 		_shield_bubble.visible = alive and has_shield
 	if _ice_overlay != null:
 		_ice_overlay.visible = alive and freeze_remaining > 0.0
+	if _weapon_display != null:
+		_weapon_display.sync_weapon(laser_charges, freeze_charges, fireball_charges, facing_direction, alive)
 
 
 func _handle_token_and_push_input() -> void:
@@ -344,22 +880,26 @@ func _handle_token_and_push_input() -> void:
 			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_laser(self, grid_position, facing_direction):
 				laser_charges -= 1
 				_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+				trigger_action_pop(0.95)
 			return
 		if freeze_charges > 0:
 			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_freeze_ray(self, grid_position, facing_direction):
 				freeze_charges -= 1
 				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				trigger_action_pop(0.95)
 			return
 		if fireball_charges > 0:
 			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_fireball_spread(self, global_position, facing_direction):
 				fireball_charges -= 1
 				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				trigger_action_pop(1.0)
 			return
 		_place_buffer_remaining = Constants.TOKEN_PLACE_BUFFER_SECONDS
 
 	if _place_buffer_remaining > 0.0 and not has_active_weapon:
 		if _tokens.try_place_token(grid_position, self, blast_range, token_capacity):
 			_place_buffer_remaining = 0.0
+			trigger_action_pop(0.75)
 
 
 func _update_walk_push_and_kick(move_dir: Vector2i, delta: float) -> void:
@@ -466,14 +1006,22 @@ func _compute_bnb_velocity(direction: Vector2i, speed: float) -> Vector2:
 	var forward_cell: Vector2i = grid_position + direction
 
 	if _is_cell_passable_for_player(forward_cell):
-		if perp_offset > CORNER_CLIP_MARGIN_PX and not _is_cell_passable_for_player(forward_cell + perp_pos):
-			if forward_offset >= 7.0 and perp_offset > 11.0:
-				return -perp_vec * speed
-			return (Vector2(direction) * 0.55 - perp_vec * 0.835).normalized() * speed
-		if perp_offset < -CORNER_CLIP_MARGIN_PX and not _is_cell_passable_for_player(forward_cell + perp_neg):
-			if forward_offset >= 7.0 and perp_offset < -11.0:
-				return perp_vec * speed
-			return (Vector2(direction) * 0.55 + perp_vec * 0.835).normalized() * speed
+		# 丝滑渐变拐角滑入：按偏移量连续过渡侧滑分量，消除 90° 硬拐顿挫。
+		var margin_start: float = CORNER_CLIP_MARGIN_PX - 2.0
+		if perp_offset > margin_start and not _is_cell_passable_for_player(forward_cell + perp_pos):
+			var t: float = clampf((perp_offset - margin_start) / 8.0, 0.0, 1.0)
+			var side_w: float = lerpf(0.42, 0.90, t)
+			if forward_offset >= 7.5 and perp_offset > 12.0:
+				side_w = 0.97
+			var fwd_w: float = sqrt(maxf(1.0 - side_w * side_w, 0.02))
+			return (Vector2(direction) * fwd_w - perp_vec * side_w).normalized() * speed
+		if perp_offset < -margin_start and not _is_cell_passable_for_player(forward_cell + perp_neg):
+			var t: float = clampf((-perp_offset - margin_start) / 8.0, 0.0, 1.0)
+			var side_w: float = lerpf(0.42, 0.90, t)
+			if forward_offset >= 7.5 and perp_offset < -12.0:
+				side_w = 0.97
+			var fwd_w: float = sqrt(maxf(1.0 - side_w * side_w, 0.02))
+			return (Vector2(direction) * fwd_w + perp_vec * side_w).normalized() * speed
 		return Vector2(direction) * speed
 
 	# 若前方格正是可踢炸弹或可推石块，直接顶向目标，不触发拐角侧滑绕开。
@@ -583,9 +1131,25 @@ func _advance_grid_step(delta: float) -> float:
 		_cancel_grid_step()
 		return 0.0
 
+	# 实时检测物理脚下格：踩到加速板立刻生效，踩到传送带按同向加速/逆向阻力叠加传送带速度！
+	var phys_cell: Vector2i = _board.global_to_grid(global_position)
+	if _board.grid.get_gimmick_type(phys_cell) == Grid.GimmickType.BOOST_PAD:
+		apply_speed_boost(Constants.BOOST_PAD_DURATION_SECONDS)
+
 	var target_position: Vector2 = _board.grid_to_global(step_target_cell)
 	var offset: Vector2 = target_position - global_position
 	var speed: float = get_current_speed()
+	if _board.grid.get_gimmick_type(phys_cell) == Grid.GimmickType.CONVEYOR and not offset.is_zero_approx():
+		var belt_dir: Vector2i = _board.grid.get_gimmick(phys_cell).get("direction", Vector2i.ZERO)
+		if belt_dir != Vector2i.ZERO:
+			var along: float = offset.normalized().dot(Vector2(belt_dir))
+			if along > 0.5:
+				speed += Constants.CONVEYOR_SPEED
+			elif along < -0.5:
+				speed = maxf(speed - Constants.CONVEYOR_SPEED, 64.0)
+			else:
+				speed *= 0.88
+
 	var max_step: float = speed * delta
 	var distance: float = offset.length()
 	if distance <= maxf(max_step, STEP_ARRIVE_EPSILON):
@@ -595,6 +1159,8 @@ func _advance_grid_step(delta: float) -> float:
 		global_position = target_position
 		velocity = Vector2.ZERO
 		grid_step_active = false
+		if _board.grid.get_gimmick_type(step_target_cell) == Grid.GimmickType.BOOST_PAD:
+			apply_speed_boost(Constants.BOOST_PAD_DURATION_SECONDS)
 		_sync_depth_order()
 		# 把抵达后未用完的帧时间交回调用者，用于立即衔接下一步。
 		return maxf(delta - consumed, 0.0)

@@ -3,6 +3,7 @@ extends Node2D
 
 signal laser_fired(cells: Array[Vector2i])
 signal token_merged(cell: Vector2i)
+signal ultimate_cast(actor: Node2D)
 
 const TOKEN_SCENE: PackedScene = preload("res://scenes/match/token.tscn")
 const CRATE_BREAK_TEXTURES: Array[Texture2D] = [
@@ -27,6 +28,9 @@ var _owner_counts: Dictionary = {}
 var _chain_queue: Array[Token] = []
 var _queued_tokens: Dictionary = {}
 var _resolving_chain: bool = false
+var _chain_tokens_count: int = 0
+var _chain_crates_count: int = 0
+var _last_detonation_pos: Vector2 = Vector2.ZERO
 var petal_wind_direction: Vector2i = Vector2i.ZERO
 var overload_active: bool = false
 
@@ -110,6 +114,43 @@ func try_place_token(cell: Vector2i, placed_by: Node2D, blast_range: int, capaci
 	_owner_counts[owner_id] = int(_owner_counts.get(owner_id, 0)) + 1
 	Audio.play_sfx(&"token_place")
 	return true
+
+
+func try_place_line_tokens(
+	start_cell: Vector2i,
+	direction: Vector2i,
+	placed_by: Node2D,
+	blast_range: int,
+	count: int
+) -> int:
+	if _board == null or _board.grid == null or placed_by == null or count <= 0:
+		return 0
+	var dir: Vector2i = direction if DIRECTIONS.has(direction) else Vector2i.DOWN
+	var owner_id: int = placed_by.get_instance_id()
+	var placed: int = 0
+	for step: int in range(count):
+		var target_cell: Vector2i = start_cell + dir * step
+		if not _board.grid.is_walkable(target_cell) or _token_cells.has(target_cell):
+			if step == 0:
+				continue
+			break
+		var token := TOKEN_SCENE.instantiate() as Token
+		if token == null:
+			break
+		token.setup(target_cell, placed_by, blast_range)
+		if overload_active:
+			token.fuse_remaining = Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS
+		if petal_wind_direction != Vector2i.ZERO:
+			token.start_wind_drift(petal_wind_direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
+		add_child(token)
+		token.global_position = _board.grid_to_global(target_cell)
+		_tokens.append(token)
+		_token_cells[target_cell] = token
+		_owner_counts[owner_id] = int(_owner_counts.get(owner_id, 0)) + 1
+		placed += 1
+	if placed > 0:
+		Audio.play_sfx(&"token_place")
+	return placed
 
 
 func try_push_from(pushed_by: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:
@@ -271,6 +312,7 @@ func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bo
 	laser_fired.emit(hit_cells)
 	if not _chain_queue.is_empty():
 		_resolve_chain()
+
 	return true
 
 
@@ -325,6 +367,7 @@ func fire_freeze_ray(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) 
 	laser_fired.emit(hit_cells)
 	if not _chain_queue.is_empty():
 		_resolve_chain()
+
 	return true
 
 
@@ -349,6 +392,116 @@ func fire_fireball_spread(shooter: Node2D, from_global: Vector2, direction: Vect
 	return true
 
 
+func fire_cross_fireballs(shooter: Node2D, from_global: Vector2) -> bool:
+	if _board == null or _board.grid == null or shooter == null:
+		return false
+	for dir_i: Vector2i in DIRECTIONS:
+		var dir_vec: Vector2 = Vector2(dir_i).normalized()
+		var spawn_pos: Vector2 = from_global + dir_vec * (float(Constants.TILE_SIZE) * 0.36)
+		var fireball := FireballProjectile.new()
+		add_child(fireball)
+		fireball.setup(_board, self, _actors, shooter, spawn_pos, dir_vec)
+	Audio.play_sfx(&"fireball")
+	var empty_cells: Array[Vector2i] = []
+	laser_fired.emit(empty_cells)
+	return true
+
+
+func detonate_owner_tokens(owner_node: Node2D) -> int:
+	if _board == null or _board.grid == null or owner_node == null:
+		return 0
+	var oid: int = owner_node.get_instance_id()
+	var targets: Array[Token] = []
+	for token: Token in _tokens:
+		if is_instance_valid(token) and not token.exploded and token.owner_id == oid:
+			targets.append(token)
+	if targets.is_empty():
+		return 0
+	for token: Token in targets:
+		token.stop_slide(_board)
+		token.stop_wind_drift(_board)
+		_enqueue_token(token)
+	if not _chain_queue.is_empty():
+		_resolve_chain()
+
+	return targets.size()
+
+
+func repel_nearby_tokens(caster: Node2D, center_cell: Vector2i, radius_cells: int = 2) -> int:
+	if _board == null or _board.grid == null:
+		return 0
+	var pushed: int = 0
+	for token: Token in _tokens.duplicate():
+		if not is_instance_valid(token) or token.exploded or token.is_sliding():
+			continue
+		var diff: Vector2i = token.cell - center_cell
+		var dist: int = absi(diff.x) + absi(diff.y)
+		if dist == 0 or dist > radius_cells:
+			continue
+		var push_dir: Vector2i
+		if absi(diff.x) >= absi(diff.y):
+			push_dir = Vector2i.RIGHT if diff.x > 0 else Vector2i.LEFT
+		else:
+			push_dir = Vector2i.DOWN if diff.y > 0 else Vector2i.UP
+		var next_cell: Vector2i = token.cell + push_dir
+		if _can_slide_into(next_cell, token):
+			token.placed_by = caster
+			token.start_slide(push_dir)
+			pushed += 1
+	if pushed > 0:
+		Audio.play_sfx(&"push")
+	return pushed
+
+
+func spawn_ultimate_mega_token(owner_node: Node2D, start_cell: Vector2i, direction: Vector2i) -> Token:
+	if _board == null or _board.grid == null or owner_node == null:
+		return null
+	var dir: Vector2i = direction if DIRECTIONS.has(direction) else Vector2i.DOWN
+	var spawn_cell: Vector2i = start_cell
+	if _token_cells.has(spawn_cell) or not _board.grid.is_walkable(spawn_cell):
+		var ahead: Vector2i = start_cell + dir
+		if _board.grid.is_walkable(ahead) and not _token_cells.has(ahead):
+			spawn_cell = ahead
+		else:
+			return null
+	var token := TOKEN_SCENE.instantiate() as Token
+	if token == null:
+		return null
+	token.setup(spawn_cell, owner_node, 7)
+	add_child(token)
+	token.global_position = _board.grid_to_global(spawn_cell)
+	token.upgrade_to_mega(7, owner_node)
+	_tokens.append(token)
+	_token_cells[spawn_cell] = token
+	var oid: int = owner_node.get_instance_id()
+	_owner_counts[oid] = int(_owner_counts.get(oid, 0)) + 1
+	if _can_slide_into(spawn_cell + dir, token):
+		token.start_slide(dir)
+	Audio.play_sfx(&"fuse_merge")
+	token_merged.emit(spawn_cell)
+	return token
+
+
+func spawn_short_fuse_token(owner_node: Node2D, cell: Vector2i, blast_range: int, fuse_sec: float = 1.1) -> Token:
+	if _board == null or _board.grid == null or owner_node == null:
+		return null
+	if not _board.grid.is_walkable(cell) or _token_cells.has(cell):
+		return null
+	var token := TOKEN_SCENE.instantiate() as Token
+	if token == null:
+		return null
+	token.setup(cell, owner_node, blast_range)
+	token.fuse_remaining = fuse_sec
+	add_child(token)
+	token.global_position = _board.grid_to_global(cell)
+	_tokens.append(token)
+	_token_cells[cell] = token
+	var oid: int = owner_node.get_instance_id()
+	_owner_counts[oid] = int(_owner_counts.get(oid, 0)) + 1
+	Audio.play_sfx(&"token_place")
+	return token
+
+
 func spawn_crate_break_at(cell: Vector2i) -> void:
 	_spawn_crate_break(cell)
 
@@ -359,6 +512,7 @@ func trigger_token_chain(token: Token) -> void:
 	_enqueue_token(token)
 	if not _chain_queue.is_empty():
 		_resolve_chain()
+
 
 
 func has_token(cell: Vector2i) -> bool:
@@ -485,6 +639,40 @@ func _physics_process(delta: float) -> void:
 
 	if not _chain_queue.is_empty():
 		_resolve_chain()
+	queue_redraw()
+
+
+func _draw() -> void:
+	# 细节手感：为即将引爆（≤ 0.7s）或巨型 Token 在地面绘制柔和半透明精准十字爆炸预览光带，让玩家清晰预判爆炸边界！
+	if _board == null or _board.grid == null or _tokens.is_empty():
+		return
+	var tile: float = float(Constants.TILE_SIZE)
+	for token: Token in _tokens:
+		if not is_instance_valid(token) or token.exploded:
+			continue
+		var show_preview: bool = token.fuse_remaining <= Constants.TOKEN_URGENT_FUSE_SECONDS or token.is_mega
+		if not show_preview:
+			continue
+		var urgency: float = clampf(1.0 - token.fuse_remaining / maxf(Constants.TOKEN_URGENT_FUSE_SECONDS, 0.1), 0.0, 1.0)
+		var base_a: float = 0.14 + 0.18 * urgency
+		var fill_col := Color(1.0, 0.56, 0.24, base_a) if not token.is_mega else Color(1.0, 0.80, 0.22, base_a + 0.06)
+		var edge_col := Color(1.0, 0.42, 0.18, base_a * 1.9)
+		var arm_len: int = floori(float(token.blast_range - 1) / 2.0)
+		var preview_cells: Array[Vector2i] = [token.cell]
+		for dir: Vector2i in DIRECTIONS:
+			for dist: int in range(1, arm_len + 1):
+				var bc: Vector2i = token.cell + dir * dist
+				var ct: int = _board.grid.get_cell(bc)
+				if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(bc):
+					break
+				preview_cells.append(bc)
+				if ct == Grid.CellType.CRATE and not token.is_mega:
+					break
+		for pc: Vector2i in preview_cells:
+			var lp: Vector2 = to_local(_board.grid_to_global(pc))
+			var rect := Rect2(lp - Vector2(tile * 0.46, tile * 0.46), Vector2(tile * 0.92, tile * 0.92))
+			draw_rect(rect, fill_col, true)
+			draw_rect(rect, edge_col, false, 1.2)
 
 
 func _advance_sliding_token(token: Token, delta: float) -> void:
@@ -600,6 +788,8 @@ func _resolve_chain() -> void:
 	if _resolving_chain:
 		return
 	_resolving_chain = true
+	_chain_tokens_count = 0
+	_chain_crates_count = 0
 	while not _chain_queue.is_empty():
 		var token: Token = _chain_queue.pop_front()
 		_queued_tokens.erase(token)
@@ -608,10 +798,24 @@ func _resolve_chain() -> void:
 		_detonate_token(token)
 	_resolving_chain = false
 	_board.sync_grid()
+	if _chain_tokens_count >= 2:
+		Events.floating_text_requested.emit(
+			_last_detonation_pos + Vector2(0.0, -26.0),
+			"🔥 ×%d 连锁爆破!" % _chain_tokens_count,
+			Color(1.0, 0.62, 0.22)
+		)
+	elif _chain_crates_count >= 3:
+		Events.floating_text_requested.emit(
+			_last_detonation_pos + Vector2(0.0, -24.0),
+			"✦ ×%d 连清木箱!" % _chain_crates_count,
+			Color(1.0, 0.86, 0.34)
+		)
 
 
 func _detonate_token(token: Token) -> void:
 	token.exploded = true
+	_chain_tokens_count += 1
+	_last_detonation_pos = _board.grid_to_global(token.cell)
 	_tokens.erase(token)
 	_token_cells.erase(token.cell)
 	_owner_counts[token.owner_id] = maxi(int(_owner_counts.get(token.owner_id, 0)) - 1, 0)
@@ -632,6 +836,9 @@ func _detonate_token(token: Token) -> void:
 			var piece: int = Explosion.Piece.END if is_end else Explosion.Piece.ARM
 			_spawn_explosion(blast_cell, piece, direction)
 			if cell_type == Grid.CellType.CRATE:
+				_chain_crates_count += 1
+				if token.placed_by is Player and is_instance_valid(token.placed_by):
+					(token.placed_by as Player).add_ultimate_charge(Constants.ULTIMATE_CRATE_CHARGE)
 				_board.grid.set_cell(blast_cell, Grid.CellType.FLOOR)
 				_spawn_crate_break(blast_cell)
 				Events.crate_destroyed.emit(blast_cell)
@@ -658,14 +865,22 @@ func _spawn_explosion(cell: Vector2i, piece: int, direction: Vector2i) -> void:
 
 
 func _spawn_crate_break(cell: Vector2i) -> void:
+	var vfx := CrateBreakVfx.new()
+	var crate_tint := Color(0.94, 0.72, 0.36)
+	if _board != null and _board.map_info.has("accent_color"):
+		crate_tint = (_board.map_info["accent_color"] as Color).lerp(Color(0.96, 0.78, 0.42), 0.45)
+	vfx.setup(crate_tint)
+	add_child(vfx)
+	vfx.global_position = _board.grid_to_global(cell)
+
 	var frames: SpriteFrames = SpriteFrames.new()
 	frames.add_animation(&"break")
 	frames.set_animation_loop(&"break", false)
-	frames.set_animation_speed(&"break", 12.0)
+	frames.set_animation_speed(&"break", 14.0)
 	for texture: Texture2D in CRATE_BREAK_TEXTURES:
 		frames.add_frame(&"break", texture)
 	var sprite: AnimatedSprite2D = AnimatedSprite2D.new()
-	sprite.z_index = 21
+	sprite.z_index = 20
 	sprite.scale = Vector2.ONE * (float(Constants.TILE_SIZE) / 64.0)
 	sprite.sprite_frames = frames
 	sprite.animation = &"break"

@@ -47,3 +47,4 @@ Desktop.ini
 *.env
 *.log
 settings.cfg
+.godot_test_appdata/

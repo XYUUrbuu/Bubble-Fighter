@@ -23,6 +23,8 @@ var is_mega: bool = false
 var is_ghost_bomb: bool = false
 
 var _elapsed: float = 0.0
+var _spark_timer: float = 0.0
+var _sparks: Array[Dictionary] = []
 var _urgent_applied: bool = false
 var _pass_through_actors: Array[Node2D] = []
 
@@ -87,14 +89,42 @@ func mark_as_ghost_bomb() -> void:
 func _draw() -> void:
 	if exploded:
 		return
+	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
+	var urgent: bool = fuse_remaining <= Constants.TOKEN_URGENT_FUSE_SECONDS
+
+	# 1. 地面接触阴影
+	draw_set_transform(Vector2(0.0, 15.0 * tile_scale), 0.0, Vector2(1.0, 0.45))
+	draw_circle(Vector2.ZERO, 18.0 * tile_scale, Color(0.06, 0.14, 0.10, 0.28))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 2. 特殊/临爆能量环与踢弹滑行流光尾迹
+	if is_sliding():
+		var tail: Vector2 = -Vector2(slide_direction) * (24.0 * tile_scale)
+		draw_line(Vector2.ZERO, tail, Color(1.0, 0.82, 0.36, 0.48), 10.0 * tile_scale, true)
+		draw_line(Vector2.ZERO, tail * 0.65, Color(1.0, 0.98, 0.82, 0.72), 4.5 * tile_scale, true)
+
 	if is_mega:
 		var pulse: float = 0.90 + 0.12 * sin(_elapsed * 12.0)
-		draw_circle(Vector2.ZERO, 24.0 * pulse, Color(1.0, 0.82, 0.24, 0.30))
-		draw_arc(Vector2.ZERO, 22.0 * pulse, 0.0, TAU, 28, Color(1.0, 0.94, 0.56, 0.88), 2.4, true)
+		draw_circle(Vector2.ZERO, 24.0 * pulse * tile_scale, Color(1.0, 0.82, 0.24, 0.32))
+		draw_arc(Vector2.ZERO, 22.0 * pulse * tile_scale, 0.0, TAU, 28, Color(1.0, 0.94, 0.56, 0.92), 2.5, true)
 	elif is_ghost_bomb:
 		var gpulse: float = 0.90 + 0.10 * sin(_elapsed * 10.0)
-		draw_circle(Vector2.ZERO, 20.0 * gpulse, Color(0.62, 0.72, 1.0, 0.28))
-		draw_arc(Vector2.ZERO, 18.0 * gpulse, 0.0, TAU, 24, Color(0.84, 0.90, 1.0, 0.76), 1.8, true)
+		draw_circle(Vector2.ZERO, 20.0 * gpulse * tile_scale, Color(0.62, 0.72, 1.0, 0.28))
+		draw_arc(Vector2.ZERO, 18.0 * gpulse * tile_scale, 0.0, TAU, 24, Color(0.84, 0.90, 1.0, 0.80), 1.8, true)
+	elif urgent:
+		var up: float = 0.5 + 0.5 * sin(_elapsed * 20.0)
+		draw_circle(Vector2.ZERO, (18.0 + 6.0 * up) * tile_scale, Color(1.0, 0.42, 0.18, 0.22 + 0.14 * up))
+		draw_arc(Vector2.ZERO, (19.0 + 4.0 * up) * tile_scale, 0.0, TAU, 20, Color(1.0, 0.76, 0.32, 0.75), 2.0, true)
+
+	# 3. 实时噼啪引信火花
+	for sp: Dictionary in _sparks:
+		var t: float = 1.0 - float(sp["life"]) / float(sp["max_life"])
+		var pos: Vector2 = sp["pos"] as Vector2
+		var col: Color = sp["color"] as Color
+		col.a = t
+		var r: float = float(sp["r"]) * (0.4 + 0.6 * t)
+		draw_circle(pos, r * 1.9, Color(col.r, col.g, col.b, t * 0.32))
+		draw_circle(pos, r, col)
 
 
 func _process(delta: float) -> void:
@@ -117,8 +147,36 @@ func _process(delta: float) -> void:
 			stretch = Vector2(1.14, 0.88) if slide_direction.x != 0 else Vector2(0.88, 1.14)
 		_sprite.scale = stretch * base_scale
 		_sprite.position = Vector2(sin(_elapsed * 48.0) * 1.6, 0.0) if urgent else Vector2.ZERO
-	if is_mega or is_ghost_bomb:
-		queue_redraw()
+
+	# 引信火花粒子发射与衰减
+	_spark_timer += delta
+	var interval: float = 0.045 if (urgent or is_mega) else 0.095
+	if _spark_timer >= interval:
+		_spark_timer = 0.0
+		var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
+		var ang: float = -PI * 0.5 + sin(_elapsed * 23.0 + float(_sparks.size())) * 0.95
+		var col := Color(0.76, 0.88, 1.0) if is_ghost_bomb else (Color(1.0, 0.96, 0.62) if (urgent or is_mega) else Color(1.0, 0.78, 0.32))
+		_sparks.append({
+			"pos": Vector2(4.0, -16.0) * tile_scale,
+			"vel": Vector2.RIGHT.rotated(ang) * (58.0 if (urgent or is_mega) else 36.0) * tile_scale,
+			"life": 0.0,
+			"max_life": 0.24,
+			"r": (2.6 if (urgent or is_mega) else 2.0) * tile_scale,
+			"color": col,
+		})
+		if _sparks.size() > 10:
+			_sparks.pop_front()
+	for idx: int in range(_sparks.size() - 1, -1, -1):
+		var sp: Dictionary = _sparks[idx]
+		sp["life"] = float(sp["life"]) + delta
+		if float(sp["life"]) >= float(sp["max_life"]):
+			_sparks.remove_at(idx)
+			continue
+		var v: Vector2 = sp["vel"] as Vector2
+		v.y += 120.0 * delta
+		sp["vel"] = v
+		sp["pos"] = (sp["pos"] as Vector2) + v * delta
+	queue_redraw()
 
 
 func is_sliding() -> bool:

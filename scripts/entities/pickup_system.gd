@@ -53,7 +53,7 @@ func _spawn_pickup_internal(cell: Vector2i, pickup_type: int, ignore_cap: bool) 
 		return false
 	if not _board.grid.is_walkable(cell):
 		return false
-	if pickup_type < Pickup.Type.RANGE or pickup_type > Pickup.Type.FIREBALL:
+	if pickup_type < Pickup.Type.RANGE or pickup_type > Pickup.Type.REMOTE:
 		return false
 	if _pickups.has(cell):
 		return false
@@ -113,6 +113,14 @@ func _roll_random_pickup_type() -> int:
 		threshold += Constants.PICKUP_FIREBALL_SPAWN_CHANCE
 		if roll < threshold:
 			return Pickup.Type.FIREBALL
+	if _can_spawn_mystery_pickup():
+		threshold += Constants.PICKUP_MYSTERY_SPAWN_CHANCE
+		if roll < threshold:
+			return Pickup.Type.MYSTERY
+	if _can_spawn_remote_pickup():
+		threshold += Constants.PICKUP_REMOTE_SPAWN_CHANCE
+		if roll < threshold:
+			return Pickup.Type.REMOTE
 	return _rng.randi_range(Pickup.Type.RANGE, Pickup.Type.SPEED)
 
 
@@ -182,6 +190,25 @@ func _can_spawn_fireball_pickup() -> bool:
 	return false
 
 
+func _can_spawn_mystery_pickup() -> bool:
+	for pickup_value: Variant in _pickups.values():
+		var pickup: Pickup = pickup_value as Pickup
+		if pickup != null and is_instance_valid(pickup) and pickup.pickup_type == Pickup.Type.MYSTERY:
+			return false
+	return true
+
+
+func _can_spawn_remote_pickup() -> bool:
+	for pickup_value: Variant in _pickups.values():
+		var pickup: Pickup = pickup_value as Pickup
+		if pickup != null and is_instance_valid(pickup) and pickup.pickup_type == Pickup.Type.REMOTE:
+			return false
+	for actor: Player in _actors:
+		if is_instance_valid(actor) and actor.alive and actor.remote_charges < Constants.REMOTE_MAX_CHARGES:
+			return true
+	return false
+
+
 func _is_spawn_cell_available(cell: Vector2i) -> bool:
 	if not _board.grid.is_walkable(cell):
 		return false
@@ -235,6 +262,10 @@ func can_actor_collect_cell(actor: Player, cell: Vector2i) -> bool:
 			return actor.freeze_charges < Constants.FREEZE_MAX_CHARGES
 		Pickup.Type.FIREBALL:
 			return actor.fireball_charges < Constants.FIREBALL_MAX_CHARGES
+		Pickup.Type.MYSTERY:
+			return true
+		Pickup.Type.REMOTE:
+			return actor.remote_charges < Constants.REMOTE_MAX_CHARGES
 		_:
 			return false
 
@@ -251,9 +282,47 @@ func get_pickup_cells() -> Array[Vector2i]:
 
 
 func _physics_process(delta: float) -> void:
+	_pull_magnet_pickups(delta)
 	_collect_pickups()
 	_update_pickup_lifetimes(delta)
 	_update_random_spawns(delta)
+
+
+func _pull_magnet_pickups(delta: float) -> void:
+	if _pickups.is_empty():
+		return
+	var magnet_actors: Array[Player] = []
+	for actor: Player in _actors:
+		if is_instance_valid(actor) and actor.alive and actor.magnet_remaining > 0.0:
+			magnet_actors.append(actor)
+	if magnet_actors.is_empty():
+		return
+
+	var collected_cells: Array[Vector2i] = []
+	for cell_value: Variant in _pickups.keys():
+		var cell: Vector2i = Vector2i(cell_value)
+		var pickup: Pickup = _pickups.get(cell) as Pickup
+		if pickup == null or not is_instance_valid(pickup):
+			continue
+		var best_actor: Player = null
+		var best_dist: float = Constants.MYSTERY_MAGNET_RADIUS_PX
+		for actor: Player in magnet_actors:
+			if not can_actor_collect_cell(actor, cell):
+				continue
+			var d: float = pickup.global_position.distance_to(actor.global_position)
+			if d <= best_dist:
+				best_dist = d
+				best_actor = actor
+		if best_actor == null:
+			continue
+		pickup.global_position = pickup.global_position.move_toward(best_actor.global_position, 280.0 * delta)
+		if pickup.global_position.distance_to(best_actor.global_position) <= 18.0:
+			if _apply_pickup(best_actor, pickup.pickup_type):
+				collected_cells.append(cell)
+				pickup.queue_free()
+				Audio.play_sfx(&"pickup")
+	for c: Vector2i in collected_cells:
+		_pickups.erase(c)
 
 
 func _update_pickup_lifetimes(delta: float) -> void:
@@ -384,9 +453,59 @@ func _apply_pickup(actor: Player, pickup_type: int) -> bool:
 				"炎爆散射 ×%d!" % Constants.FIREBALL_MAX_CHARGES,
 				Color(1.0, 0.54, 0.26)
 			)
+		Pickup.Type.MYSTERY:
+			_trigger_mystery_reward(actor)
+		Pickup.Type.REMOTE:
+			if actor.remote_charges >= Constants.REMOTE_MAX_CHARGES:
+				return false
+			actor.remote_charges = Constants.REMOTE_MAX_CHARGES
+			Events.floating_text_requested.emit(
+				actor.global_position,
+				"遥控引爆 ×%d [Q]!" % Constants.REMOTE_MAX_CHARGES,
+				Color(1.0, 0.42, 0.36)
+			)
 		_:
 			return false
+	actor.add_ultimate_charge(Constants.ULTIMATE_PICKUP_CHARGE)
 	return true
+
+
+func _trigger_mystery_reward(actor: Player, forced_roll: int = -1) -> int:
+	var roll: int = forced_roll if (forced_roll >= 0 and forced_roll <= 3) else _rng.randi_range(0, 3)
+	match roll:
+		0:
+			actor.apply_speed_boost(Constants.MYSTERY_SUGAR_RUSH_SECONDS)
+			Events.floating_text_requested.emit(actor.global_position, "盲盒: 狂欢加速!", Color(1.0, 0.86, 0.28))
+		1:
+			var placed: int = 0
+			if _tokens != null:
+				placed = _tokens.try_place_line_tokens(
+					actor.grid_position,
+					actor.facing_direction,
+					actor,
+					actor.blast_range,
+					Constants.MYSTERY_LINE_BOMB_COUNT
+				)
+			if placed > 0:
+				Events.floating_text_requested.emit(actor.global_position, "盲盒: 三连排弹!", Color(1.0, 0.58, 0.28))
+			else:
+				actor.apply_speed_boost(Constants.MYSTERY_SUGAR_RUSH_SECONDS)
+				Events.floating_text_requested.emit(actor.global_position, "盲盒: 狂欢加速!", Color(1.0, 0.86, 0.28))
+				return 0
+		2:
+			actor.apply_magnet(Constants.MYSTERY_MAGNET_SECONDS)
+			Events.floating_text_requested.emit(actor.global_position, "盲盒: 全图磁吸!", Color(0.98, 0.84, 0.36))
+		3:
+			actor.has_shield = true
+			actor._sync_shield_visual()
+			if actor.health < actor.max_health:
+				actor.health = mini(actor.health + 1, actor.max_health)
+				Events.floating_text_requested.emit(actor.global_position, "盲盒: 护盾+回血!", Color(0.88, 0.72, 1.0))
+			else:
+				actor.blast_range = mini(actor.blast_range + Constants.BLAST_RANGE_STEP, Constants.MAX_BLAST_RANGE)
+				Events.floating_text_requested.emit(actor.global_position, "盲盒: 护盾+火力!", Color(0.88, 0.72, 1.0))
+	actor.trigger_action_pop(0.95)
+	return roll
 
 
 func _on_crate_destroyed(cell: Vector2i) -> void:

@@ -84,6 +84,10 @@ var pause_visible: bool = false
 var _player: Player = null
 var _actors: Array[Player] = []
 var _gold_rush: GoldRushSystem = null
+var _king_system: KingOfGardenSystem = null
+var _sky_drop: SkyDropSystem = null
+var _sky_drop_factions: Array[StringName] = []
+var _player_faction_id: StringName = FALLBACK_CHARACTER_ID
 var _result_layer: CanvasLayer = null
 var _result_title: Label = null
 var _result_message: Label = null
@@ -93,6 +97,23 @@ var _result_portrait: TextureRect = null
 var _actor_card_slot_ys: Array[float] = []
 var _actor_rank_badges: Array[PanelContainer] = []
 var _actor_rank_labels: Array[Label] = []
+var _actor_mini_stats: Array[Label] = []
+var _top_right_pill: PanelContainer = null
+var _theme_dot: Panel = null
+var _fullscreen_button: Button = null
+var _loadout_card: Panel = null
+var _loadout_stat_captions: Array[Label] = []
+var _controls_pill: Panel = null
+var _controls_hint_label: Label = null
+var _dash_status_label: Label = null
+var _ult_status_label: Label = null
+var _ult_bar: Panel = null
+var _ult_bar_fill: Panel = null
+var _ult_bar_fill_style: StyleBoxFlat = null
+var _damage_vignette: Control = null
+var _damage_flash_alpha: float = 0.0
+var _pause_fullscreen_check: CheckBox = null
+var _theme_accent_color: Color = Color(0.46, 0.76, 0.44, 1.0)
 var _restart_button: Button = null
 var _return_to_maps_button: Button = null
 var _pause_layer: CanvasLayer = null
@@ -114,6 +135,7 @@ var _countdown_tween: Tween = null
 func _ready() -> void:
 	z_index = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_modern_floating_layout()
 	_polish_hud_chrome()
 	_cache_actor_card_slots()
 	_build_result_layer()
@@ -121,47 +143,480 @@ func _ready() -> void:
 	_build_sudden_death_banner()
 	_build_event_status_pill()
 	_build_countdown_overlay()
+	_build_damage_vignette()
+	if not Session.fullscreen_changed.is_connected(_on_fullscreen_changed):
+		Session.fullscreen_changed.connect(_on_fullscreen_changed)
+	_sync_fullscreen_ui()
 	set_elapsed_time(0.0, false)
 	_refresh_player_state()
 
 
-func _polish_hud_chrome() -> void:
-	var top_bar: Panel = get_node_or_null("TopBar") as Panel
-	if top_bar != null:
-		var top_style := StyleBoxFlat.new()
-		top_style.bg_color = Color(0.075, 0.22, 0.18, 1.0)
-		top_style.border_width_bottom = 3
-		top_style.border_color = Color(0.69, 0.82, 0.46, 0.85)
-		top_bar.add_theme_stylebox_override("panel", top_style)
-	var timer_panel: Panel = get_node_or_null("TopBar/TimerPanel") as Panel
-	if timer_panel != null:
-		var timer_style := StyleBoxFlat.new()
-		timer_style.bg_color = Color(0.14, 0.31, 0.25, 1.0)
-		timer_style.set_corner_radius_all(12)
-		timer_style.set_border_width_all(2)
-		timer_style.border_color = Color(0.69, 0.82, 0.46, 0.55)
-		timer_panel.add_theme_stylebox_override("panel", timer_style)
-	var bottom_bar: Panel = get_node_or_null("BottomBar") as Panel
-	if bottom_bar != null:
-		var bottom_style := StyleBoxFlat.new()
-		bottom_style.bg_color = Color(0.075, 0.22, 0.18, 1.0)
-		bottom_style.border_width_top = 2
-		bottom_style.border_color = Color(0.69, 0.82, 0.46, 0.50)
-		bottom_bar.add_theme_stylebox_override("panel", bottom_style)
+func _exit_tree() -> void:
+	if Session.fullscreen_changed.is_connected(_on_fullscreen_changed):
+		Session.fullscreen_changed.disconnect(_on_fullscreen_changed)
+
+
+func _build_modern_floating_layout() -> void:
+	# 隐藏旧版深色厚重四边框，切换为类似预览视频的清新现代左侧悬浮卡片 + 右上浮空胶囊布局。
+	for legacy_name: String in ["TopBar", "BottomBar", "RightPanel"]:
+		var legacy_node: Control = get_node_or_null(legacy_name) as Control
+		if legacy_node != null:
+			legacy_node.visible = false
+
 	var left_panel: Panel = get_node_or_null("LeftPanel") as Panel
 	if left_panel != null:
-		var left_style := StyleBoxFlat.new()
-		left_style.bg_color = Color(0.965, 0.948, 0.896, 1.0)
-		left_style.border_width_right = 2
-		left_style.border_color = Color(0.76, 0.82, 0.68, 0.95)
-		left_panel.add_theme_stylebox_override("panel", left_style)
-	var right_panel: Panel = get_node_or_null("RightPanel") as Panel
-	if right_panel != null:
-		var right_style := StyleBoxFlat.new()
-		right_style.bg_color = Color(0.965, 0.948, 0.896, 1.0)
-		right_style.border_width_left = 2
-		right_style.border_color = Color(0.76, 0.82, 0.68, 0.95)
-		right_panel.add_theme_stylebox_override("panel", right_style)
+		left_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		left_panel.offset_left = 12.0
+		left_panel.offset_top = 10.0
+		left_panel.offset_right = 230.0
+		left_panel.offset_bottom = -10.0
+		var transparent_bg := StyleBoxEmpty.new()
+		left_panel.add_theme_stylebox_override("panel", transparent_bg)
+
+	var heading: Label = get_node_or_null("LeftPanel/PlayersHeading") as Label
+	if heading != null:
+		heading.position = Vector2(8.0, 2.0)
+		heading.size = Vector2(204.0, 22.0)
+		heading.add_theme_font_override("font", FONT_BOLD)
+		heading.add_theme_font_size_override("font_size", 12)
+		heading.add_theme_color_override("font_color", Color(0.28, 0.34, 0.34, 0.88))
+
+	var old_footer: Control = get_node_or_null("LeftPanel/Footer") as Control
+	if old_footer != null:
+		old_footer.visible = false
+
+	# 统一重排 4 张悬浮圆角角色名片（等高 104px，确保淘金战实时排行顺滑换位绝不重叠）
+	_actor_mini_stats.clear()
+	var slot_start_y: float = 28.0
+	var card_h: float = 104.0
+	var card_gap: float = 10.0
+	var card_w: float = 212.0
+	for i: int in range(actor_cards.size()):
+		var card: Panel = actor_cards[i]
+		card.position = Vector2(2.0, slot_start_y + float(i) * (card_h + card_gap))
+		card.size = Vector2(card_w, card_h)
+
+		# 头像柔和衬底框
+		var avatar_bg := Panel.new()
+		avatar_bg.name = "AvatarFrame"
+		avatar_bg.position = Vector2(10.0, 10.0)
+		avatar_bg.size = Vector2(56.0, 56.0)
+		avatar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var av_style := StyleBoxFlat.new()
+		av_style.bg_color = Color(0.99, 0.95, 0.88, 1.0) if i == 0 else Color(0.94, 0.96, 0.98, 1.0)
+		av_style.set_corner_radius_all(12)
+		av_style.set_border_width_all(1)
+		av_style.border_color = Color(0.90, 0.78, 0.56, 0.65) if i == 0 else Color(0.84, 0.88, 0.92, 0.85)
+		avatar_bg.add_theme_stylebox_override("panel", av_style)
+		card.add_child(avatar_bg)
+		card.move_child(avatar_bg, 0)
+
+		var portrait: TextureRect = actor_portraits[i]
+		portrait.position = Vector2(12.0, 11.0)
+		portrait.size = Vector2(52.0, 52.0)
+
+		var name_lbl: Label = actor_names[i]
+		name_lbl.position = Vector2(74.0, 8.0)
+		name_lbl.size = Vector2(104.0, 24.0)
+		name_lbl.add_theme_font_override("font", FONT_BOLD)
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.add_theme_color_override("font_color", Color(0.18, 0.20, 0.22, 1.0))
+
+		if i == 0:
+			var you_badge: Panel = card.get_node_or_null("YouBadge") as Panel
+			if you_badge != null:
+				you_badge.position = Vector2(46.0, 48.0)
+				you_badge.size = Vector2(24.0, 19.0)
+				var yb_style := StyleBoxFlat.new()
+				yb_style.bg_color = Color(0.42, 0.26, 0.28, 0.96)
+				yb_style.set_corner_radius_all(7)
+				you_badge.add_theme_stylebox_override("panel", yb_style)
+				var you_lbl: Label = you_badge.get_node_or_null("YouLabel") as Label
+				if you_lbl != null:
+					you_lbl.position = Vector2.ZERO
+					you_lbl.size = Vector2(24.0, 19.0)
+					you_lbl.text = "你"
+					you_lbl.add_theme_font_override("font", FONT_BOLD)
+					you_lbl.add_theme_font_size_override("font_size", 11)
+					you_lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.94, 1.0))
+				card.move_child(you_badge, card.get_child_count() - 1)
+		else:
+			var ai_lbl: Label = card.get_node_or_null("AiLabel") as Label
+			if ai_lbl != null:
+				ai_lbl.visible = false
+
+		var hearts: Array = actor_hearts[i]
+		# 补齐第 4 颗心形图标（用于落板求生 4 人阵营成员存活指示，常规 1~3 命模式自动隐藏）
+		if hearts.size() < 4:
+			var h4 := TextureRect.new()
+			h4.name = "Heart4"
+			h4.texture = HEART_FULL
+			h4.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			h4.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			h4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h4.visible = false
+			card.add_child(h4)
+			hearts.append(h4)
+		for h_idx: int in range(hearts.size()):
+			var h_rect: TextureRect = hearts[h_idx] as TextureRect
+			h_rect.position = Vector2(74.0 + float(h_idx) * 20.0, 34.0)
+			h_rect.size = Vector2(17.0, 17.0)
+
+		var status_lbl: Label = actor_statuses[i]
+		status_lbl.position = Vector2(74.0, 53.0)
+		status_lbl.size = Vector2(130.0, 18.0)
+		status_lbl.add_theme_font_size_override("font_size", 11)
+		status_lbl.add_theme_color_override("font_color", Color(0.42, 0.48, 0.46, 1.0))
+
+		# 名片底部紧凑属性条（参照预览视频每张卡片底部展示实时炸弹/范围/移速）
+		var mini_bg := Panel.new()
+		mini_bg.name = "MiniStatsBg"
+		mini_bg.position = Vector2(10.0, 75.0)
+		mini_bg.size = Vector2(card_w - 20.0, 21.0)
+		mini_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mb_style := StyleBoxFlat.new()
+		mb_style.bg_color = Color(0.97, 0.93, 0.84, 0.85) if i == 0 else Color(0.94, 0.96, 0.98, 0.92)
+		mb_style.set_corner_radius_all(8)
+		mini_bg.add_theme_stylebox_override("panel", mb_style)
+		card.add_child(mini_bg)
+
+		var mini_lbl := Label.new()
+		mini_lbl.name = "MiniStatsLabel"
+		mini_lbl.position = Vector2(14.0, 75.0)
+		mini_lbl.size = Vector2(card_w - 28.0, 21.0)
+		mini_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mini_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mini_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_lbl.add_theme_font_size_override("font_size", 11)
+		mini_lbl.add_theme_color_override("font_color", Color(0.28, 0.32, 0.34, 1.0))
+		mini_lbl.text = "弹 1  ·  焰 3  ·  速 152"
+		card.add_child(mini_lbl)
+		_actor_mini_stats.append(mini_lbl)
+
+	# 玩家详细属性悬浮卡（紧跟 4 张选手卡片下方，完全不占用右侧空间）
+	if left_panel != null:
+		_loadout_card = Panel.new()
+		_loadout_card.name = "FloatingLoadoutCard"
+		_loadout_card.position = Vector2(2.0, 488.0)
+		_loadout_card.size = Vector2(card_w, 174.0)
+		_loadout_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left_panel.add_child(_loadout_card)
+
+		var l_title := Label.new()
+		l_title.text = "你的属性"
+		l_title.position = Vector2(14.0, 10.0)
+		l_title.size = Vector2(96.0, 22.0)
+		l_title.add_theme_font_override("font", FONT_BOLD)
+		l_title.add_theme_font_size_override("font_size", 13)
+		l_title.add_theme_color_override("font_color", Color(0.22, 0.26, 0.28, 1.0))
+		_loadout_card.add_child(l_title)
+
+		_reparent_stat_value(health_value, _loadout_card, Vector2(116.0, 8.0), Vector2(82.0, 26.0), 16)
+
+		var stat_rows: Array[Array] = [
+			["可用 Token", capacity_value, 40.0],
+			["爆炸范围", blast_range_value, 72.0],
+			["移动速度", move_speed_value, 104.0],
+		]
+		_loadout_stat_captions.clear()
+		for row_item: Array in stat_rows:
+			var cap := Label.new()
+			cap.text = String(row_item[0])
+			cap.position = Vector2(14.0, float(row_item[2]))
+			cap.size = Vector2(108.0, 24.0)
+			cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cap.add_theme_font_size_override("font_size", 13)
+			cap.add_theme_color_override("font_color", Color(0.40, 0.45, 0.46, 1.0))
+			_loadout_card.add_child(cap)
+			_loadout_stat_captions.append(cap)
+			var val_lbl: Label = row_item[1] as Label
+			_reparent_stat_value(val_lbl, _loadout_card, Vector2(124.0, float(row_item[2]) - 1.0), Vector2(74.0, 26.0), 17)
+
+		var sep := ColorRect.new()
+		sep.position = Vector2(14.0, 134.0)
+		sep.size = Vector2(card_w - 28.0, 1.0)
+		sep.color = Color(0.86, 0.84, 0.78, 0.85)
+		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_loadout_card.add_child(sep)
+
+		if right_footer != null:
+			right_footer.get_parent().remove_child(right_footer)
+			_loadout_card.add_child(right_footer)
+			right_footer.position = Vector2(10.0, 141.0)
+			right_footer.size = Vector2(card_w - 20.0, 24.0)
+			right_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			right_footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			right_footer.add_theme_font_override("font", FONT_BOLD)
+			right_footer.add_theme_font_size_override("font_size", 11)
+
+		# 紧凑技能与按键胶囊卡（终极技充能条 + 冲刺冷却 + 主技能提示）
+		_controls_pill = Panel.new()
+		_controls_pill.name = "FloatingControlsPill"
+		_controls_pill.position = Vector2(2.0, 668.0)
+		_controls_pill.size = Vector2(card_w, 108.0)
+		_controls_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left_panel.add_child(_controls_pill)
+
+		_ult_status_label = Label.new()
+		_ult_status_label.name = "UltimateStatusLabel"
+		_ult_status_label.text = "★ 终极技 [E] 0%"
+		_ult_status_label.position = Vector2(8.0, 5.0)
+		_ult_status_label.size = Vector2(card_w - 16.0, 18.0)
+		_ult_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_ult_status_label.add_theme_font_override("font", FONT_BOLD)
+		_ult_status_label.add_theme_font_size_override("font_size", 11)
+		_ult_status_label.add_theme_color_override("font_color", Color(0.54, 0.36, 0.16, 1.0))
+		_controls_pill.add_child(_ult_status_label)
+
+		_ult_bar = Panel.new()
+		_ult_bar.name = "UltimateChargeBar"
+		_ult_bar.position = Vector2(14.0, 26.0)
+		_ult_bar.size = Vector2(card_w - 28.0, 8.0)
+		_ult_bar.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		_ult_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ubg := StyleBoxFlat.new()
+		ubg.bg_color = Color(0.91, 0.89, 0.82, 0.96)
+		ubg.set_corner_radius_all(4)
+		_ult_bar.add_theme_stylebox_override("panel", ubg)
+		_controls_pill.add_child(_ult_bar)
+
+		_ult_bar_fill = Panel.new()
+		_ult_bar_fill.name = "UltimateChargeFill"
+		_ult_bar_fill.position = Vector2.ZERO
+		_ult_bar_fill.size = Vector2(0.0, 8.0)
+		_ult_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ult_bar_fill_style = StyleBoxFlat.new()
+		_ult_bar_fill_style.bg_color = Color(0.95, 0.72, 0.22, 1.0)
+		_ult_bar_fill_style.set_corner_radius_all(4)
+		_ult_bar_fill.add_theme_stylebox_override("panel", _ult_bar_fill_style)
+		_ult_bar.add_child(_ult_bar_fill)
+
+		_dash_status_label = Label.new()
+		_dash_status_label.name = "DashStatusLabel"
+		_dash_status_label.text = "⚡ 冲刺 [Shift] 就绪"
+		_dash_status_label.position = Vector2(8.0, 39.0)
+		_dash_status_label.size = Vector2(card_w - 16.0, 18.0)
+		_dash_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_dash_status_label.add_theme_font_override("font", FONT_BOLD)
+		_dash_status_label.add_theme_font_size_override("font_size", 12)
+		_dash_status_label.add_theme_color_override("font_color", Color(0.16, 0.56, 0.34, 1.0))
+		_controls_pill.add_child(_dash_status_label)
+
+		var hint_top := Label.new()
+		hint_top.text = "WASD 移动 · Q 遥控 · F11 全屏"
+		hint_top.position = Vector2(6.0, 61.0)
+		hint_top.size = Vector2(card_w - 12.0, 17.0)
+		hint_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint_top.add_theme_font_size_override("font_size", 10)
+		hint_top.add_theme_color_override("font_color", Color(0.42, 0.48, 0.48, 1.0))
+		_controls_pill.add_child(hint_top)
+		_controls_hint_label = hint_top
+
+		if place_control_label != null:
+			place_control_label.get_parent().remove_child(place_control_label)
+			_controls_pill.add_child(place_control_label)
+			place_control_label.position = Vector2(8.0, 81.0)
+			place_control_label.size = Vector2(card_w - 16.0, 22.0)
+			place_control_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			place_control_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			place_control_label.add_theme_font_override("font", FONT_BOLD)
+			place_control_label.add_theme_font_size_override("font_size", 12)
+			place_control_label.add_theme_color_override("font_color", Color(0.18, 0.24, 0.24, 1.0))
+
+	# 右上角响应式浮空玻璃信息胶囊（地图名 + 计时 + 一键全屏按钮，自适应任何全屏宽屏比例）
+	_top_right_pill = PanelContainer.new()
+	_top_right_pill.name = "TopRightPill"
+	_top_right_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_top_right_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_top_right_pill.offset_top = 14.0
+	_top_right_pill.offset_right = -16.0
+	_top_right_pill.offset_left = -336.0
+	_top_right_pill.offset_bottom = 56.0
+	_top_right_pill.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_top_right_pill)
+
+	var pill_margin := MarginContainer.new()
+	pill_margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	pill_margin.add_theme_constant_override("margin_left", 14)
+	pill_margin.add_theme_constant_override("margin_right", 10)
+	pill_margin.add_theme_constant_override("margin_top", 5)
+	pill_margin.add_theme_constant_override("margin_bottom", 5)
+	_top_right_pill.add_child(pill_margin)
+
+	var pill_row := HBoxContainer.new()
+	pill_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	pill_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill_row.add_theme_constant_override("separation", 10)
+	pill_margin.add_child(pill_row)
+
+	_theme_dot = Panel.new()
+	_theme_dot.custom_minimum_size = Vector2(10.0, 10.0)
+	_theme_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_theme_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_row.add_child(_theme_dot)
+
+	if mode_label != null:
+		mode_label.get_parent().remove_child(mode_label)
+		pill_row.add_child(mode_label)
+		mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mode_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mode_label.add_theme_font_override("font", FONT_BOLD)
+		mode_label.add_theme_font_size_override("font_size", 14)
+		mode_label.add_theme_color_override("font_color", Color(0.18, 0.22, 0.24, 1.0))
+
+	var div1 := ColorRect.new()
+	div1.custom_minimum_size = Vector2(1.0, 18.0)
+	div1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	div1.color = Color(0.80, 0.84, 0.86, 0.90)
+	div1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_row.add_child(div1)
+
+	if time_value != null:
+		time_value.get_parent().remove_child(time_value)
+		pill_row.add_child(time_value)
+		time_value.custom_minimum_size = Vector2(58.0, 26.0)
+		time_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		time_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		time_value.add_theme_font_override("font", FONT_BOLD)
+		time_value.add_theme_font_size_override("font_size", 18)
+		time_value.add_theme_color_override("font_color", Color(0.16, 0.20, 0.22, 1.0))
+
+	var div2 := ColorRect.new()
+	div2.custom_minimum_size = Vector2(1.0, 18.0)
+	div2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	div2.color = Color(0.80, 0.84, 0.86, 0.90)
+	div2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_row.add_child(div2)
+
+	_fullscreen_button = Button.new()
+	_fullscreen_button.name = "FullscreenButton"
+	_fullscreen_button.text = "全屏"
+	_fullscreen_button.focus_mode = Control.FOCUS_NONE
+	_fullscreen_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_fullscreen_button.custom_minimum_size = Vector2(54.0, 28.0)
+	_fullscreen_button.add_theme_font_override("font", FONT_BOLD)
+	_fullscreen_button.add_theme_font_size_override("font_size", 12)
+	_fullscreen_button.add_theme_color_override("font_color", Color(0.20, 0.26, 0.28, 1.0))
+	_fullscreen_button.add_theme_color_override("font_hover_color", Color(0.12, 0.18, 0.20, 1.0))
+	_fullscreen_button.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	_fullscreen_button.add_theme_stylebox_override("normal", _make_style(Color(0.92, 0.95, 0.96, 1.0), 10))
+	_fullscreen_button.add_theme_stylebox_override("hover", _make_style(Color(0.86, 0.92, 0.94, 1.0), 10))
+	_fullscreen_button.add_theme_stylebox_override("pressed", _make_style(Color(0.32, 0.56, 0.48, 1.0), 10))
+	_fullscreen_button.pressed.connect(_on_fullscreen_button_pressed)
+	_connect_button_sounds(_fullscreen_button)
+	pill_row.add_child(_fullscreen_button)
+
+
+func _reparent_stat_value(lbl: Label, target_parent: Control, pos: Vector2, sz: Vector2, font_sz: int) -> void:
+	if lbl == null:
+		return
+	if lbl.get_parent() != null:
+		lbl.get_parent().remove_child(lbl)
+	target_parent.add_child(lbl)
+	lbl.position = pos
+	lbl.size = sz
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", FONT_BOLD)
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_color_override("font_color", Color(0.16, 0.20, 0.22, 1.0))
+
+
+func _make_floating_card_style(bg: Color, border: Color, border_w: int = 1, radius: int = 16, shadow_sz: int = 7) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(border_w)
+	s.set_corner_radius_all(radius)
+	s.shadow_color = Color(0.18, 0.22, 0.26, 0.12)
+	s.shadow_size = shadow_sz
+	s.shadow_offset = Vector2(0, 3)
+	s.anti_aliasing = true
+	return s
+
+
+func _polish_hud_chrome(
+	_bar_color: Color = Color(0.24, 0.28, 0.19, 1.0),
+	trim_color: Color = Color(0.46, 0.76, 0.44, 1.0)
+) -> void:
+	_theme_accent_color = trim_color
+	# 1. 选手卡片：玩家卡暖奶金描边高亮，其余对手卡纯净白浮雕圆角卡（复刻预览视频现代清爽画风）
+	for i: int in range(actor_cards.size()):
+		if i == 0:
+			actor_cards[i].add_theme_stylebox_override(
+				"panel",
+				_make_floating_card_style(
+					Color(1.0, 0.986, 0.942, 0.97),
+					Color(0.88, 0.72, 0.44, 0.96),
+					2,
+					16,
+					8
+				)
+			)
+		else:
+			actor_cards[i].add_theme_stylebox_override(
+				"panel",
+				_make_floating_card_style(
+					Color(1.0, 1.0, 1.0, 0.95),
+					Color(0.84, 0.88, 0.92, 0.95),
+					1,
+					16,
+					6
+				)
+			)
+	# 2. 玩家属性悬浮卡与按键胶囊
+	if _loadout_card != null:
+		_loadout_card.add_theme_stylebox_override(
+			"panel",
+			_make_floating_card_style(
+				Color(1.0, 0.992, 0.968, 0.96),
+				Color(trim_color.r, trim_color.g, trim_color.b, 0.58),
+				2,
+				16,
+				7
+			)
+		)
+	if _controls_pill != null:
+		_controls_pill.add_theme_stylebox_override(
+			"panel",
+			_make_floating_card_style(
+				Color(1.0, 1.0, 1.0, 0.86),
+				Color(0.84, 0.88, 0.92, 0.85),
+				1,
+				14,
+				4
+			)
+		)
+	# 3. 右上浮空玻璃胶囊与主题小圆点
+	if _top_right_pill != null:
+		_top_right_pill.add_theme_stylebox_override(
+			"panel",
+			_make_floating_card_style(
+				Color(1.0, 0.996, 0.988, 0.94),
+				Color(trim_color.r, trim_color.g, trim_color.b, 0.55),
+				2,
+				18,
+				8
+			)
+		)
+	if _theme_dot != null:
+		_theme_dot.add_theme_stylebox_override("panel", _make_style(trim_color, 5))
+
+
+func _on_fullscreen_button_pressed() -> void:
+	Session.toggle_fullscreen()
+
+
+func _on_fullscreen_changed(_enabled: bool) -> void:
+	_sync_fullscreen_ui()
+
+
+func _sync_fullscreen_ui() -> void:
+	var fs: bool = Session.is_fullscreen()
+	if _fullscreen_button != null:
+		_fullscreen_button.text = "窗口" if fs else "全屏"
+	if _pause_fullscreen_check != null:
+		_pause_fullscreen_check.set_pressed_no_signal(fs)
 
 
 func _cache_actor_card_slots() -> void:
@@ -174,8 +629,8 @@ func _cache_actor_card_slots() -> void:
 		badge.name = "RankBadge"
 		badge.visible = false
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(152.0, 10.0)
-		badge.custom_minimum_size = Vector2(32.0, 22.0)
+		badge.position = Vector2(170.0, 9.0)
+		badge.custom_minimum_size = Vector2(32.0, 21.0)
 		var lbl := Label.new()
 		lbl.name = "RankLabel"
 		lbl.text = "#1"
@@ -282,10 +737,90 @@ func _portrait_texture(info: Dictionary, key: StringName) -> Texture2D:
 
 func set_gold_rush_system(gold_rush: GoldRushSystem) -> void:
 	_gold_rush = gold_rush
+	_sync_ranking_heading()
+	_refresh_player_state(1.0)
+
+
+func set_king_of_garden_system(king_sys: KingOfGardenSystem) -> void:
+	_king_system = king_sys
+	_sync_ranking_heading()
+	_refresh_player_state(1.0)
+
+
+func rebind_active_player(new_player: Player) -> void:
+	if new_player == null:
+		return
+	_player = new_player
+	_refresh_player_state(1.0)
+
+
+func set_sky_drop_system(
+	sky_drop: SkyDropSystem,
+	factions: Array[StringName] = [],
+	player_faction: StringName = &""
+) -> void:
+	_sky_drop = sky_drop
+	_sky_drop_factions = factions.duplicate()
+	if _sky_drop_factions.is_empty():
+		for i: int in range(mini(_actors.size(), actor_cards.size())):
+			var fid: StringName = _actors[i].character_id
+			if not _sky_drop_factions.has(fid):
+				_sky_drop_factions.append(fid)
+	_player_faction_id = player_faction if player_faction != &"" else (_player.character_id if _player != null else FALLBACK_CHARACTER_ID)
+	if _sky_drop != null and _loadout_stat_captions.size() >= 2:
+		_loadout_stat_captions[0].text = "阵营存活"
+		_loadout_stat_captions[1].text = "下波倒计时"
+	if _sky_drop != null and _controls_hint_label != null:
+		_controls_hint_label.text = "WASD 移动 · 空格跨空跳 · F11 全屏"
+	_sync_ranking_heading()
+	_refresh_player_state(1.0)
+
+
+func _count_faction_alive(faction_id: StringName) -> int:
+	var count: int = 0
+	for a: Player in _actors:
+		if a != null and is_instance_valid(a) and a.alive and a.character_id == faction_id:
+			count += 1
+	return count
+
+
+func _sync_ranking_heading() -> void:
 	var heading: Label = get_node_or_null("LeftPanel/PlayersHeading") as Label
 	if heading != null:
-		heading.text = "实时排行  /  RANKING" if _gold_rush != null else "选手  /  PLAYERS"
-	_refresh_player_state(1.0)
+		if _sky_drop != null:
+			heading.text = "阵营存活  /  FACTIONS"
+		elif _gold_rush != null or _king_system != null:
+			heading.text = "实时排行  /  RANKING"
+		else:
+			heading.text = "选手  /  PLAYERS"
+
+
+func _build_damage_vignette() -> void:
+	_damage_vignette = Control.new()
+	_damage_vignette.name = "DamageVignette"
+	_damage_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_damage_vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_damage_vignette.z_index = 40
+	_damage_vignette.draw.connect(_draw_damage_vignette)
+	add_child(_damage_vignette)
+
+
+func flash_damage_vignette() -> void:
+	_damage_flash_alpha = 0.42
+	if _damage_vignette != null:
+		_damage_vignette.queue_redraw()
+
+
+func _draw_damage_vignette() -> void:
+	if _damage_vignette == null or _damage_flash_alpha <= 0.005:
+		return
+	var sz: Vector2 = _damage_vignette.size
+	var band: float = 28.0
+	var col := Color(0.95, 0.24, 0.24, _damage_flash_alpha)
+	_damage_vignette.draw_rect(Rect2(0.0, 0.0, sz.x, band), col, true)
+	_damage_vignette.draw_rect(Rect2(0.0, sz.y - band, sz.x, band), col, true)
+	_damage_vignette.draw_rect(Rect2(0.0, band, band, sz.y - band * 2.0), col, true)
+	_damage_vignette.draw_rect(Rect2(sz.x - band, band, band, sz.y - band * 2.0), col, true)
 
 
 func set_map_info(info: Dictionary) -> void:
@@ -294,7 +829,18 @@ func set_map_info(info: Dictionary) -> void:
 	if english_name.is_empty() or display_name.is_empty():
 		return
 	arena_label.text = english_name.to_upper()
-	mode_label.text = "%s · 淘金战" % display_name if _gold_rush != null else display_name
+	if _gold_rush != null:
+		mode_label.text = "%s · 淘金战" % display_name
+	elif _king_system != null:
+		mode_label.text = "%s · 王座战" % display_name
+	elif _sky_drop != null:
+		mode_label.text = "%s · 落板求生" % display_name
+	else:
+		mode_label.text = display_name
+	var bar_val: Variant = info.get("hud_bar_color")
+	var trim_val: Variant = info.get("hud_trim_color")
+	if bar_val is Color and trim_val is Color:
+		_polish_hud_chrome(bar_val as Color, trim_val as Color)
 
 
 func set_remaining_time(seconds: float) -> void:
@@ -303,9 +849,9 @@ func set_remaining_time(seconds: float) -> void:
 	var remainder: int = whole_seconds % 60
 	time_value.text = "%02d:%02d" % [minutes, remainder]
 	if seconds <= Constants.SUDDEN_DEATH_START_SECONDS:
-		time_value.add_theme_color_override("font_color", Color(1.0, 0.72, 0.45, 1.0))
+		time_value.add_theme_color_override("font_color", Color(0.86, 0.28, 0.20, 1.0))
 	else:
-		time_value.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88, 1.0))
+		time_value.add_theme_color_override("font_color", Color(0.16, 0.20, 0.22, 1.0))
 
 
 func set_elapsed_time(seconds: float, sudden_death_active: bool = false) -> void:
@@ -314,9 +860,9 @@ func set_elapsed_time(seconds: float, sudden_death_active: bool = false) -> void
 	var remainder: int = whole_seconds % 60
 	time_value.text = "%02d:%02d" % [minutes, remainder]
 	if sudden_death_active:
-		time_value.add_theme_color_override("font_color", Color(1.0, 0.72, 0.45, 1.0))
+		time_value.add_theme_color_override("font_color", Color(0.86, 0.28, 0.20, 1.0))
 	else:
-		time_value.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88, 1.0))
+		time_value.add_theme_color_override("font_color", Color(0.16, 0.20, 0.22, 1.0))
 
 
 func show_sudden_death_banner() -> void:
@@ -329,6 +875,11 @@ func show_event_banner(text: String, bg_color: Color = Color(0.96, 0.56, 0.42, 0
 	var banner_label: Label = _sudden_death_banner.get_node_or_null("Margin/BannerLabel") as Label
 	if banner_label != null:
 		banner_label.text = text
+	var top_y: float = 64.0 if _sky_drop != null else 18.0
+	_sudden_death_banner.offset_top = top_y
+	_sudden_death_banner.offset_bottom = top_y + 44.0
+	_sudden_death_banner.offset_left = -90.0 if _sky_drop != null else -80.0
+	_sudden_death_banner.offset_right = 310.0 if _sky_drop != null else 300.0
 	var style: StyleBoxFlat = _make_style(bg_color, 14)
 	style.set_border_width_all(2)
 	style.border_color = Color(0.99, 0.94, 0.84, 1.0)
@@ -368,8 +919,13 @@ func _build_event_status_pill() -> void:
 	_event_status_pill.name = "GardenEventPill"
 	_event_status_pill.visible = false
 	_event_status_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_status_pill.position = Vector2(832.0, 8.0)
-	_event_status_pill.custom_minimum_size = Vector2(232.0, 32.0)
+	_event_status_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_event_status_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_event_status_pill.offset_top = 64.0
+	_event_status_pill.offset_right = -16.0
+	_event_status_pill.offset_left = -256.0
+	_event_status_pill.offset_bottom = 96.0
+	_event_status_pill.custom_minimum_size = Vector2(210.0, 32.0)
 	add_child(_event_status_pill)
 
 	var margin := MarginContainer.new()
@@ -433,8 +989,12 @@ func _build_countdown_overlay() -> void:
 	_countdown_panel.name = "CountdownOverlay"
 	_countdown_panel.visible = false
 	_countdown_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_countdown_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_countdown_panel.custom_minimum_size = Vector2(220.0, 108.0)
-	_countdown_panel.position = Vector2(530.0, 346.0)
+	_countdown_panel.offset_left = 10.0
+	_countdown_panel.offset_right = 230.0
+	_countdown_panel.offset_top = -54.0
+	_countdown_panel.offset_bottom = 54.0
 	_countdown_panel.pivot_offset = Vector2(110.0, 54.0)
 	var style: StyleBoxFlat = _make_style(Color(0.98, 0.96, 0.90, 0.94), 24)
 	style.set_border_width_all(3)
@@ -461,7 +1021,11 @@ func _build_sudden_death_banner() -> void:
 	_sudden_death_banner.name = "SuddenDeathBanner"
 	_sudden_death_banner.visible = false
 	_sudden_death_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sudden_death_banner.position = Vector2(450.0, 62.0)
+	_sudden_death_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_sudden_death_banner.offset_left = -80.0
+	_sudden_death_banner.offset_right = 300.0
+	_sudden_death_banner.offset_top = 18.0
+	_sudden_death_banner.offset_bottom = 62.0
 	_sudden_death_banner.custom_minimum_size = Vector2(380.0, 44.0)
 	var style: StyleBoxFlat = _make_style(Color(0.96, 0.56, 0.42, 0.94), 14)
 	style.set_border_width_all(2)
@@ -526,7 +1090,8 @@ func _populate_result_leaderboard() -> void:
 		return
 	for child: Node in _result_leaderboard.get_children():
 		child.queue_free()
-	if _gold_rush == null:
+	var score_sys: Node = _gold_rush if _gold_rush != null else _king_system
+	if score_sys == null:
 		_result_leaderboard.visible = false
 		if _result_portrait != null:
 			_result_portrait.custom_minimum_size = Vector2(190.0, 190.0)
@@ -536,13 +1101,13 @@ func _populate_result_leaderboard() -> void:
 	if _result_portrait != null:
 		_result_portrait.custom_minimum_size = Vector2(116.0, 116.0)
 
-	var ranked: Array[Player] = _gold_rush.get_ranked_actors()
+	var ranked: Array[Player] = _gold_rush.get_ranked_actors() if _gold_rush != null else _king_system.get_ranked_actors()
 	for rank_idx: int in range(ranked.size()):
 		var actor: Player = ranked[rank_idx]
 		var info: Dictionary = CharacterCatalog.get_info(actor.character_id)
 		var display_name: String = str(info.get("display_name", String(actor.character_id)))
 		var is_player_row: bool = actor == _player
-		var score_val: int = _gold_rush.get_score(actor)
+		var score_val: int = _gold_rush.get_score(actor) if _gold_rush != null else _king_system.get_score(actor)
 		var badge_col: Color = RANK_BADGE_COLORS[mini(rank_idx, RANK_BADGE_COLORS.size() - 1)]
 
 		var row_card := PanelContainer.new()
@@ -625,6 +1190,10 @@ func _set_result_portrait(info: Dictionary, key: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	if _damage_flash_alpha > 0.0:
+		_damage_flash_alpha = maxf(_damage_flash_alpha - delta * 1.45, 0.0)
+		if _damage_vignette != null:
+			_damage_vignette.queue_redraw()
 	if result_visible and _result_focus_delay > 0.0:
 		_result_focus_delay = maxf(_result_focus_delay - delta, 0.0)
 		if _result_focus_delay == 0.0 and _restart_button != null:
@@ -634,6 +1203,43 @@ func _process(delta: float) -> void:
 
 func _refresh_player_state(delta: float = 0.0) -> void:
 	if _player == null:
+		return
+	if _sky_drop != null:
+		var my_alive: int = _count_faction_alive(_player_faction_id)
+		health_value.text = "%d / %d" % [_player.health, _player.max_health]
+		capacity_value.text = "%d / %d" % [my_alive, Constants.SKY_DROP_SQUAD_SIZE]
+		blast_range_value.text = "%.1fs" % _sky_drop.next_wave_in
+		move_speed_value.text = str(roundi(_player.get_current_speed()))
+		if right_footer != null:
+			right_footer.text = (
+				"✦ 操控 #%d · 倒计时瞬隐 1/3 浮板" % _player.squad_index
+				if my_alive > 0
+				else "✦ 本方阵营已全员阵亡"
+			)
+			right_footer.add_theme_color_override("font_color", Color(0.18, 0.48, 0.72, 1.0))
+		if _ult_bar != null and _ult_bar_fill != null and _ult_status_label != null:
+			var solid_ratio: float = clampf(float(_sky_drop.get_solid_cells().size()) / 195.0, 0.0, 1.0)
+			_ult_bar_fill.size = Vector2(_ult_bar.size.x * solid_ratio, _ult_bar.size.y)
+			_ult_status_label.text = "✦ 剩余浮板 %d / 195" % _sky_drop.get_solid_cells().size()
+			_ult_status_label.add_theme_color_override("font_color", Color(0.16, 0.44, 0.68, 1.0))
+			if _ult_bar_fill_style != null:
+				_ult_bar_fill_style.bg_color = Color(0.32, 0.72, 0.96, 1.0)
+		if _dash_status_label != null:
+			if my_alive <= 0 or not _player.alive:
+				_dash_status_label.text = "⚡ 阵营全灭"
+				_dash_status_label.add_theme_color_override("font_color", Color(0.56, 0.58, 0.58, 1.0))
+			elif _player.jump_active:
+				_dash_status_label.text = "★ 跨空跳跃中!"
+				_dash_status_label.add_theme_color_override("font_color", Color(0.12, 0.64, 0.48, 1.0))
+			elif _player.jump_cooldown_remaining > 0.05:
+				_dash_status_label.text = "★ 跨空跳跃 %.1fs" % _player.jump_cooldown_remaining
+				_dash_status_label.add_theme_color_override("font_color", Color(0.76, 0.46, 0.20, 1.0))
+			else:
+				_dash_status_label.text = "★ 跨空跳跃 [Space] 就绪"
+				_dash_status_label.add_theme_color_override("font_color", Color(0.14, 0.56, 0.72, 1.0))
+		if place_control_label != null:
+			place_control_label.text = "SPACE 跨空跳跃  ESC 暂停"
+		_refresh_actor_cards(delta)
 		return
 	health_value.text = "%d / %d" % [_player.health, _player.max_health]
 	capacity_value.text = str(_player.token_capacity)
@@ -651,12 +1257,42 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 			badges.append("护盾")
 		if _player.can_kick:
 			badges.append("踢弹")
+		if _player.magnet_remaining > 0.0:
+			badges.append("磁吸")
+		if _player.remote_charges > 0:
+			badges.append("遥控×%d[Q]" % _player.remote_charges)
 		if not badges.is_empty():
 			right_footer.text = "★ " + " · ".join(badges)
 			right_footer.add_theme_color_override("font_color", Color(0.76, 0.28, 0.48, 1.0))
 		else:
-			right_footer.text = "激光 / 寒冰 / 炎爆 / 护盾 / 手套 / 花蜜"
+			right_footer.text = "盲盒 / 遥控 / 摊位特惠 / 激光·寒冰·炎爆"
 			right_footer.add_theme_color_override("font_color", Color(0.42, 0.5, 0.41, 1.0))
+	if _ult_bar != null and _ult_bar_fill != null and _ult_status_label != null:
+		var ratio: float = clampf(_player.get_ultimate_ratio(), 0.0, 1.0)
+		var pct: int = clampi(roundi(ratio * 100.0), 0, 100)
+		_ult_bar_fill.size = Vector2(_ult_bar.size.x * ratio, _ult_bar.size.y)
+		var p_info: Dictionary = CharacterCatalog.get_info(_player.character_id)
+		var ult_name: String = String(p_info.get("ultimate_name", "终极技"))
+		if _player.is_ultimate_ready():
+			_ult_status_label.text = "★ [E] %s 就绪!" % ult_name
+			_ult_status_label.add_theme_color_override("font_color", Color(0.78, 0.36, 0.10, 1.0))
+			if _ult_bar_fill_style != null:
+				_ult_bar_fill_style.bg_color = Color(0.98, 0.62, 0.18, 1.0)
+		else:
+			_ult_status_label.text = "★ %s [E] %d%%" % [ult_name, pct]
+			_ult_status_label.add_theme_color_override("font_color", Color(0.46, 0.40, 0.32, 1.0))
+			if _ult_bar_fill_style != null:
+				_ult_bar_fill_style.bg_color = Color(0.92, 0.76, 0.34, 1.0)
+	if _dash_status_label != null:
+		if not _player.alive:
+			_dash_status_label.text = "⚡ 冲刺 待复活"
+			_dash_status_label.add_theme_color_override("font_color", Color(0.56, 0.58, 0.58, 1.0))
+		elif _player.dash_cooldown_remaining > 0.05:
+			_dash_status_label.text = "⚡ 冲刺 [Shift] %.1fs" % _player.dash_cooldown_remaining
+			_dash_status_label.add_theme_color_override("font_color", Color(0.76, 0.46, 0.20, 1.0))
+		else:
+			_dash_status_label.text = "⚡ 冲刺 [Shift] 就绪"
+			_dash_status_label.add_theme_color_override("font_color", Color(0.16, 0.56, 0.34, 1.0))
 	if place_control_label != null:
 		if _player.is_ghost:
 			place_control_label.text = "SPACE 抛幽灵雷  WASD 巡游"
@@ -672,9 +1308,51 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 
 
 func _refresh_actor_cards(delta: float = 0.0) -> void:
+	if _sky_drop != null and not _sky_drop_factions.is_empty():
+		var f_count: int = mini(_sky_drop_factions.size(), actor_cards.size())
+		var squad_sz: int = Constants.SKY_DROP_SQUAD_SIZE
+		for index: int in range(f_count):
+			var fid: StringName = _sky_drop_factions[index]
+			var alive_cnt: int = _count_faction_alive(fid)
+			var is_player_faction: bool = fid == _player_faction_id
+			if alive_cnt <= 0:
+				actor_cards[index].modulate = Color(1.0, 1.0, 1.0, 0.45)
+			elif is_player_faction and _player != null and _player.invincible_remaining > 0.0 and int(_player.invincible_remaining * 10.0) % 2 == 0:
+				actor_cards[index].modulate = Color(1.0, 0.94, 0.76, 0.85)
+			else:
+				actor_cards[index].modulate = Color.WHITE
+			if alive_cnt <= 0:
+				actor_statuses[index].text = "全员阵亡 · 阵营出局"
+			elif is_player_faction:
+				actor_statuses[index].text = (
+					"接管保护 · 操控 #%d" % _player.squad_index
+					if (_player != null and _player.invincible_remaining > 0.0)
+					else "你的阵营 · 操控 #%d" % (_player.squad_index if _player != null else 1)
+				)
+			else:
+				actor_statuses[index].text = "AI 阵营（%s）" % Session.get_bot_difficulty_label()
+			var hearts: Array = actor_hearts[index]
+			for heart_index: int in range(hearts.size()):
+				var heart: TextureRect = hearts[heart_index] as TextureRect
+				heart.visible = heart_index < squad_sz
+				heart.texture = HEART_FULL if heart_index < alive_cnt else HEART_EMPTY
+			if index < _actor_mini_stats.size():
+				var mini_lbl: Label = _actor_mini_stats[index]
+				if alive_cnt <= 0:
+					mini_lbl.text = "存活 0 / %d · 已淘汰" % squad_sz
+				else:
+					mini_lbl.text = "存活 %d / %d 人 · 1命制" % [alive_cnt, squad_sz]
+			if index < _actor_rank_badges.size():
+				_actor_rank_badges[index].visible = false
+			if index < _actor_card_slot_ys.size():
+				actor_cards[index].position.y = _actor_card_slot_ys[index]
+		return
+
 	var ranked_order: Array[Player] = []
 	if _gold_rush != null:
 		ranked_order = _gold_rush.get_ranked_actors()
+	elif _king_system != null:
+		ranked_order = _king_system.get_ranked_actors()
 	var card_count: int = mini(_actors.size(), actor_cards.size())
 	for index: int in range(card_count):
 		var actor: Player = _actors[index]
@@ -692,6 +1370,15 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 				actor_statuses[index].text = "复活 %ds · %d 分" % [r_sec, pts]
 			else:
 				actor_statuses[index].text = "金币 %d 分%s" % [pts, mult_tag]
+		elif _king_system != null:
+			var kpts: int = _king_system.get_score(actor)
+			var kmult: String = " ×2" if _king_system.double_points_active else ""
+			if not actor.alive:
+				var kr_sec: int = maxi(1, ceili(_king_system.get_respawn_remaining(actor)))
+				actor_statuses[index].text = "复活 %ds · %d 分" % [kr_sec, kpts]
+			else:
+				var lead_icon: String = "👑 " if _king_system.get_leader() == actor else "王座 "
+				actor_statuses[index].text = "%s%d 分%s" % [lead_icon, kpts, kmult]
 		elif not actor.alive:
 			actor_statuses[index].text = "幽灵复仇中" if actor.is_ghost else "已淘汰"
 		elif index == 0:
@@ -703,11 +1390,26 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 			var heart: TextureRect = hearts[heart_index] as TextureRect
 			heart.visible = heart_index < actor.max_health
 			heart.texture = HEART_FULL if heart_index < actor.health else HEART_EMPTY
+		if index < _actor_mini_stats.size():
+			var mini_lbl: Label = _actor_mini_stats[index]
+			if not actor.alive:
+				mini_lbl.text = "幽灵巡游中" if actor.is_ghost else "本局已退场"
+			elif _sky_drop != null:
+				mini_lbl.text = "剩余 %d 命  ·  速 %d" % [
+					actor.health,
+					roundi(actor.get_current_speed()),
+				]
+			else:
+				mini_lbl.text = "弹 %d  ·  焰 %d  ·  速 %d" % [
+					actor.token_capacity,
+					actor.blast_range,
+					roundi(actor.get_current_speed()),
+				]
 
-		# 淘金战实时排行：谁积分高，名片平滑滑移到更靠上的名次槽位并展示金/银/铜徽章。
+		# 积分模式实时排行：谁积分高，名片平滑滑移到更靠上的名次槽位并展示金/银/铜徽章。
 		if index < _actor_card_slot_ys.size():
 			var rank_slot: int = index
-			if _gold_rush != null and not ranked_order.is_empty():
+			if (_gold_rush != null or _king_system != null) and not ranked_order.is_empty():
 				var found_rank: int = ranked_order.find(actor)
 				if found_rank >= 0 and found_rank < _actor_card_slot_ys.size():
 					rank_slot = found_rank
@@ -732,7 +1434,7 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 func _build_result_layer() -> void:
 	_result_layer = CanvasLayer.new()
 	_result_layer.name = "ResultLayer"
-	_result_layer.layer = 10
+	_result_layer.layer = 25
 	_result_layer.visible = false
 	add_child(_result_layer)
 
@@ -861,7 +1563,7 @@ const VOLUME_CONTROLS: Array[Dictionary] = [
 func _build_pause_layer() -> void:
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.name = "PauseLayer"
-	_pause_layer.layer = 9
+	_pause_layer.layer = 20
 	_pause_layer.visible = false
 	add_child(_pause_layer)
 
@@ -938,6 +1640,11 @@ func _build_pause_layer() -> void:
 		slider.mouse_entered.connect(_play_ui_hover)
 		slider.drag_ended.connect(_on_volume_drag_ended)
 
+	var toggle_row := HBoxContainer.new()
+	toggle_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	toggle_row.add_theme_constant_override("separation", 36)
+	content.add_child(toggle_row)
+
 	_mute_check = CheckBox.new()
 	_mute_check.name = "MuteCheck"
 	_mute_check.text = "静音"
@@ -946,7 +1653,17 @@ func _build_pause_layer() -> void:
 	_mute_check.add_theme_color_override("font_color", Color(0.12, 0.27, 0.2))
 	_mute_check.toggled.connect(_on_mute_toggled)
 	_connect_button_sounds(_mute_check)
-	content.add_child(_mute_check)
+	toggle_row.add_child(_mute_check)
+
+	_pause_fullscreen_check = CheckBox.new()
+	_pause_fullscreen_check.name = "FullscreenCheck"
+	_pause_fullscreen_check.text = "全屏（F11）"
+	_pause_fullscreen_check.button_pressed = Session.is_fullscreen()
+	_pause_fullscreen_check.add_theme_font_size_override("font_size", 18)
+	_pause_fullscreen_check.add_theme_color_override("font_color", Color(0.12, 0.27, 0.2))
+	_pause_fullscreen_check.toggled.connect(_on_pause_fullscreen_toggled)
+	_connect_button_sounds(_pause_fullscreen_check)
+	toggle_row.add_child(_pause_fullscreen_check)
 
 	var button_row: HBoxContainer = HBoxContainer.new()
 	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1002,6 +1719,8 @@ func _sync_pause_settings() -> void:
 			slider.set_value_no_signal(float(Session.get(control["property"])))
 	if _mute_check != null:
 		_mute_check.set_pressed_no_signal(Session.muted)
+	if _pause_fullscreen_check != null:
+		_pause_fullscreen_check.set_pressed_no_signal(Session.is_fullscreen())
 
 
 func _connect_button_sounds(button: Button) -> void:
@@ -1028,6 +1747,10 @@ func _on_volume_drag_ended(value_changed: bool) -> void:
 
 func _on_mute_toggled(value: bool) -> void:
 	Session.set_muted(value)
+
+
+func _on_pause_fullscreen_toggled(value: bool) -> void:
+	Session.set_fullscreen(value)
 
 
 func _on_continue_button_pressed() -> void:

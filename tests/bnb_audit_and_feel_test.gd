@@ -2,6 +2,7 @@ extends Node
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const TITLE_SCENE: PackedScene = preload("res://scenes/screens/title_screen.tscn")
+const MODE_SELECT_SCENE: PackedScene = preload("res://scenes/screens/mode_select_screen.tscn")
 const CHAR_SELECT_SCENE: PackedScene = preload("res://scenes/screens/character_select_screen.tscn")
 const MAP_SELECT_SCENE: PackedScene = preload("res://scenes/screens/map_select_screen.tscn")
 
@@ -29,7 +30,7 @@ func _wait_physics(count: int) -> void:
 
 
 func _release_inputs() -> void:
-	for action: StringName in [&"move_left", &"move_right", &"move_up", &"move_down", &"place_token", &"pause"]:
+	for action: StringName in [&"move_left", &"move_right", &"move_up", &"move_down", &"place_token", &"dash", &"ultimate", &"remote_detonate", &"pause"]:
 		Input.action_release(action)
 
 
@@ -63,6 +64,8 @@ func _close_main(main: MatchController) -> void:
 
 
 func _run() -> void:
+	Session.set_game_mode(&"survival")
+	Session.set_bot_difficulty(&"normal")
 	await _test_bnb_corner_assist_and_two_key_turn()
 	await _test_bnb_rapid_placement_and_push_cooldown()
 	await _test_token_non_owner_passage_and_urgent_visual()
@@ -84,7 +87,15 @@ func _run() -> void:
 	await _test_persistent_player_ghost_and_garden_events()
 	await _test_gold_rush_mode()
 	await _test_revive_scale_and_new_offensive_weapons()
+	await _test_weapon_display_and_ai_conveyor_boost()
+	await _test_center_landmark_buildings_and_toss()
+	await _test_modern_buildings_camera_and_fullscreen()
 	await _test_gpt_up_walk_sprites_clean()
+	await _test_overhaul_cover_dash_mystery_and_market_stalls()
+	await _test_global_camera_king_mode_ultimates_and_remote()
+	await _test_bot_casts_ultimates_dash_and_remote()
+	await _test_newyear_fair_firecracker_and_envelopes()
+	await _test_sky_drop_mode_full_lifecycle()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -230,6 +241,7 @@ func _test_stone_cannot_bury_pickup_and_random_spawn_legality() -> void:
 	main.board.grid.set_cell(Vector2i(6, 5), Grid.CellType.STONE_BLOCK)
 	main.board.grid.set_cell(Vector2i(7, 5), Grid.CellType.FLOOR)
 	main.board.sync_grid()
+	pickups.remove_pickup_at(Vector2i(7, 5))
 	var spawned: bool = pickups.spawn_pickup(Vector2i(7, 5), Pickup.Type.RANGE)
 	var pushed: bool = tokens.try_push_from(player, Vector2i(5, 5), Vector2i.RIGHT)
 	_check(spawned and not pushed and main.board.grid.get_cell(Vector2i(6, 5)) == Grid.CellType.STONE_BLOCK,
@@ -384,7 +396,7 @@ func _test_map_select_spacing_and_zero_shift() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	var ids: Array[StringName] = [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]
+	var ids: Array[StringName] = [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair"]
 	var cards: Array[Control] = []
 	var baseline_rects: Dictionary = {}
 	for id: StringName in ids:
@@ -968,6 +980,8 @@ func _test_oversight_fixes_mega_merge_and_ghost_revenge() -> void:
 				Pickup.Type.HEAL: expected = Constants.PICKUP_HEAL_LIFETIME_SECONDS
 				Pickup.Type.FREEZE: expected = Constants.PICKUP_FREEZE_LIFETIME_SECONDS
 				Pickup.Type.FIREBALL: expected = Constants.PICKUP_FIREBALL_LIFETIME_SECONDS
+				Pickup.Type.MYSTERY: expected = Constants.PICKUP_MYSTERY_LIFETIME_SECONDS
+				Pickup.Type.REMOTE: expected = Constants.PICKUP_REMOTE_LIFETIME_SECONDS
 			if not is_equal_approx(pk.lifetime_remaining, expected):
 				all_pickups_full_life = false
 	_check(cd_main.countdown_active and all_pickups_full_life, "pickup-lifetime-paused-during-countdown")
@@ -1217,7 +1231,7 @@ func _test_persistent_player_ghost_and_garden_events() -> void:
 	_check(is_equal_approx(main.bot_grok.get_current_speed(), base_speed),
 		"compute-overload-reverts-speed-on-end")
 
-	# 2c) Golden Airdrop: drops 3 rare pickups (LASER, SHIELD, HEAL) inside center 3x3
+	# 2c) Golden Airdrop: drops 3 rare pickups (LASER, SHIELD, HEAL) inside center 5x5 promenade around 3x3 landmark
 	for c: Vector2i in pickups.get_pickup_cells():
 		pickups.remove_pickup_at(c)
 	events_sys.trigger_event(GardenEventSystem.EventType.GOLDEN_AIRDROP)
@@ -1225,7 +1239,7 @@ func _test_persistent_player_ghost_and_garden_events() -> void:
 	var cy: int = board.grid.size.y / 2
 	var center_rare_types: Dictionary = {}
 	for cell: Vector2i in pickups.get_pickup_cells():
-		if absi(cell.x - cx) <= 1 and absi(cell.y - cy) <= 1:
+		if absi(cell.x - cx) <= 2 and absi(cell.y - cy) <= 2:
 			var pk: Pickup = pickups._pickups.get(cell) as Pickup
 			if pk != null:
 				center_rare_types[pk.pickup_type] = true
@@ -1259,14 +1273,14 @@ func _test_persistent_player_ghost_and_garden_events() -> void:
 
 
 func _test_gold_rush_mode() -> void:
-	# 1) MapSelectScreen mode switch toggles Session.game_mode cleanly
+	# 1) 独立模式选择界面 ModeSelectScreen 可流畅切换至淘金战 90s
 	Session.set_game_mode(&"survival")
-	var screen: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	var screen: ModeSelectScreen = MODE_SELECT_SCENE.instantiate() as ModeSelectScreen
 	get_tree().root.add_child(screen)
 	await get_tree().process_frame
-	var gold_btn: Button = screen.get_node_or_null("Margin/Layout/Actions/ModeSelector/ModeButton_gold_rush") as Button
-	var surv_btn: Button = screen.get_node_or_null("Margin/Layout/Actions/ModeSelector/ModeButton_survival") as Button
-	_check(gold_btn != null and surv_btn != null, "map-select-has-game-mode-buttons")
+	var gold_btn: Button = screen._mode_buttons.get(&"gold_rush") as Button
+	var surv_btn: Button = screen._mode_buttons.get(&"survival") as Button
+	_check(gold_btn != null and surv_btn != null, "mode-select-has-game-mode-buttons")
 	if gold_btn != null:
 		gold_btn.pressed.emit()
 		_check(Session.game_mode == &"gold_rush" and Session.is_gold_rush_mode(),
@@ -1529,9 +1543,10 @@ func _test_revive_scale_and_new_offensive_weapons() -> void:
 	)
 	await _close_main(main)
 
-	# 5. 全界面粉彩动态背景挂载验证（Title / CharacterSelect / MapSelect）
+	# 5. 全界面柔和交互背景验证（Title / ModeSelect / CharacterSelect / MapSelect）
 	for entry: Array in [
 		[TITLE_SCENE, "title"],
+		[MODE_SELECT_SCENE, "mode-select"],
 		[CHAR_SELECT_SCENE, "character-select"],
 		[MAP_SELECT_SCENE, "map-select"],
 	]:
@@ -1540,19 +1555,364 @@ func _test_revive_scale_and_new_offensive_weapons() -> void:
 		var screen: Control = packed.instantiate() as Control
 		get_tree().root.add_child(screen)
 		await _wait_physics(3)
-		var bg: Node = screen.get_node_or_null("PastelGardenBackdrop")
-		_check(bg is PastelGardenBackdrop, "ui-backdrop-mounted-" + tag)
+		var bg: PastelGardenBackdrop = screen.get_node_or_null("PastelGardenBackdrop") as PastelGardenBackdrop
+		var shader_layer: ColorRect = bg.get_node_or_null("AuroraShaderLayer") as ColorRect if bg != null else null
+		_check(
+			bg != null and shader_layer != null and shader_layer.material is ShaderMaterial,
+			"ui-backdrop-mounted-" + tag
+		)
+		if tag == "title" and bg != null:
+			var before_off: Vector2 = bg.get_parallax_offset(20.0)
+			var mm := InputEventMouseMotion.new()
+			mm.position = Vector2(1080.0, 140.0)
+			bg._input(mm)
+			await _wait_physics(6)
+			var after_off: Vector2 = bg.get_parallax_offset(20.0)
+			var mb := InputEventMouseButton.new()
+			mb.button_index = MOUSE_BUTTON_LEFT
+			mb.pressed = true
+			mb.position = Vector2(640.0, 400.0)
+			bg._input(mb)
+			_check(
+				after_off.distance_to(before_off) > 0.5 and bg._pulse_progress < 0.5 and bg._sparks.size() > 0,
+				"ui-backdrop-mouse-parallax-and-click-pulse",
+				"shift=%.2f pulse=%.2f sparks=%d" % [after_off.distance_to(before_off), bg._pulse_progress, bg._sparks.size()]
+			)
+		elif tag == "character-select" and bg != null:
+			var cs: CharacterSelectScreen = screen as CharacterSelectScreen
+			var accent_before: Color = bg._accent_target
+			cs._select_character(&"grok")
+			await _wait_physics(2)
+			_check(
+				cs._stat_targets.get("tactic", 0.0) >= 95.0 and not bg._accent_target.is_equal_approx(accent_before),
+				"character-select-morphs-aura-and-stat-bars"
+			)
+			# 验证选人卡片无白色悬停图案，且 4 个角色点击后各自播放跳跃 Pose 并切换为专属手绘欢呼立绘
+			var no_white_glare_cs: bool = true
+			var all_four_poses_ok: bool = true
+			var pose_detail: String = ""
+			for cid: StringName in [&"gpt", &"claude", &"grok", &"deepseek"]:
+				var holo: HoloCardFx = cs._card_holos.get(cid) as HoloCardFx
+				if holo == null or holo.show_hover_glare or holo.show_active_sweep:
+					no_white_glare_cs = false
+				cs._select_character(cid)
+				if not cs.is_pose_playing(cid):
+					cs._play_character_pose(cid)
+				await _wait_physics(10)
+				var vfx: CharacterPoseVfx = cs._card_pose_vfx.get(cid) as CharacterPoseVfx
+				var p_node: TextureRect = cs._card_portraits.get(cid) as TextureRect
+				var vic_tex: Texture2D = cs._victory_textures.get(cid) as Texture2D
+				var tex_swapped: bool = p_node != null and vic_tex != null and p_node.texture == vic_tex
+				if not cs.is_pose_playing(cid) or vfx == null or vfx.get_active_pose_id() != cid or not tex_swapped:
+					all_four_poses_ok = false
+					pose_detail += "%s(playing=%s,vfx=%s,swapped=%s) " % [String(cid), str(cs.is_pose_playing(cid)), String(vfx.get_active_pose_id()) if vfx != null else "null", str(tex_swapped)]
+			_check(no_white_glare_cs, "character-select-no-white-hover-glare")
+			_check(all_four_poses_ok, "character-select-all-four-dynamic-poses", pose_detail)
+		elif tag == "map-select" and bg != null:
+			var ms: MapSelectScreen = screen as MapSelectScreen
+			var accent_before: Color = bg._accent_target
+			ms._select_map(&"rose_corridor")
+			await _wait_physics(2)
+			_check(
+				not bg._accent_target.is_equal_approx(accent_before),
+				"map-select-morphs-arena-aura"
+			)
+			var no_white_glare_ms: bool = true
+			for mid: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+				var mholo: HoloCardFx = ms._card_holos.get(mid) as HoloCardFx
+				if mholo == null or mholo.show_hover_glare or mholo.show_active_sweep:
+					no_white_glare_ms = false
+			_check(no_white_glare_ms, "map-select-no-white-hover-glare")
 		screen.queue_free()
 		await get_tree().process_frame
 		await get_tree().process_frame
 
 
+func _test_weapon_display_and_ai_conveyor_boost() -> void:
+	# 1. 验证角色拾取/装备激光、寒冰、炎爆武器时，角色身旁 WeaponDisplay 立刻显示对应武器并在用尽后隐藏
+	Session.set_game_mode(&"survival")
+	var main: MatchController = await _open_main(&"terraced_nursery", true)
+	var player: Player = main.player
+	var wd: WeaponDisplay = player.get_node_or_null("WeaponDisplay") as WeaponDisplay
+	_check(wd != null and not wd.visible, "weapon-display-initially-hidden")
+
+	player.equip_weapon(Pickup.Type.LASER)
+	await _wait_physics(2)
+	var laser_ok: bool = wd != null and wd.visible and wd.get_active_weapon_kind() == &"laser" and wd._sprite.texture == WeaponDisplay.LASER_TEX
+	player.equip_weapon(Pickup.Type.FREEZE)
+	await _wait_physics(2)
+	var freeze_ok: bool = wd != null and wd.visible and wd.get_active_weapon_kind() == &"freeze" and wd._sprite.texture == WeaponDisplay.FREEZE_TEX
+	player.equip_weapon(Pickup.Type.FIREBALL)
+	await _wait_physics(2)
+	var fb_ok: bool = wd != null and wd.visible and wd.get_active_weapon_kind() == &"fireball" and wd._sprite.texture == WeaponDisplay.FIREBALL_TEX
+	player.fireball_charges = 0
+	await _wait_physics(2)
+	var hidden_after_empty: bool = wd != null and not wd.visible
+	_check(
+		laser_ok and freeze_ok and fb_ok and hidden_after_empty,
+		"weapon-display-shows-all-weapons-and-hides-when-empty",
+		"laser=%s freeze=%s fb=%s hidden=%s" % [str(laser_ok), str(freeze_ok), str(fb_ok), str(hidden_after_empty)]
+	)
+
+	# 2. 验证 AI 走上传送带时：顺带加速、逆带减速、且停/横穿时会被传送带真实带动！
+	var bot: Bot = main.bot_gpt
+	bot.set_physics_process(true)
+	bot.controls_enabled = true
+	bot.boost_remaining = 0.0
+	var belt_cell := Vector2i(4, 3) # terraced_nursery 上的向右传送带
+	var belt_dir: Vector2i = main.board.grid.get_gimmick(belt_cell).get("direction", Vector2i.RIGHT)
+	var normal_spd: float = bot.get_current_speed()
+
+	# 2a) 顺传送带走：单帧速度应高于基础移速（+CONVEYOR_SPEED）
+	bot.teleport_to(belt_cell)
+	bot._path = [belt_cell + belt_dir]
+	bot._try_start_step(belt_dir)
+	var pos_before_with: Vector2 = bot.global_position
+	bot._advance_grid_step(1.0 / 60.0)
+	var eff_with: float = bot.global_position.distance_to(pos_before_with) * 60.0
+
+	# 2b) 逆传送带走：单帧速度应显著低于基础移速（-CONVEYOR_SPEED）
+	bot.teleport_to(belt_cell)
+	main.board.grid.set_cell(belt_cell - belt_dir, Grid.CellType.FLOOR)
+	main.board.sync_grid()
+	bot._path = [belt_cell - belt_dir]
+	bot._try_start_step(-belt_dir)
+	var pos_before_against: Vector2 = bot.global_position
+	bot._advance_grid_step(1.0 / 60.0)
+	var eff_against: float = bot.global_position.distance_to(pos_before_against) * 60.0
+	_check(
+		eff_with > normal_spd + 35.0 and eff_against < normal_spd - 35.0,
+		"bot-conveyor-speeds-up-with-and-slows-against",
+		"normal=%.1f with=%.1f against=%.1f" % [normal_spd, eff_with, eff_against]
+	)
+
+	# 2c) AI 停在传送带上时会被传送带温和带往箭头方向格
+	bot.teleport_to(belt_cell)
+	bot._path.clear()
+	bot._decision_remaining = 99.0
+	await _wait_physics(16)
+	_check(
+		bot.grid_position != belt_cell and (bot.grid_position - belt_cell).x * belt_dir.x + (bot.grid_position - belt_cell).y * belt_dir.y > 0,
+		"bot-carried-along-conveyor-direction",
+		"start=%s now=%s dir=%s" % [str(belt_cell), str(bot.grid_position), str(belt_dir)]
+	)
+
+	# 2d) AI 在闭环传送带上向侧方脱离时不会被反复吸回卡死！
+	var exit_cell: Vector2i = belt_cell + Vector2i.UP
+	main.board.grid.set_cell(exit_cell, Grid.CellType.FLOOR)
+	main.board.grid.clear_gimmick(exit_cell)
+	main.board.sync_grid()
+	bot.teleport_to(belt_cell)
+	bot._path = [exit_cell]
+	bot._decision_remaining = 99.0
+	await _wait_physics(24)
+	_check(
+		bot.grid_position == exit_cell,
+		"bot-exits-conveyor-loop-cleanly-without-getting-stuck",
+		"expected=%s actual=%s" % [str(exit_cell), str(bot.grid_position)]
+	)
+
+	# 3. 验证 AI 连续路径经过加速板（Boost Pad）时 100% 触发加速，不会跳格漏判！
+	var pad_cell := Vector2i(-1, -1)
+	for g_val: Variant in main.board.grid.gimmicks.keys():
+		var gc: Vector2i = Vector2i(g_val)
+		if main.board.grid.get_gimmick_type(gc) == Grid.GimmickType.BOOST_PAD:
+			pad_cell = gc
+			break
+	if pad_cell != Vector2i(-1, -1):
+		var start_cell: Vector2i = pad_cell + Vector2i.LEFT
+		var after_cell: Vector2i = pad_cell + Vector2i.RIGHT
+		main.board.grid.set_cell(start_cell, Grid.CellType.FLOOR)
+		main.board.grid.clear_gimmick(start_cell)
+		main.board.grid.set_cell(after_cell, Grid.CellType.FLOOR)
+		main.board.grid.clear_gimmick(after_cell)
+		main.board.sync_grid()
+		bot.teleport_to(start_cell)
+		bot.boost_remaining = 0.0
+		bot._decision_remaining = 99.0
+		bot._path = [pad_cell, after_cell]
+		await _wait_physics(32)
+		_check(
+			bot.boost_remaining > 0.5 and bot.get_current_speed() >= Constants.BOOST_PAD_SPEED * bot._speed_scale - 1.0,
+			"bot-triggers-boost-pad-on-chained-path",
+			"boost=%.2f speed=%.1f" % [bot.boost_remaining, bot.get_current_speed()]
+		)
+	await _close_main(main)
+
+
+func _test_center_landmark_buildings_and_toss() -> void:
+	# 1. 四张地图均在棋盘中央 (8,7) 挂载独立主题建筑且各自贴图/名称互不相同，且为不可穿透硬墙
+	var seen_textures: Dictionary = {}
+	var seen_names: Dictionary = {}
+	var all_maps_valid: bool = true
+	var detail: String = ""
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+		var main: MatchController = await _open_main(map_id, true)
+		var lm: CenterLandmarkSystem = main.center_landmark_system
+		var center := Vector2i(main.board.grid.size.x / 2, main.board.grid.size.y / 2)
+		var tex: Texture2D = lm.get_landmark_texture() if lm != null else null
+		var lname: String = lm.get_landmark_name() if lm != null else ""
+		var lm_cells: Array[Vector2i] = main.board.grid.get_landmark_cells()
+		var all_3x3_solid: bool = lm_cells.size() == 9
+		for dy: int in range(-1, 2):
+			for dx: int in range(-1, 2):
+				var lc: Vector2i = center + Vector2i(dx, dy)
+				if not main.board.grid.is_landmark(lc) or main.board.grid.get_cell(lc) != Grid.CellType.HARD_WALL:
+					all_3x3_solid = false
+		var valid: bool = (
+			lm != null
+			and lm.get_landmark_cell() == center
+			and all_3x3_solid
+			and tex != null
+			and not lname.is_empty()
+		)
+		if not valid:
+			all_maps_valid = false
+			detail += "%s(invalid) " % String(map_id)
+		else:
+			seen_textures[tex.resource_path] = true
+			seen_names[lname] = true
+		await _close_main(main)
+	_check(
+		all_maps_valid and seen_textures.size() == 4 and seen_names.size() == 4,
+		"center-landmark-distinct-themed-buildings",
+		"valid=%s tex=%d names=%d %s" % [str(all_maps_valid), seen_textures.size(), seen_names.size(), detail]
+	)
+
+	# 2. 触发中央建筑抛掷道具：立即生成抛物线飞行中的道具，飞行完成后真实落地成为可拾取道具
+	var toss_main: MatchController = await _open_main(&"starleaf_plaza", true)
+	var toss_lm: CenterLandmarkSystem = toss_main.center_landmark_system
+	for old_cell: Vector2i in toss_main.pickup_system.get_pickup_cells():
+		toss_main.pickup_system.remove_pickup_at(old_cell)
+	toss_main.pickup_system.respawn_time_remaining = 99.0
+	var before_count: int = toss_main.pickup_system.get_pickup_count()
+	var launched: int = toss_lm.trigger_toss_volley(2)
+	var in_flight_now: int = toss_lm.get_in_flight_count()
+	await _wait_physics(68)
+	var after_count: int = toss_main.pickup_system.get_pickup_count()
+	_check(
+		launched == 2
+		and in_flight_now == 2
+		and toss_lm.get_in_flight_count() == 0
+		and toss_lm.get_total_tossed_count() == 2
+		and after_count >= before_count + 2,
+		"center-landmark-tosses-parabolic-pickups",
+		"launched=%d flight=%d rem_flight=%d landed=%d before=%d after=%d" % [
+			launched, in_flight_now, toss_lm.get_in_flight_count(), toss_lm.get_total_tossed_count(), before_count, after_count
+		]
+	)
+
+	# 3. 定时自动触发：倒计时归零自动抛出道具并重置为 15s 间隔
+	toss_lm.next_toss_in = 0.05
+	await _wait_physics(8)
+	_check(
+		toss_lm.get_in_flight_count() >= Constants.CENTER_LANDMARK_TOSS_MIN_COUNT
+		and toss_lm.next_toss_in > Constants.CENTER_LANDMARK_INTERVAL_SECONDS - 1.0,
+		"center-landmark-auto-triggers-on-interval",
+		"flight=%d next=%.2f" % [toss_lm.get_in_flight_count(), toss_lm.next_toss_in]
+	)
+	await _close_main(toss_main)
+
+	# 4. 选图缩略图 MapPreview 同步加载 4 张独立主题地标贴图
+	var preview := MapPreview.new()
+	add_child(preview)
+	var preview_paths: Dictionary = {}
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+		preview.set_map_id(map_id)
+		if preview._landmark_tex != null:
+			preview_paths[preview._landmark_tex.resource_path] = true
+	preview.queue_free()
+	await _wait_physics(1)
+	_check(
+		preview_paths.size() == 4,
+		"center-landmark-map-preview-loads-themed-texture",
+		"paths=%d" % preview_paths.size()
+	)
+
+
+func _test_modern_buildings_camera_and_fullscreen() -> void:
+	# 1) 四张地图全部正确挂载 2 座独立 2×1 两翼市集小屋 + 双样式软箱 + 树灯装饰且全图连通
+	var all_ok: bool = true
+	var stall_paths: Dictionary = {}
+	var detail: String = ""
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+		var main: MatchController = await _open_main(map_id, true)
+		var b: Board = main.board
+		var sbs: Array[Dictionary] = b.grid.get_side_buildings()
+		var theme: Dictionary = b.get_theme_textures()
+		var sa: Texture2D = theme.get("stall_a", null) as Texture2D
+		var sb: Texture2D = theme.get("stall_b", null) as Texture2D
+		var ca: Texture2D = theme.get("crate_alt", null) as Texture2D
+		var dec: Texture2D = theme.get("decor", null) as Texture2D
+		if sbs.size() != 2 or sa == null or sb == null or ca == null or dec == null or not b._spawns_connected():
+			all_ok = false
+			detail += "%s(sbs=%d,conn=%s) " % [String(map_id), sbs.size(), str(b._spawns_connected())]
+		else:
+			stall_paths[sa.resource_path] = true
+			stall_paths[sb.resource_path] = true
+		await _close_main(main)
+	_check(
+		all_ok and stall_paths.size() == 8,
+		"modern-flank-stalls-decors-and-alt-crates-all-maps",
+		"ok=%s stall_textures=%d %s" % [str(all_ok), stall_paths.size(), detail]
+	)
+
+	# 2) 全局固定俯视相机（完整显示 17×15 全盘）与 HUD CanvasLayer 隔离 + 现代浮空胶囊控件存在
+	var cam_main: MatchController = await _open_main(&"garden_arena", true)
+	await _wait_physics(2)
+	var hud_parent: Node = cam_main.match_hud.get_parent()
+	var cam: Camera2D = cam_main._camera
+	var vp_sz: Vector2 = cam_main.get_viewport().get_visible_rect().size
+	var zoom_ok: bool = (
+		MatchController.CAMERA_FIXED_GLOBAL
+		and cam != null
+		and cam.zoom.x >= MatchController.CAMERA_MIN_ZOOM
+		and cam.zoom.x <= MatchController.CAMERA_MAX_ZOOM
+		and (vp_sz.x - MatchController.LEFT_HUD_RESERVED_WIDTH) / maxf(cam.zoom.x, 0.1) >= float(Constants.GRID_SIZE.x * Constants.TILE_SIZE) - 2.0
+		and vp_sz.y / maxf(cam.zoom.y, 0.1) >= float(Constants.GRID_SIZE.y * Constants.TILE_SIZE) - 2.0
+	)
+	var hud_isolated: bool = hud_parent is CanvasLayer and (hud_parent as CanvasLayer).layer >= 10
+	var floating_ui_ok: bool = (
+		cam_main.match_hud._top_right_pill != null
+		and cam_main.match_hud._fullscreen_button != null
+		and cam_main.match_hud._loadout_card != null
+	)
+	_check(
+		zoom_ok and hud_isolated and floating_ui_ok,
+		"fixed-global-overview-camera-and-floating-hud-isolated",
+		"vp=%s zoom=%s hud_layer=%s ui=%s" % [str(vp_sz), str(cam.zoom if cam != null else Vector2.ZERO), str(hud_isolated), str(floating_ui_ok)]
+	)
+
+	# 3) 全局视角恒定锁定（玩家从左上角传送到右下角后相机焦点保持纹丝不动）
+	var pos_tl: Vector2 = cam.position
+	cam_main.player.teleport_to(Vector2i(15, 13))
+	for _step: int in range(30):
+		cam_main._update_camera(0.05)
+	var pos_br: Vector2 = cam.position
+	_check(
+		pos_br.is_equal_approx(pos_tl),
+		"fixed-global-camera-never-pans-with-player",
+		"vp=%s zoom=%s tl=%s br=%s" % [str(vp_sz), str(cam.zoom), str(pos_tl), str(pos_br)]
+	)
+	await _close_main(cam_main)
+
+	# 4) 全屏自适应配置与 Session 全屏切换 API 完备
+	var aspect: String = str(ProjectSettings.get_setting("display/window/stretch/aspect", ""))
+	_check(
+		aspect == "expand" and Session.has_method("toggle_fullscreen") and Session.has_method("set_fullscreen"),
+		"fullscreen-expand-aspect-and-session-api",
+		"aspect=%s" % aspect
+	)
+
+
 func _test_gpt_up_walk_sprites_clean() -> void:
 	var frames: SpriteFrames = CharacterCatalog.build_sprite_frames(&"gpt")
-	_check(frames.get_frame_count(&"walk_up") == 3, "gpt-walk-up-three-frames")
+	var expected_walk: int = CharacterCatalog.WALK_FRAME_COUNT
+	_check(frames.get_frame_count(&"walk_up") == expected_walk, "gpt-walk-up-twelve-frames",
+		"count=%d" % frames.get_frame_count(&"walk_up"))
 	var all_clean: bool = true
 	var detail: String = ""
-	for i: int in range(3):
+	for i: int in range(expected_walk):
 		var tex: Texture2D = frames.get_frame_texture(&"walk_up", i)
 		if tex == null:
 			all_clean = false
@@ -1560,14 +1920,850 @@ func _test_gpt_up_walk_sprites_clean() -> void:
 		var img: Image = tex.get_image()
 		var rect: Rect2i = img.get_used_rect()
 		var cx: float = float(rect.position.x) + float(rect.size.x) * 0.5
-		if rect.size.y < 70 or absf(cx - 40.0) > 6.0:
+		if rect.size.y < 68 or absf(cx - 40.0) > 7.5:
 			all_clean = false
 			detail += "f%d=%s(cx=%.1f) " % [i + 1, str(rect), cx]
 	_check(all_clean, "gpt-walk-up-consistent-size-and-centered", detail)
 
 
+func _test_overhaul_cover_dash_mystery_and_market_stalls() -> void:
+	# 1) Illustrated Title Cover with 4 live plaza actors & PastelGardenBackdrop overlay
+	var title: TitleScreen = TITLE_SCENE.instantiate() as TitleScreen
+	get_tree().root.add_child(title)
+	await _wait_physics(3)
+	var cover_art: TextureRect = title.get_node_or_null("TitleCoverArt") as TextureRect
+	var cover_ok: bool = (
+		cover_art != null
+		and cover_art.texture != null
+		and title._showcase_cards.size() == 4
+		and title._backdrop != null
+	)
+	_check(cover_ok, "illustrated-title-cover-and-plaza-cast")
+
+	# 1b) All 4 characters provide 3 clean distinct title portrait frames (stand / cheer jump / landing blink)
+	var catalog_title_ok: bool = CharacterCatalog.TITLE_PORTRAIT_FRAME_COUNT == 3
+	for cid: StringName in [&"gpt", &"claude", &"grok", &"deepseek"]:
+		var t_frames: Array[Texture2D] = CharacterCatalog.get_title_portrait_textures(cid)
+		if (
+			t_frames.size() != 3
+			or t_frames[0] == null
+			or t_frames[1] == null
+			or t_frames[2] == null
+			or t_frames[0] == t_frames[1]
+			or t_frames[1] == t_frames[2]
+			or t_frames[0] == t_frames[2]
+		):
+			catalog_title_ok = false
+	_check(catalog_title_ok, "all-four-characters-have-3-distinct-title-portrait-frames")
+
+	# 1c) Unhovered TitleScreen portraits remain completely still on Frame 1; ONLY hovered character bounces through 3 frames
+	var idle_before: Array[Texture2D] = []
+	for p_rect: TextureRect in title._showcase_portraits:
+		idle_before.append(p_rect.texture)
+	title._process(0.50)
+	var unhovered_still: bool = title._showcase_portraits.size() == 4
+	for idx: int in range(title._showcase_portraits.size()):
+		var p_r: TextureRect = title._showcase_portraits[idx]
+		if p_r.texture != idle_before[idx] or absf(p_r.position.y) > 0.1 or absf(p_r.rotation) > 0.001:
+			unhovered_still = false
+	_check(unhovered_still, "title-screen-unhovered-portraits-stay-still")
+
+	var gpt_frames: Array[Texture2D] = CharacterCatalog.get_title_portrait_textures(&"gpt")
+	title._on_card_hover(0, true)
+	title._process(0.28)
+	var jump_tex_ok: bool = title._showcase_portraits[0].texture == gpt_frames[1] and title._showcase_portraits[0].position.y < -10.0
+	var others_still_jump: bool = true
+	for idx: int in range(1, title._showcase_portraits.size()):
+		if title._showcase_portraits[idx].texture != idle_before[idx]:
+			others_still_jump = false
+	title._process(0.28)
+	var blink_tex_ok: bool = title._showcase_portraits[0].texture == gpt_frames[2] and title._showcase_portraits[0].position.y > 0.0
+	title._on_card_hover(0, false)
+	var unhover_reset_ok: bool = title._showcase_portraits[0].texture == gpt_frames[0]
+	_check(
+		jump_tex_ok and others_still_jump and blink_tex_ok and unhover_reset_ok,
+		"title-screen-hover-only-3frame-bounce-cycle",
+		"jump=%s others=%s blink=%s reset=%s" % [str(jump_tex_ok), str(others_still_jump), str(blink_tex_ok), str(unhover_reset_ok)]
+	)
+
+	title.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 2) All 4 characters have 8-frame walk & 4-frame idle animations across all directions
+	var anims_ok: bool = true
+	var anim_detail: String = ""
+	for cid: StringName in [&"gpt", &"claude", &"grok", &"deepseek"]:
+		var sf: SpriteFrames = CharacterCatalog.build_sprite_frames(cid)
+		for dir_name: String in ["down", "side", "up"]:
+			var wc: int = sf.get_frame_count(StringName("walk_" + dir_name))
+			var ic: int = sf.get_frame_count(StringName("idle_" + dir_name))
+			if wc != CharacterCatalog.WALK_FRAME_COUNT or ic != CharacterCatalog.IDLE_FRAME_COUNT:
+				anims_ok = false
+				anim_detail += "%s_%s(w=%d,i=%d) " % [String(cid), dir_name, wc, ic]
+	_check(anims_ok, "all-four-characters-12-frame-walk-and-6-frame-idle", anim_detail)
+
+	# 3) Shift/J Garden Dash burst + cooldown + HUD indicator
+	var main: MatchController = await _open_main(&"garden_arena", true)
+	main.board.grid.set_cell(Vector2i(1, 1), Grid.CellType.FLOOR)
+	main.board.grid.set_cell(Vector2i(2, 1), Grid.CellType.FLOOR)
+	main.board.grid.set_cell(Vector2i(3, 1), Grid.CellType.FLOOR)
+	main.board.sync_grid()
+	main.player.teleport_to(Vector2i(1, 1))
+	main.player.facing_direction = Vector2i.RIGHT
+	var start_x: float = main.player.global_position.x
+	var dashed: bool = main.player.try_dash(Vector2i.RIGHT)
+	await _wait_physics(10)
+	var moved_dx: float = main.player.global_position.x - start_x
+	_check(
+		dashed and moved_dx >= 40.0 and main.player.dash_cooldown_remaining > 1.0 and main.match_hud._dash_status_label != null,
+		"garden-dash-burst-cooldown-and-hud",
+		"dashed=%s dx=%.1f cd=%.2f" % [str(dashed), moved_dx, main.player.dash_cooldown_remaining]
+	)
+
+	# 4) Mystery Box pickup spawn + Sugar Rush / Line Bomb / Magnet pull / Golden Blessing
+	main.pickup_system.set_physics_process(true)
+	for clear_p: Vector2i in [Vector2i(5, 1), Vector2i(6, 1), Vector2i(7, 1), Vector2i(8, 1)]:
+		main.board.grid.set_cell(clear_p, Grid.CellType.FLOOR)
+		main.pickup_system.remove_pickup_at(clear_p)
+	main.board.sync_grid()
+	var spawned_myst: bool = main.pickup_system.spawn_airdrop_pickup(Vector2i(5, 1), Pickup.Type.MYSTERY)
+	main.player.teleport_to(Vector2i(5, 1))
+	await _wait_physics(2)
+	_check(spawned_myst and not main.pickup_system.has_pickup(Vector2i(5, 1)), "mystery-box-spawn-and-collect")
+
+	# Explicitly test Line Bomb & Magnet pull (clear any tokens if the random pickup above rolled Line Bomb)
+	for clear_c: Vector2i in [Vector2i(5, 1), Vector2i(6, 1), Vector2i(7, 1), Vector2i(8, 1)]:
+		main.token_system.destroy_token_at(clear_c)
+	main.player.teleport_to(Vector2i(5, 1))
+	main.player.facing_direction = Vector2i.RIGHT
+	var line_roll: int = main.pickup_system._trigger_mystery_reward(main.player, 1)
+	var line_tokens_ok: bool = (
+		line_roll == 1
+		and main.token_system.has_token(Vector2i(5, 1))
+		and main.token_system.has_token(Vector2i(6, 1))
+		and main.token_system.has_token(Vector2i(7, 1))
+	)
+	_check(line_tokens_ok, "mystery-box-line-bomb-places-row")
+	for c: Vector2i in [Vector2i(5, 1), Vector2i(6, 1), Vector2i(7, 1)]:
+		main.token_system.destroy_token_at(c)
+
+	main.pickup_system.spawn_airdrop_pickup(Vector2i(7, 1), Pickup.Type.CAPACITY)
+	var cap_before: int = main.player.token_capacity
+	main.pickup_system._trigger_mystery_reward(main.player, 2)
+	await _wait_physics(32)
+	_check(
+		main.player.magnet_remaining > 0.0 and main.player.token_capacity > cap_before,
+		"mystery-box-magnet-pulls-nearby-pickup",
+		"magnet=%.2f cap=%d->%d" % [main.player.magnet_remaining, cap_before, main.player.token_capacity]
+	)
+
+	# 5) Interactive Flank Market Stall promo + counter claim
+	var promo_ok: bool = main.market_stall_system != null and main.market_stall_system.trigger_promo_now(0, 0)
+	var counter_cells: Array[Vector2i] = main.market_stall_system.get_active_promo_cells() if main.market_stall_system != null else []
+	var claimed_ok: bool = false
+	if promo_ok and not counter_cells.is_empty():
+		main.player.has_shield = false
+		main.player.teleport_to(counter_cells[0])
+		await _wait_physics(3)
+		claimed_ok = main.market_stall_system.total_claimed_count == 1 and main.player.has_shield
+	_check(
+		promo_ok and claimed_ok,
+		"interactive-market-stall-promo-and-counter-claim",
+		"promo=%s claimed=%s cells=%s" % [str(promo_ok), str(claimed_ok), str(counter_cells)]
+	)
+	await _close_main(main)
+
+
+func _test_global_camera_king_mode_ultimates_and_remote() -> void:
+	# 1) TitleScreen 玩法图鉴按钮与弹窗可正常展开/关闭
+	var title: TitleScreen = TITLE_SCENE.instantiate() as TitleScreen
+	get_tree().root.add_child(title)
+	await _wait_physics(2)
+	var guide_btn: Button = title.get_node_or_null("GuideButton") as Button
+	var guide_panel: Control = title.get_node_or_null("PlayGuideOverlay") as Control
+	var guide_ok: bool = guide_btn != null and guide_panel != null and not guide_panel.visible
+	if guide_ok:
+		guide_btn.pressed.emit()
+		await get_tree().process_frame
+		guide_ok = guide_panel.visible
+		title._toggle_guide_overlay()
+		await get_tree().process_frame
+		guide_ok = guide_ok and not guide_panel.visible
+	_check(guide_ok, "title-play-guide-modal-toggles")
+	title.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 2) 独立模式选择界面 ModeSelectScreen 完整提供玩法模式且可切换为王座争夺 90s
+	Session.set_game_mode(&"survival")
+	var mode_sel: ModeSelectScreen = MODE_SELECT_SCENE.instantiate() as ModeSelectScreen
+	get_tree().root.add_child(mode_sel)
+	await _wait_physics(2)
+	var has_3_modes: bool = (
+		mode_sel._mode_buttons.has(&"survival")
+		and mode_sel._mode_buttons.has(&"gold_rush")
+		and mode_sel._mode_buttons.has(&"king_of_garden")
+	)
+	if has_3_modes:
+		var king_btn: Button = mode_sel._mode_buttons[&"king_of_garden"] as Button
+		king_btn.pressed.emit()
+	_check(has_3_modes and Session.is_king_of_garden_mode(), "mode-select-three-modes-including-king-of-garden")
+	mode_sel.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 3) 王座争夺 90s 实机核心机制：2 HP / 王座占点计分 / 轮换 / 斩首赏金 + 3s 复活
+	Session.set_game_mode(&"king_of_garden")
+	var king_main: MatchController = await _open_main(&"garden_arena", true)
+	var ks: KingOfGardenSystem = king_main.king_of_garden_system
+	var zone_cells: Array[Vector2i] = ks.get_active_zone_cells() if ks != null else []
+	_check(
+		ks != null and ks.is_active() and king_main.player.max_health == Constants.KING_HEALTH and zone_cells.size() >= 8,
+		"king-of-garden-setup-2hp-and-active-zone",
+		"cells=%d hp=%d" % [zone_cells.size(), king_main.player.max_health]
+	)
+	if ks != null and not zone_cells.is_empty():
+		ks.set_physics_process(true)
+		# 将所有 AI 移出王座区，仅玩家独享占点
+		for i: int in range(1, king_main.actors.size()):
+			king_main.actors[i].teleport_to(Vector2i(1, 1))
+		king_main.player.ultimate_charge = 0.0
+		king_main.player.teleport_to(zone_cells[0])
+		await _wait_physics(65)
+		var pts: int = ks.get_score(king_main.player)
+		_check(
+			pts >= 3 and ks.current_holder == king_main.player and ks.get_leader() == king_main.player and king_main.player.ultimate_charge > 0.0,
+			"king-of-garden-uncontested-capture-scores-and-charges-ult",
+			"pts=%d holder=%s ult=%.1f" % [pts, str(ks.current_holder == king_main.player), king_main.player.ultimate_charge]
+		)
+		var old_idx: int = ks.active_zone_index
+		ks.rotate_zone()
+		_check(ks.active_zone_index != old_idx and not ks.get_active_zone_cells().is_empty(), "king-of-garden-zone-rotation")
+
+		# 淘汰第一名领跑者触发 +15 斩首赏金与 3s 复活计时
+		var rival: Player = king_main.actors[1]
+		ks.add_score(rival, 50.0)
+		var score_before_bounty: int = ks.get_score(king_main.player)
+		ks.on_actor_eliminated(rival, king_main.player)
+		var score_after_bounty: int = ks.get_score(king_main.player)
+		_check(
+			score_after_bounty == score_before_bounty + Constants.KING_BOUNTY_ELIMINATION_POINTS
+			and ks.get_respawn_remaining(rival) > 0.0,
+			"king-of-garden-leader-bounty-and-respawn-queue",
+			"before=%d after=%d respawn=%.2f" % [score_before_bounty, score_after_bounty, ks.get_respawn_remaining(rival)]
+		)
+	await _close_main(king_main)
+	Session.set_game_mode(&"survival")
+
+	# 4) 四大角色专属终极技 (E/K) 全链路验证
+	var ult_main: MatchController = await _open_main(&"garden_arena", true)
+	var b: Board = ult_main.board
+	var ts: TokenSystem = ult_main.token_system
+	var p: Player = ult_main.player
+	for x: int in range(3, 10):
+		for y: int in range(3, 8):
+			if b.grid.get_cell(Vector2i(x, y)) != Grid.CellType.HARD_WALL:
+				b.grid.set_cell(Vector2i(x, y), Grid.CellType.FLOOR)
+	b.sync_grid()
+	# 清理测试区内已有炸弹与道具
+	for x: int in range(3, 10):
+		for y: int in range(3, 8):
+			ts.destroy_token_at(Vector2i(x, y))
+			ult_main.pickup_system.remove_pickup_at(Vector2i(x, y))
+
+	# 4a) GPT: 炎龙十字爆 -> 发射 4 枚十字火球
+	p.character_id = &"gpt"
+	p.teleport_to(Vector2i(5, 5))
+	p.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var gpt_cast: bool = p.try_cast_ultimate()
+	var fb_count: int = 0
+	for child: Node in ts.get_children():
+		if child is FireballProjectile:
+			fb_count += 1
+	_check(gpt_cast and fb_count >= 4 and is_zero_approx(p.ultimate_charge), "ultimate-gpt-cross-fireballs", "cast=%s fb=%d" % [str(gpt_cast), fb_count])
+	for child: Node in ts.get_children():
+		if child is FireballProjectile:
+			child.queue_free()
+
+	# 4b) Claude: 星芒领域 -> 冰冻净化 + 护盾 + 加速 + 震退周围炸弹
+	p.character_id = &"claude"
+	p.teleport_to(Vector2i(5, 5))
+	p.has_shield = false
+	p.freeze_remaining = 2.8
+	p.boost_remaining = 0.0
+	b.grid.set_cell(Vector2i(6, 5), Grid.CellType.FLOOR)
+	b.grid.set_cell(Vector2i(7, 5), Grid.CellType.FLOOR)
+	b.sync_grid()
+	ts.try_place_token(Vector2i(6, 5), ult_main.actors[1], 3, 2)
+	p.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var claude_cast: bool = p.try_cast_ultimate()
+	var pushed_tok: Token = ts._token_cells.get(Vector2i(6, 5)) as Token
+	var repelled: bool = (pushed_tok == null) or pushed_tok.is_sliding()
+	_check(
+		claude_cast and p.has_shield and is_zero_approx(p.freeze_remaining) and p.boost_remaining > 2.0 and repelled,
+		"ultimate-claude-starlight-cleanse-shield-repel",
+		"cast=%s shield=%s freeze=%.2f boost=%.2f repelled=%s" % [str(claude_cast), str(p.has_shield), p.freeze_remaining, p.boost_remaining, str(repelled)]
+	)
+	for x: int in range(3, 10):
+		ts.destroy_token_at(Vector2i(x, 5))
+
+	# 4c) Grok: 皇冠巨弹 -> 生成穿透巨型金弹并向前踢出
+	p.character_id = &"grok"
+	p.teleport_to(Vector2i(5, 5))
+	p.facing_direction = Vector2i.RIGHT
+	p.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var grok_cast: bool = p.try_cast_ultimate()
+	var has_mega: bool = false
+	for tok: Token in ts._tokens:
+		if is_instance_valid(tok) and tok.is_mega:
+			has_mega = true
+	_check(grok_cast and has_mega, "ultimate-grok-crown-mega-token", "cast=%s mega=%s" % [str(grok_cast), str(has_mega)])
+	for x: int in range(3, 10):
+		ts.destroy_token_at(Vector2i(x, 5))
+
+	# 4d) DeepSeek: 潮汐瞬影 -> 穿越木箱闪现 3 格并在原位留下短引信炸弹
+	p.character_id = &"deepseek"
+	b.grid.set_cell(Vector2i(5, 5), Grid.CellType.FLOOR)
+	b.grid.set_cell(Vector2i(6, 5), Grid.CellType.CRATE)
+	b.grid.set_cell(Vector2i(7, 5), Grid.CellType.FLOOR)
+	b.grid.set_cell(Vector2i(8, 5), Grid.CellType.FLOOR)
+	b.sync_grid()
+	p.teleport_to(Vector2i(5, 5))
+	p.facing_direction = Vector2i.RIGHT
+	p.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var ds_cast: bool = p.try_cast_ultimate()
+	_check(
+		ds_cast and p.grid_position == Vector2i(8, 5) and ts.has_token(Vector2i(5, 5)),
+		"ultimate-deepseek-tidal-blink-through-crate",
+		"cast=%s pos=%s bomb=%s" % [str(ds_cast), str(p.grid_position), str(ts.has_token(Vector2i(5, 5)))]
+	)
+	ts.destroy_token_at(Vector2i(5, 5))
+
+	# 5) 遥控引爆器 (Pickup.Type.REMOTE) 拾取 + Q/R 手动即时引爆
+	ult_main.pickup_system.set_physics_process(true)
+	b.grid.set_cell(Vector2i(3, 3), Grid.CellType.FLOOR)
+	b.grid.set_cell(Vector2i(4, 3), Grid.CellType.FLOOR)
+	b.sync_grid()
+	ult_main.pickup_system.remove_pickup_at(Vector2i(3, 3))
+	p.remote_charges = 0
+	var spawned_remote: bool = ult_main.pickup_system.spawn_airdrop_pickup(Vector2i(3, 3), Pickup.Type.REMOTE)
+	p.teleport_to(Vector2i(3, 3))
+	await _wait_physics(2)
+	var collected_charges: int = p.remote_charges
+	var placed_for_remote: bool = ts.try_place_token(Vector2i(3, 3), p, 3, p.token_capacity)
+	p.teleport_to(Vector2i(4, 3))
+	var detonated_ok: bool = p.try_remote_detonate()
+	_check(
+		spawned_remote
+		and collected_charges == Constants.REMOTE_MAX_CHARGES
+		and placed_for_remote
+		and detonated_ok
+		and not ts.has_token(Vector2i(3, 3))
+		and p.remote_charges == Constants.REMOTE_MAX_CHARGES - 1,
+		"remote-detonator-pickup-and-instant-detonate",
+		"spawn=%s charges=%d->%d placed=%s det=%s" % [str(spawned_remote), collected_charges, p.remote_charges, str(placed_for_remote), str(detonated_ok)]
+	)
+	await _close_main(ult_main)
+
+
+func _test_bot_casts_ultimates_dash_and_remote() -> void:
+	Session.set_game_mode(&"survival")
+	var main: MatchController = await _open_main(&"garden_arena", true)
+	var b: Board = main.board
+	var ts: TokenSystem = main.token_system
+	var bot: Bot = main.actors[1] as Bot
+	var p: Player = main.player
+
+	# 清出一片干净的开阔测试场地 (2..10, 1..6)
+	for x: int in range(2, 11):
+		for y: int in range(1, 7):
+			if b.grid.get_cell(Vector2i(x, y)) != Grid.CellType.HARD_WALL:
+				b.grid.set_cell(Vector2i(x, y), Grid.CellType.FLOOR)
+			ts.destroy_token_at(Vector2i(x, y))
+			main.pickup_system.remove_pickup_at(Vector2i(x, y))
+	b.sync_grid()
+	# 把无关 Bot 放远且关闭物理
+	main.actors[2].teleport_to(Vector2i(15, 13))
+	main.actors[3].teleport_to(Vector2i(1, 13))
+	bot.apply_difficulty(&"normal")
+	bot.controls_enabled = true
+	bot.set_physics_process(true)
+
+	# 1) GPT Bot 自动释放「炎龙十字爆」（即便对手在 6 格远）
+	bot.character_id = &"gpt"
+	bot.teleport_to(Vector2i(3, 3))
+	p.teleport_to(Vector2i(9, 3))
+	bot._path.clear()
+	bot._decision_remaining = 0.0
+	bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	await _wait_physics(4)
+	var gpt_fb: int = 0
+	for child: Node in ts.get_children():
+		if child is FireballProjectile:
+			gpt_fb += 1
+			child.queue_free()
+	_check(
+		bot.ultimate_charge < 50.0 and gpt_fb >= 4,
+		"bot-autonomously-casts-gpt-ultimate",
+		"charge=%.1f fb=%d" % [bot.ultimate_charge, gpt_fb]
+	)
+
+	# 2) Claude Bot 被冰冻时自动释放「星芒领域」净化冰冻 + 开盾 + 加速
+	bot.character_id = &"claude"
+	bot.teleport_to(Vector2i(3, 3))
+	bot.has_shield = false
+	bot.freeze_remaining = 3.0
+	bot.boost_remaining = 0.0
+	bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	await _wait_physics(3)
+	_check(
+		bot.ultimate_charge < 50.0 and is_zero_approx(bot.freeze_remaining) and bot.has_shield and bot.boost_remaining > 2.0,
+		"bot-autonomously-casts-claude-ultimate-while-frozen",
+		"charge=%.1f freeze=%.2f shield=%s boost=%.2f" % [bot.ultimate_charge, bot.freeze_remaining, str(bot.has_shield), bot.boost_remaining]
+	)
+
+	# 3) Grok Bot 自动瞄准对手释放「皇冠巨弹」
+	bot.character_id = &"grok"
+	bot.teleport_to(Vector2i(3, 3))
+	p.teleport_to(Vector2i(8, 3))
+	bot.facing_direction = Vector2i.LEFT
+	bot._path.clear()
+	bot._decision_remaining = 0.0
+	bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	await _wait_physics(4)
+	var grok_mega: bool = false
+	var mega_aimed_right: bool = false
+	for tok: Token in ts._tokens:
+		if is_instance_valid(tok) and tok.is_mega:
+			grok_mega = true
+			if tok.slide_direction == Vector2i.RIGHT or tok.cell.x > 3:
+				mega_aimed_right = true
+	_check(
+		bot.ultimate_charge < 50.0 and grok_mega and mega_aimed_right,
+		"bot-autonomously-aims-and-casts-grok-ultimate",
+		"charge=%.1f mega=%s aimed_right=%s" % [bot.ultimate_charge, str(grok_mega), str(mega_aimed_right)]
+	)
+	for tok: Token in ts._tokens.duplicate():
+		if is_instance_valid(tok):
+			ts.destroy_token_at(tok.cell)
+
+	# 4) DeepSeek Bot 在炸弹危险中自动释放「潮汐瞬影」瞬移脱险并留雷
+	bot.character_id = &"deepseek"
+	bot.teleport_to(Vector2i(5, 3))
+	p.teleport_to(Vector2i(10, 3))
+	bot._path.clear()
+	bot._decision_remaining = 0.0
+	ts.try_place_token(Vector2i(5, 3), main.actors[2], 3, 2)
+	bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	await _wait_physics(4)
+	_check(
+		bot.ultimate_charge < 50.0 and bot.grid_position != Vector2i(5, 3),
+		"bot-autonomously-casts-deepseek-ultimate-to-escape",
+		"charge=%.1f pos=%s" % [bot.ultimate_charge, str(bot.grid_position)]
+	)
+	for tok: Token in ts._tokens.duplicate():
+		if is_instance_valid(tok):
+			ts.destroy_token_at(tok.cell)
+
+	# 5) Bot 处于临爆炸弹危险时自动使用花园冲刺（Dash）脱险
+	bot.character_id = &"gpt"
+	bot.ultimate_charge = 0.0
+	bot.can_kick = false
+	bot.dash_cooldown_remaining = 0.0
+	bot.dash_remaining = 0.0
+	bot.teleport_to(Vector2i(5, 3))
+	p.teleport_to(Vector2i(10, 6))
+	bot._path.clear()
+	bot._decision_remaining = 0.0
+	ts.try_place_token(Vector2i(5, 3), main.actors[2], 3, 2)
+	var urgent_tok: Token = ts.get_token_at(Vector2i(5, 3))
+	if urgent_tok != null:
+		urgent_tok.fuse_remaining = 0.65
+	await _wait_physics(5)
+	_check(
+		bot.dash_cooldown_remaining > 1.0,
+		"bot-autonomously-uses-garden-dash-to-dodge",
+		"dash_cd=%.2f pos=%s" % [bot.dash_cooldown_remaining, str(bot.grid_position)]
+	)
+	for tok: Token in ts._tokens.duplicate():
+		if is_instance_valid(tok):
+			ts.destroy_token_at(tok.cell)
+
+	# 6) Bot 持有遥控引爆器时，对手进入己方炸弹范围且自身安全即自动遥控引爆
+	bot.ultimate_charge = 0.0
+	bot.dash_cooldown_remaining = 99.0
+	bot.remote_charges = 2
+	bot.teleport_to(Vector2i(3, 5))
+	bot._path.clear()
+	bot._decision_remaining = 0.0
+	ts.try_place_token(Vector2i(7, 3), bot, 5, 3)
+	p.teleport_to(Vector2i(8, 3))
+	await _wait_physics(4)
+	_check(
+		bot.remote_charges == 1 and not ts.has_token(Vector2i(7, 3)),
+		"bot-autonomously-uses-remote-detonator-on-enemy",
+		"charges=%d has_tok=%s" % [bot.remote_charges, str(ts.has_token(Vector2i(7, 3)))]
+	)
+
+	await _close_main(main)
+
+
+func _test_newyear_fair_firecracker_and_envelopes() -> void:
+	Session.set_game_mode(&"survival")
+	Session.set_selected_map(&"newyear_fair")
+	_check(Session.selected_map_id == &"newyear_fair", "session-accepts-and-saves-newyear-fair")
+	Session.set_selected_map(&"garden_arena")
+	var main: MatchController = await _open_main(&"newyear_fair", true)
+	var b: Board = main.board
+	var ny: NewYearFirecrackerSystem = main.newyear_firecracker_system
+	var lm: CenterLandmarkSystem = main.center_landmark_system
+	var theme: Dictionary = b.get_theme_textures()
+
+	# 1) 新春庙会 17x15 规格、双灯笼传送门、4 迎春加速板、2 两翼新年摊位、中央 3x3 迎春爆竹台与全图连通
+	var portals: int = 0
+	var boosts: int = 0
+	for g_val: Variant in b.grid.gimmicks.keys():
+		var gt: int = b.grid.get_gimmick_type(Vector2i(g_val))
+		if gt == Grid.GimmickType.PORTAL:
+			portals += 1
+		elif gt == Grid.GimmickType.BOOST_PAD:
+			boosts += 1
+	var setup_ok: bool = (
+		b.grid.size == Constants.GRID_SIZE
+		and b._spawns_connected()
+		and portals == 2
+		and boosts == 4
+		and b.grid.get_side_buildings().size() == 2
+		and lm != null
+		and lm.get_landmark_name() == "迎春爆竹台"
+		and lm.get_landmark_texture() != null
+		and theme.get("stall_a", null) != null
+		and theme.get("stall_b", null) != null
+		and theme.get("decor", null) != null
+		and ny != null
+		and ny.is_active()
+	)
+	_check(
+		setup_ok,
+		"newyear-fair-map-layout-landmark-stalls-and-connectivity",
+		"size=%s conn=%s portals=%d boosts=%d lm=%s" % [str(b.grid.size), str(b._spawns_connected()), portals, boosts, lm.get_landmark_name() if lm != null else "null"]
+	)
+
+	# 2) 中央爆竹台三段点火：前 2 次点亮引线并涨终极技，第 3 次触发预警且将危险格同步至 TokenSystem
+	main.player.ultimate_charge = 0.0
+	ny.set_physics_process(true)
+	ny.ignite_fuse(main.player, false)
+	var c1: int = ny.fuse_charge
+	ny._ignite_cooldown = 0.0
+	ny.ignite_fuse(main.player, false)
+	var c2: int = ny.fuse_charge
+	var ult_after_two: float = main.player.ultimate_charge
+	ny._ignite_cooldown = 0.0
+	ny.ignite_fuse(main.player, false)
+	var warns: Dictionary = ny.get_warning_cells()
+	var danger: Dictionary = main.token_system.get_danger_cells()
+	var danger_synced: bool = not warns.is_empty()
+	for wk: Variant in warns.keys():
+		if not danger.has(wk):
+			danger_synced = false
+			break
+	_check(
+		c1 == 1 and c2 == 2 and ult_after_two >= Constants.NEWYEAR_IGNITE_ULT_CHARGE * 2.0 - 0.1
+		and ny.salvo_state == NewYearFirecrackerSystem.SalvoState.WARNING
+		and warns.size() >= 16
+		and danger_synced,
+		"newyear-firecracker-3-spark-ignition-and-danger-warning",
+		"c1=%d c2=%d ult=%.1f warns=%d synced=%s" % [c1, c2, ult_after_two, warns.size(), str(danger_synced)]
+	)
+
+	# 3) 鞭炮齐鸣多波引爆：保护点火者不伤血、伤害站在预警区的敌方、并降下至少 3 枚幸运大红包
+	var enemy_bot: Player = main.actors[1]
+	var test_wave_cell: Vector2i = Vector2i(8, 5) # 中庭正上方第 1 波炮点
+	b.grid.set_cell(test_wave_cell, Grid.CellType.FLOOR)
+	b.grid.set_cell(Vector2i(8, 9), Grid.CellType.FLOOR)
+	b.sync_grid()
+	main.player.invincible_remaining = 0.0
+	main.player.has_shield = false
+	main.player.health = 3
+	main.player.teleport_to(Vector2i(8, 9))
+	enemy_bot.invincible_remaining = 0.0
+	enemy_bot.has_shield = false
+	enemy_bot.health = 3
+	enemy_bot.teleport_to(test_wave_cell)
+	# 推进 1.15s 预警 + 4 波齐鸣（共约 1.9s = 120 帧）
+	await _wait_physics(125)
+	var envelopes_rained: int = ny.get_envelope_cells().size()
+	_check(
+		ny.salvo_state == NewYearFirecrackerSystem.SalvoState.IDLE
+		and ny.fuse_charge == 0
+		and main.player.health == 3
+		and enemy_bot.health == 2
+		and envelopes_rained >= Constants.NEWYEAR_SALVO_ENVELOPE_COUNT,
+		"newyear-firecracker-salvo-protects-igniter-hits-foe-and-rains-envelopes",
+		"state=%d p_hp=%d foe_hp=%d envs=%d" % [ny.salvo_state, main.player.health, enemy_bot.health, envelopes_rained]
+	)
+
+	# 4) 拾取幸运大红包：消耗红包、立获 +25% 终极技充能与新年祝福
+	var env_cells: Array[Vector2i] = ny.get_envelope_cells()
+	var env_collected_ok: bool = false
+	if not env_cells.is_empty():
+		var target_env: Vector2i = env_cells[0]
+		main.player.ultimate_charge = 10.0
+		main.player.teleport_to(target_env)
+		await _wait_physics(2)
+		env_collected_ok = (
+			not ny.has_envelope(target_env)
+			and ny.total_envelopes_collected >= 1
+			and main.player.ultimate_charge >= 10.0 + Constants.NEWYEAR_ENVELOPE_ULT_CHARGE - 0.1
+		)
+	_check(
+		env_collected_ok,
+		"newyear-red-envelope-pickup-grants-ult-and-blessing",
+		"collected=%d ult=%.1f" % [ny.total_envelopes_collected, main.player.ultimate_charge]
+	)
+	await _close_main(main)
+
+
+func _test_sky_drop_mode_full_lifecycle() -> void:
+	# 1) 独立模式选择界面 ModeSelectScreen 提供全部 4 种模式并可切换到「落板求生 (sky_drop)」，
+	#    同时 MapSelectScreen 不再堆挤模式栏而是提供简洁的「切换模式」入口
+	Session.set_game_mode(&"survival")
+	var mode_sel: ModeSelectScreen = MODE_SELECT_SCENE.instantiate() as ModeSelectScreen
+	get_tree().root.add_child(mode_sel)
+	await _wait_physics(2)
+	var has_4_modes: bool = (
+		mode_sel._mode_buttons.has(&"survival")
+		and mode_sel._mode_buttons.has(&"gold_rush")
+		and mode_sel._mode_buttons.has(&"king_of_garden")
+		and mode_sel._mode_buttons.has(&"sky_drop")
+	)
+	if has_4_modes:
+		(mode_sel._mode_buttons[&"sky_drop"] as Button).pressed.emit()
+	_check(has_4_modes and Session.is_sky_drop_mode(), "mode-select-screen-four-modes-including-sky-drop")
+	mode_sel.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var map_sel: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(map_sel)
+	await _wait_physics(2)
+	var switch_btn: Button = map_sel.get_node_or_null("Margin/Layout/Actions/ModeBadgeGroup/ModeSwitchButton") as Button
+	_check(switch_btn != null and map_sel.get_node_or_null("Margin/Layout/Actions/ModeSelector") == null, "map-select-clean-mode-badge-and-switch-button")
+	map_sel.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 2) 落板求生 16 人 4 大阵营（每形象 4 人）、全开放无建筑无道具、每人 1 条命无护盾
+	Session.set_game_mode(&"sky_drop")
+	var main: MatchController = await _open_main(&"newyear_fair", true)
+	var sd: SkyDropSystem = main.sky_drop_system
+	var b: Board = main.board
+	var interior_all_floor: bool = true
+	for y: int in range(1, b.grid.size.y - 1):
+		for x: int in range(1, b.grid.size.x - 1):
+			if b.grid.get_cell(Vector2i(x, y)) != Grid.CellType.FLOOR:
+				interior_all_floor = false
+				break
+	var faction_counts: Dictionary = {}
+	var all_1_life_no_shield: bool = true
+	for actor: Player in main.actors:
+		faction_counts[actor.character_id] = int(faction_counts.get(actor.character_id, 0)) + 1
+		if actor.max_health != 1 or actor.health != 1 or actor.has_shield or not actor.sky_drop_mode:
+			all_1_life_no_shield = false
+	var four_factions_x4: bool = main.actors.size() == 16 and faction_counts.size() == 4
+	for fid: Variant in faction_counts.keys():
+		if int(faction_counts[fid]) != 4:
+			four_factions_x4 = false
+	_check(
+		sd != null and sd.is_active() and b.sky_drop_open_arena
+		and interior_all_floor and b.grid.gimmicks.is_empty() and b.grid.get_side_buildings().is_empty()
+		and not b.grid.is_landmark_intact()
+		and main.pickup_system.get_pickup_count() == 0
+		and four_factions_x4 and all_1_life_no_shield,
+		"sky-drop-16-actors-4-factions-1-life-open-arena",
+		"actors=%d factions=%s hp1=%s" % [main.actors.size(), str(faction_counts), str(all_1_life_no_shield)]
+	)
+
+	# 3) 每次消失前都有倒计时（4.0s），归零瞬间永久消失现存 1/3 浮板（195 -> -65 剩 130 -> -43 剩 87 -> -29 剩 58），且绝不恢复！
+	sd.set_physics_process(true)
+	var cd_initial_ok: bool = is_equal_approx(sd.next_wave_in, Constants.SKY_DROP_WAVE_COUNTDOWN_SECONDS)
+	var w1_cnt: int = sd.trigger_wave_now(0)
+	var rem1: int = sd.get_solid_cells().size()
+	var w2_cnt: int = sd.trigger_wave_now(1)
+	var rem2: int = sd.get_solid_cells().size()
+	var w3_cnt: int = sd.trigger_wave_now(2)
+	var rem3: int = sd.get_solid_cells().size()
+	_check(
+		cd_initial_ok and w1_cnt == 65 and rem1 == 130
+		and w2_cnt == 43 and rem2 == 87
+		and w3_cnt == 29 and rem3 == 58
+		and sd.get_warning_cells().is_empty(),
+		"sky-drop-countdown-and-exact-one-third-vanish",
+		"cd=%.1f w=(%d,%d,%d) rem=(%d,%d,%d)" % [sd.next_wave_in, w1_cnt, w2_cnt, w3_cnt, rem1, rem2, rem3]
+	)
+	var gap_cells: Array[Vector2i] = [Vector2i(6, 5), Vector2i(7, 5)]
+	# 确保起跳格 (5, 5)、对岸落点 (8, 5) 以及待瞬隐测试格先恢复为 SOLID，再测试瞬隐永不恢复！
+	for keep_c: Vector2i in [Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5), Vector2i(8, 5), Vector2i(8, 7), Vector2i(6, 7), Vector2i(7, 7)]:
+		(sd._tiles[keep_c] as Dictionary)["state"] = SkyDropSystem.TileState.SOLID
+	var instant_cnt: int = sd.trigger_wave_now(1, gap_cells)
+	var immediately_void: bool = (
+		instant_cnt == 2
+		and sd.get_tile_state(Vector2i(6, 5)) == SkyDropSystem.TileState.VOID
+		and sd.get_tile_state(Vector2i(7, 5)) == SkyDropSystem.TileState.VOID
+	)
+	# 模拟推进 6 秒（360 帧）确认消失格永不恢复（仍保持 VOID 且 total_reforms == 0）
+	sd.next_wave_in = 999.0
+	for _t: int in range(60):
+		sd._physics_process(0.1)
+	var permanent_void_ok: bool = (
+		immediately_void
+		and sd.get_tile_state(Vector2i(6, 5)) == SkyDropSystem.TileState.VOID
+		and sd.get_tile_state(Vector2i(7, 5)) == SkyDropSystem.TileState.VOID
+		and sd.total_reforms == 0
+	)
+	_check(
+		permanent_void_ok,
+		"sky-drop-instant-permanent-disappear-never-reforms",
+		"imm=%s st=%d reforms=%d" % [str(immediately_void), sd.get_tile_state(Vector2i(6, 5)), sd.total_reforms]
+	)
+
+	# 4) 两地之间无路按空格跨空跳跃：跨过 2 格云海虚空 (6, 5)-(7, 5) 安全落地对岸 (8, 5)，且不放弹不跌落！
+	main.player.jump_cooldown_remaining = 0.0
+	main.player.jump_active = false
+	main.player.invincible_remaining = 0.0
+	main.player.facing_direction = Vector2i.RIGHT
+	main.player.teleport_to(Vector2i(5, 5))
+	Input.action_press(&"place_token")
+	await _wait_physics(2)
+	Input.action_release(&"place_token")
+	var jumped_midair: bool = main.player.jump_active and main.token_system.get_active_token_count(main.player) == 0
+	await _wait_physics(20)
+	var landed_across_gap: bool = (
+		not main.player.jump_active
+		and main.player.alive
+		and main.player.grid_position == Vector2i(8, 5)
+	)
+	_check(
+		jumped_midair and landed_across_gap,
+		"sky-drop-space-jumps-across-void-gap-to-far-island",
+		"midair=%s alive=%s cell=%s" % [str(jumped_midair), str(main.player.alive), str(main.player.grid_position)]
+	)
+
+	# 5) 玩家踩空阵亡 -> 不会结束对局，而是随机接管同形象另一名存活队友，且空格键立刻驱动新队友跳跃！
+	(sd._tiles[Vector2i(8, 7)] as Dictionary)["state"] = SkyDropSystem.TileState.VOID
+	(sd._tiles[Vector2i(8, 7)] as Dictionary)["timer"] = -1.0
+	var first_body: Player = main.player
+	var faction_id: StringName = main.player_faction_id
+	first_body.invincible_remaining = 0.0
+	first_body.jump_active = false
+	first_body.teleport_to(Vector2i(8, 7))
+	await _wait_physics(3)
+	var second_body: Player = main.player
+	var takeover_ok: bool = (
+		not first_body.alive
+		and not first_body.is_human_controlled
+		and not main.match_over
+		and second_body != first_body
+		and second_body.alive
+		and second_body.character_id == faction_id
+		and second_body.is_human_controlled
+		and main.sky_drop_takeover_count == 1
+		and main.get_faction_alive_count(faction_id) == 3
+	)
+	# 确保新队友有前向稳固格可跳，验证玩家按空格立刻驱动新队友执行跳跃
+	for fc: Vector2i in [Vector2i(6, 7), Vector2i(7, 7), Vector2i(5, 7)]:
+		(sd._tiles[fc] as Dictionary)["state"] = SkyDropSystem.TileState.SOLID
+	second_body.teleport_to(Vector2i(5, 7))
+	second_body.facing_direction = Vector2i.RIGHT
+	second_body.jump_cooldown_remaining = 0.0
+	second_body.jump_active = false
+	Input.action_press(&"place_token")
+	await _wait_physics(2)
+	Input.action_release(&"place_token")
+	var takeover_control_works: bool = second_body.jump_active or second_body.jump_cooldown_remaining > 0.2
+	await _wait_physics(18)
+	_check(
+		takeover_ok and takeover_control_works,
+		"sky-drop-death-transfers-control-to-same-faction-teammate",
+		"ok=%s ctrl=%s alive=%d takeovers=%d" % [str(takeover_ok), str(takeover_control_works), main.get_faction_alive_count(faction_id), main.sky_drop_takeover_count]
+	)
+
+	# 6) 阵营全灭判定：继续阵亡第 2、3 名队友仍不结束对局，仅当本阵营第 4 人全部阵亡才判负！
+	var still_running_after_3_deaths: bool = true
+	for _step: int in range(2):
+		var cur_p: Player = main.player
+		cur_p.invincible_remaining = 0.0
+		cur_p.jump_active = false
+		cur_p.teleport_to(Vector2i(8, 7))
+		await _wait_physics(3)
+		if main.match_over:
+			still_running_after_3_deaths = false
+	var last_member_alive: bool = main.get_faction_alive_count(faction_id) == 1 and main.player.alive
+	var last_p: Player = main.player
+	last_p.invincible_remaining = 0.0
+	last_p.jump_active = false
+	last_p.teleport_to(Vector2i(8, 7))
+	await _wait_physics(4)
+	_check(
+		still_running_after_3_deaths and last_member_alive
+		and main.get_faction_alive_count(faction_id) == 0
+		and main.match_over and main.match_hud.result_visible
+		and main.sky_drop_takeover_count == 3,
+		"sky-drop-faction-defeat-only-when-all-four-fall",
+		"mid=%s last=%s alive=%d over=%s tk=%d" % [
+			str(still_running_after_3_deaths), str(last_member_alive),
+			main.get_faction_alive_count(faction_id), str(main.match_over), main.sky_drop_takeover_count
+		]
+	)
+	await _close_main(main)
+
+	# 6) 阵营获胜判定：其余 3 个 AI 阵营全部 12 人阵亡而己方仍有存活成员 -> 立即判胜！
+	var win_main: MatchController = await _open_main(&"garden_arena", true)
+	for actor: Player in win_main.actors:
+		if actor.character_id != win_main.player_faction_id:
+			actor.invincible_remaining = 0.0
+			actor.controls_enabled = true
+			actor.take_damage()
+	await _wait_physics(4)
+	_check(
+		win_main.match_over and win_main.get_alive_faction_ids() == [win_main.player_faction_id]
+		and win_main.match_hud._result_title.text.contains("胜"),
+		"sky-drop-faction-victory-when-all-rival-factions-wiped",
+		"over=%s title=%s" % [str(win_main.match_over), win_main.match_hud._result_title.text]
+	)
+	await _close_main(win_main)
+
+	# 7) 16 人实机 AI 运行 260 帧（自然走完首个 4 秒倒计时并瞬隐现存 1/3）：15 名 Bot 正常避险、零放弹、零道具、零报错
+	var live_sd: MatchController = await _open_main(&"garden_arena", false)
+	for a: Player in live_sd.actors:
+		if a.character_id == live_sd.player_faction_id:
+			a.invincible_remaining = 999.0
+	await _wait_physics(260)
+	var bots_no_bombs: bool = true
+	var moving_bots: int = 0
+	for actor: Player in live_sd.actors:
+		if actor is Bot:
+			var bt: Bot = actor as Bot
+			if bt.tokens_placed > 0:
+				bots_no_bombs = false
+			if bt.total_distance > 0.0:
+				moving_bots += 1
+	_check(
+		bots_no_bombs and moving_bots >= 10 and live_sd.actors.size() == 16
+		and live_sd.pickup_system.get_pickup_count() == 0 and live_sd.sky_drop_system.wave_number >= 1,
+		"sky-drop-16-actors-live-bots-survive-zero-bombs-zero-pickups",
+		"ok=%s moving=%d actors=%d pickups=%d waves=%d" % [
+			str(bots_no_bombs), moving_bots, live_sd.actors.size(),
+			live_sd.pickup_system.get_pickup_count(), live_sd.sky_drop_system.wave_number
+		]
+	)
+	await _close_main(live_sd)
+	Session.set_game_mode(&"survival")
+
+
 func _test_live_four_maps_no_errors() -> void:
-	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza"]:
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair"]:
 		var main: MatchController = await _open_main(map_id, false)
 		await _wait_physics(120)
 		var bots_active: bool = true

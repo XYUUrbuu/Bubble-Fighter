@@ -1,6 +1,7 @@
 class_name MapSelectScreen
 extends Control
 
+const MODE_SELECT_SCENE_PATH: String = "res://scenes/screens/mode_select_screen.tscn"
 const CHARACTER_SCENE_PATH: String = "res://scenes/screens/character_select_screen.tscn"
 const MATCH_SCENE_PATH: String = "res://scenes/main.tscn"
 
@@ -9,17 +10,19 @@ const MAP_IDS: Array[StringName] = [
 	&"rose_corridor",
 	&"terraced_nursery",
 	&"starleaf_plaza",
+	&"newyear_fair",
 ]
 
-const INK: Color = Color(0.12, 0.27, 0.2)
-const MUTED_INK: Color = Color(0.42, 0.5, 0.43)
-const CREAM: Color = Color(1.0, 0.985, 0.945)
-const CARD_IDLE: Color = Color(0.925, 0.945, 0.895)
-const GRASS: Color = Color(0.69, 0.82, 0.46)
-const GRASS_HOVER: Color = Color(0.78, 0.88, 0.58)
-const BUTTON_DEEP: Color = Color(0.075, 0.22, 0.18)
-const BUTTON_DEEP_HOVER: Color = Color(0.16, 0.34, 0.27)
-const BUTTON_DEEP_PRESSED: Color = Color(0.05, 0.16, 0.13)
+const INK: Color = Color(1.0, 0.98, 0.93, 1.0)
+const TEXT_BRIGHT: Color = Color(0.18, 0.14, 0.11, 1.0)
+const TEXT_MINT: Color = Color(0.38, 0.32, 0.27, 1.0)
+const TEXT_MUTED: Color = Color(0.48, 0.42, 0.36, 1.0)
+const CARD_CREAM: Color = Color(1.0, 0.992, 0.972, 0.96)
+const CARD_BORDER_IDLE: Color = Color(0.86, 0.79, 0.67, 0.92)
+const CTA_BURGUNDY: Color = Color(0.71, 0.27, 0.21, 1.0)
+const CTA_BURGUNDY_HOVER: Color = Color(0.80, 0.33, 0.25, 1.0)
+const GRASS: Color = Color(0.32, 0.68, 0.42, 1.0)
+const GRASS_HOVER: Color = Color(0.40, 0.76, 0.50, 1.0)
 
 const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 
@@ -31,11 +34,20 @@ const FEATURE_ICONS: Dictionary = {
 	MapPreview.STONE_FEATURE: preload("res://art/ui/ui_icon_stone.png"),
 }
 
+const MAP_THEME_COLORS: Dictionary = {
+	&"garden_arena": [Color(0.38, 0.92, 0.56), Color(0.24, 0.78, 0.84)],
+	&"rose_corridor": [Color(0.95, 0.44, 0.68), Color(0.66, 0.36, 0.92)],
+	&"terraced_nursery": [Color(0.30, 0.88, 0.78), Color(0.56, 0.92, 0.46)],
+	&"starleaf_plaza": [Color(0.48, 0.66, 0.98), Color(0.78, 0.54, 0.98)],
+	&"newyear_fair": [Color(0.92, 0.28, 0.22), Color(0.98, 0.74, 0.22)],
+}
+
 @onready var _cards: Dictionary = {
 	&"garden_arena": %MapCard_garden_arena,
 	&"rose_corridor": %MapCard_rose_corridor,
 	&"terraced_nursery": %MapCard_terraced_nursery,
 	&"starleaf_plaza": %MapCard_starleaf_plaza,
+	&"newyear_fair": %MapCard_newyear_fair,
 }
 @onready var _character_name: Label = %CharacterName
 @onready var _character_portrait: TextureRect = %CharacterPortrait
@@ -45,40 +57,76 @@ const FEATURE_ICONS: Dictionary = {
 var _selected_id: StringName = &""
 var _navigating: bool = false
 var _difficulty_buttons: Dictionary = {}
-var _mode_buttons: Dictionary = {}
+var _mode_switch_button: Button = null
+var _card_holos: Dictionary = {}
+var _card_previews: Dictionary = {}
+var _backdrop: PastelGardenBackdrop = null
+var _start_hovered: bool = false
 
 
 func _ready() -> void:
 	_mount_backdrop()
 	_build_cards()
 	_selected_id = _initial_selection()
-	_refresh_cards()
+	_refresh_cards(false)
 	_refresh_character()
 	_build_difficulty_selector()
-	_build_mode_selector()
+	_build_mode_badge()
 	_apply_random_layout_hint()
 	_style_buttons()
 	_back_button.pressed.connect(_on_back_pressed)
 	_start_button.pressed.connect(_on_start_pressed)
 	_back_button.mouse_entered.connect(_play_hover)
-	_start_button.mouse_entered.connect(_play_hover)
+	_start_button.mouse_entered.connect(func() -> void:
+		_start_hovered = true
+		_play_hover()
+	)
+	_start_button.mouse_exited.connect(func() -> void: _start_hovered = false)
+
+
+func _process(delta: float) -> void:
+	_start_button.pivot_offset = _start_button.size * 0.5
+	_start_button.scale = _start_button.scale.lerp(
+		Vector2(1.04, 1.04) if _start_hovered else Vector2.ONE,
+		clampf(delta * 10.0, 0.0, 1.0),
+	)
 
 
 func _mount_backdrop() -> void:
-	var backdrop := PastelGardenBackdrop.new()
-	backdrop.name = "PastelGardenBackdrop"
-	add_child(backdrop)
-	move_child(backdrop, 3)
+	for legacy_name: String in ["Background", "GreenBlobTopRight", "GreenBlobBottomLeft"]:
+		var legacy: Control = get_node_or_null(legacy_name) as Control
+		if legacy != null:
+			legacy.visible = false
+
+	_backdrop = PastelGardenBackdrop.new()
+	_backdrop.name = "PastelGardenBackdrop"
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
+
 	var title: Label = get_node_or_null("Margin/Layout/Header/HeaderRow/TitleLabel") as Label
 	if title != null:
-		title.add_theme_color_override("font_shadow_color", Color(0.62, 0.78, 0.44, 0.34))
-		title.add_theme_constant_override("shadow_offset_y", 3)
+		title.add_theme_color_override("font_color", Color(0.11, 0.31, 0.21, 1.0))
+		title.add_theme_color_override("font_shadow_color", Color(1.0, 0.99, 0.94, 0.85))
+		title.add_theme_constant_override("shadow_offset_y", 2)
+
+	var role_caption: Label = get_node_or_null("Margin/Layout/Header/HeaderRow/CharacterBlock/RoleCaption") as Label
+	if role_caption != null:
+		role_caption.text = "✦ 所属阵营 (4人)" if Session.is_sky_drop_mode() else "✦ 出战伙伴"
+		role_caption.add_theme_font_override("font", FONT_BOLD)
+		role_caption.add_theme_color_override("font_color", TEXT_MUTED)
 
 
 func _apply_random_layout_hint() -> void:
 	var crumb: Label = get_node_or_null("Margin/Layout/Header/Crumb") as Label
 	if crumb != null:
-		crumb.text = "Token 花园  /  本地对局  ·  ※ 每局障碍物与木箱随机生成，机关位置固定"
+		if Session.is_sky_drop_mode():
+			crumb.text = "✦  TOKEN 花园  /  步骤 3/3 选择场地主题  ·  落板求生 16人4大阵营全开阔浮板  ✦"
+			crumb.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0))
+		else:
+			crumb.text = "✦  TOKEN 花园  /  步骤 3/3 战场部署  ·  对称花园布局，每局木箱随机变化  ✦"
+			crumb.add_theme_color_override("font_color", Color(0.64, 0.34, 0.22, 1.0))
+		crumb.add_theme_font_override("font", FONT_BOLD)
+		crumb.add_theme_font_size_override("font_size", 14)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,6 +136,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_cards() -> void:
+	_card_holos.clear()
+	_card_previews.clear()
 	for id: StringName in MAP_IDS:
 		var card: PanelContainer = _cards.get(id)
 		if card == null:
@@ -100,25 +150,83 @@ func _build_cards() -> void:
 			card.visible = false
 			continue
 
-		card.mouse_entered.connect(_play_hover)
+		var accent: Color = _get_map_accent(id, info)
+
+		card.mouse_entered.connect(_on_card_hover.bind(id, true))
+		card.mouse_exited.connect(_on_card_hover.bind(id, false))
 		card.gui_input.connect(_on_card_gui_input.bind(id))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
+		var preview_holder: PanelContainer = card.get_node("Margin/Body/PreviewHolder") as PanelContainer
+		var holder_style := StyleBoxFlat.new()
+		holder_style.bg_color = Color(0.95, 0.93, 0.87, 0.98)
+		holder_style.set_corner_radius_all(12)
+		holder_style.set_border_width_all(2)
+		holder_style.border_color = Color(0.84, 0.77, 0.65, 0.88)
+		preview_holder.add_theme_stylebox_override("panel", holder_style)
+
 		var preview: MapPreview = card.get_node("Margin/Body/PreviewHolder/Preview")
 		preview.set_map_id(id)
+		_card_previews[id] = preview
 
 		var name_label: Label = card.get_node("Margin/Body/Column/Name")
 		var description_label: Label = card.get_node("Margin/Body/Column/Description")
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.custom_minimum_size = Vector2(72.0, 24.0)
+		selected_label.custom_minimum_size = Vector2(76.0, 24.0)
 		selected_label.add_theme_font_override("font", FONT_BOLD)
 		name_label.text = String(info.get("display_name", String(id)))
+		if id == &"newyear_fair":
+			name_label.text = "新春庙会  ·  ✦ 节日特色新图"
+			name_label.add_theme_color_override("font_color", Color(0.66, 0.14, 0.12, 1.0))
+		else:
+			name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
 		description_label.text = String(info.get("description", ""))
+		description_label.add_theme_color_override("font_color", TEXT_MINT)
 
 		var feature_row: HBoxContainer = card.get_node(
 			"Margin/Body/Column/Footer/FeatureRow"
 		)
 		_populate_feature_row(feature_row, preview)
+
+		# 零位移全息特效层（PRESET_FULL_RECT + MOUSE_FILTER_IGNORE，不影响任何布局矩形）
+		var holo := HoloCardFx.new()
+		holo.name = "HoloCardFx"
+		holo.accent_color = accent
+		card.add_child(holo)
+		_card_holos[id] = holo
+
+
+func _on_card_hover(id: StringName, entered: bool) -> void:
+	var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+	if entered:
+		_play_hover()
+		if holo != null:
+			holo.hovered = true
+		_apply_backdrop_theme(id)
+	else:
+		if holo != null:
+			holo.hovered = false
+		_apply_backdrop_theme(_selected_id)
+
+
+func _get_map_accent(id: StringName, info: Dictionary) -> Color:
+	if MAP_THEME_COLORS.has(id):
+		var pair: Array = MAP_THEME_COLORS[id]
+		return pair[0] as Color
+	var accent_value: Variant = info.get("accent_color")
+	if accent_value is Color:
+		return accent_value as Color
+	return GRASS
+
+
+func _apply_backdrop_theme(id: StringName) -> void:
+	if _backdrop == null:
+		return
+	if MAP_THEME_COLORS.has(id):
+		var pair: Array = MAP_THEME_COLORS[id]
+		_backdrop.set_theme_accent(pair[0] as Color, pair[1] as Color)
+	else:
+		_backdrop.set_theme_accent(GRASS)
 
 
 func _populate_feature_row(row: HBoxContainer, preview: MapPreview) -> void:
@@ -129,13 +237,24 @@ func _populate_feature_row(row: HBoxContainer, preview: MapPreview) -> void:
 		var texture: Texture2D = FEATURE_ICONS.get(feature)
 		if texture == null:
 			continue
+		var badge := PanelContainer.new()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bs := StyleBoxFlat.new()
+		bs.bg_color = Color(0.97, 0.95, 0.90, 0.96)
+		bs.border_color = Color(0.84, 0.77, 0.66, 0.85)
+		bs.set_border_width_all(1)
+		bs.set_corner_radius_all(8)
+		bs.set_content_margin_all(3)
+		badge.add_theme_stylebox_override("panel", bs)
+
 		var icon := TextureRect.new()
 		icon.texture = texture
-		icon.custom_minimum_size = Vector2(32, 32)
+		icon.custom_minimum_size = Vector2(26, 26)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(icon)
+		badge.add_child(icon)
+		row.add_child(badge)
 
 
 func _initial_selection() -> StringName:
@@ -145,23 +264,34 @@ func _initial_selection() -> StringName:
 	return Session.DEFAULT_MAP_ID
 
 
-func _refresh_cards() -> void:
+func _refresh_cards(emit_pulse: bool = true) -> void:
 	for id: StringName in MAP_IDS:
 		var card: PanelContainer = _cards.get(id)
 		if card == null or not card.visible:
 			continue
 
 		var info: Dictionary = MapCatalog.get_map_info(id)
-		var accent: Color = GRASS
-		var accent_value: Variant = info.get("accent_color")
-		if accent_value is Color:
-			accent = accent_value
-
+		var accent: Color = _get_map_accent(id, info)
 		var selected: bool = id == _selected_id
+
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.text = "✓ 已选择" if selected else ""
-		selected_label.add_theme_color_override("font_color", accent.darkened(0.55))
+		selected_label.text = "✦ 已选择" if selected else ""
+		selected_label.add_theme_color_override("font_color", accent.darkened(0.32))
+
+		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
+		if holo != null:
+			holo.active = selected
+			holo.accent_color = accent
+
+		var preview: MapPreview = _card_previews.get(id) as MapPreview
+		if preview != null:
+			preview.set_highlighted(selected)
+
+		if selected and emit_pulse and _backdrop != null:
+			_backdrop.trigger_pulse(card.global_position + card.size * 0.5, accent)
+
+	_apply_backdrop_theme(_selected_id)
 
 
 func _refresh_character() -> void:
@@ -180,7 +310,7 @@ func _refresh_character() -> void:
 	var accent_value: Variant = info.get("accent_color")
 	if accent_value is Color:
 		accent = accent_value
-	_character_name.add_theme_color_override("font_color", accent.darkened(0.55))
+	_character_name.add_theme_color_override("font_color", accent.darkened(0.28))
 
 	var path: String = String(info.get("portrait_select", ""))
 	if path.is_empty():
@@ -203,11 +333,17 @@ func _build_difficulty_selector() -> void:
 	group.add_theme_constant_override("separation", 8)
 	header_row.add_child(group)
 	header_row.move_child(group, 2)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(20.0, 0.0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_row.add_child(gap)
+	header_row.move_child(gap, 3)
 
 	var caption := Label.new()
 	caption.text = "机器人难度"
-	caption.add_theme_font_size_override("font_size", 16)
-	caption.add_theme_color_override("font_color", Color(0.545, 0.576, 0.529, 1.0))
+	caption.add_theme_font_override("font", FONT_BOLD)
+	caption.add_theme_font_size_override("font_size", 15)
+	caption.add_theme_color_override("font_color", TEXT_MUTED)
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	group.add_child(caption)
 
@@ -239,56 +375,96 @@ func _refresh_difficulty_buttons() -> void:
 		if btn == null:
 			continue
 		var active: bool = diff_id == Session.bot_difficulty
-		var bg: Color = GRASS if active else CARD_IDLE
-		var hover_bg: Color = GRASS_HOVER if active else CREAM
-		var fg: Color = INK if active else MUTED_INK
+		var active_col: Color = GRASS if diff_id != &"hard" else CTA_BURGUNDY
+		var bg: Color = active_col if active else CARD_CREAM
+		var hover_bg: Color = active_col.lightened(0.10) if active else Color(0.99, 0.96, 0.90, 1.0)
+		var fg: Color = INK if active else TEXT_BRIGHT
 		btn.add_theme_font_override("font", FONT_BOLD)
-		btn.add_theme_font_size_override("font_size", 16)
+		btn.add_theme_font_size_override("font_size", 15)
 		btn.add_theme_stylebox_override(
 			"normal",
-			_make_pill_style(bg, 10, INK if active else Color(0.76, 0.82, 0.72, 1.0), active),
+			_make_pill_style(bg, 10, active_col.lightened(0.26) if active else CARD_BORDER_IDLE, active, active_col),
 		)
 		btn.add_theme_stylebox_override(
 			"hover",
-			_make_pill_style(hover_bg, 10, INK, active),
+			_make_pill_style(hover_bg, 10, active_col.lightened(0.18), true, active_col),
 		)
 		btn.add_theme_stylebox_override(
 			"pressed",
-			_make_pill_style(GRASS.darkened(0.08), 10, INK, true),
+			_make_pill_style(active_col.darkened(0.10), 10, active_col.lightened(0.20), true, active_col),
 		)
 		btn.add_theme_color_override("font_color", fg)
-		btn.add_theme_color_override("font_hover_color", INK)
+		btn.add_theme_color_override("font_hover_color", INK if active else TEXT_BRIGHT)
 		btn.add_theme_color_override("font_pressed_color", INK)
 
 
-func _build_mode_selector() -> void:
+func _build_mode_badge() -> void:
 	var actions: HBoxContainer = get_node_or_null("Margin/Layout/Actions") as HBoxContainer
 	if actions == null:
 		return
 	var group := HBoxContainer.new()
-	group.name = "ModeSelector"
+	group.name = "ModeBadgeGroup"
 	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	group.add_theme_constant_override("separation", 8)
+	group.add_theme_constant_override("separation", 12)
 
-	var caption := Label.new()
-	caption.text = "对局模式"
-	caption.add_theme_font_override("font", FONT_BOLD)
-	caption.add_theme_font_size_override("font_size", 16)
-	caption.add_theme_color_override("font_color", Color(0.32, 0.42, 0.34, 1.0))
-	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	group.add_child(caption)
+	var mode_id: StringName = Session.game_mode
+	var accent: Color = GRASS
+	if mode_id == &"gold_rush":
+		accent = Color(0.84, 0.58, 0.16)
+	elif mode_id == &"king_of_garden":
+		accent = Color(0.58, 0.34, 0.78)
+	elif mode_id == &"sky_drop":
+		accent = Color(0.20, 0.56, 0.88)
 
-	for mode_id: StringName in Session.VALID_GAME_MODES:
-		var btn := Button.new()
-		btn.name = "ModeButton_" + String(mode_id)
-		btn.text = Session.get_game_mode_label(mode_id)
-		btn.custom_minimum_size = Vector2(118.0, 42.0)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		btn.mouse_entered.connect(_play_hover)
-		btn.pressed.connect(_on_mode_selected.bind(mode_id))
-		group.add_child(btn)
-		_mode_buttons[mode_id] = btn
+	var badge := PanelContainer.new()
+	badge.name = "CurrentModeBadge"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(1.0, 0.992, 0.972, 0.96).lerp(accent, 0.10)
+	bs.border_color = accent
+	bs.set_border_width_all(2)
+	bs.set_corner_radius_all(14)
+	bs.content_margin_left = 16
+	bs.content_margin_right = 16
+	bs.content_margin_top = 8
+	bs.content_margin_bottom = 8
+	badge.add_theme_stylebox_override("panel", bs)
+
+	var badge_lbl := Label.new()
+	var suffix: String = " · 16人4大阵营" if mode_id == &"sky_drop" else ""
+	badge_lbl.text = "✦ 当前模式：%s%s" % [Session.get_game_mode_label(mode_id), suffix]
+	badge_lbl.add_theme_font_override("font", FONT_BOLD)
+	badge_lbl.add_theme_font_size_override("font_size", 15)
+	badge_lbl.add_theme_color_override("font_color", accent.darkened(0.26))
+	badge.add_child(badge_lbl)
+	group.add_child(badge)
+
+	_mode_switch_button = Button.new()
+	_mode_switch_button.name = "ModeSwitchButton"
+	_mode_switch_button.text = "切换模式"
+	_mode_switch_button.custom_minimum_size = Vector2(104.0, 42.0)
+	_mode_switch_button.focus_mode = Control.FOCUS_NONE
+	_mode_switch_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_mode_switch_button.add_theme_font_override("font", FONT_BOLD)
+	_mode_switch_button.add_theme_font_size_override("font_size", 14)
+	_mode_switch_button.add_theme_stylebox_override(
+		"normal",
+		_make_pill_style(CARD_CREAM, 12, CARD_BORDER_IDLE, false, accent)
+	)
+	_mode_switch_button.add_theme_stylebox_override(
+		"hover",
+		_make_pill_style(Color(1.0, 0.99, 0.96, 1.0), 12, accent, true, accent)
+	)
+	_mode_switch_button.add_theme_stylebox_override(
+		"pressed",
+		_make_pill_style(accent, 12, accent.lightened(0.20), true, accent)
+	)
+	_mode_switch_button.add_theme_color_override("font_color", TEXT_BRIGHT)
+	_mode_switch_button.add_theme_color_override("font_hover_color", accent.darkened(0.24))
+	_mode_switch_button.add_theme_color_override("font_pressed_color", INK)
+	_mode_switch_button.mouse_entered.connect(_play_hover)
+	_mode_switch_button.pressed.connect(_on_switch_mode_pressed)
+	group.add_child(_mode_switch_button)
 
 	var right_spacer := Control.new()
 	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -298,89 +474,88 @@ func _build_mode_selector() -> void:
 	var start_idx: int = _start_button.get_index()
 	actions.move_child(group, start_idx)
 	actions.move_child(right_spacer, start_idx + 1)
-	_refresh_mode_buttons()
 
 
-func _on_mode_selected(mode_id: StringName) -> void:
-	if _navigating or Session.game_mode == mode_id:
+func _on_switch_mode_pressed() -> void:
+	if _navigating:
 		return
-	Session.set_game_mode(mode_id)
+	_navigating = true
 	Audio.play_sfx(&"ui_confirm")
-	_refresh_mode_buttons()
-
-
-func _refresh_mode_buttons() -> void:
-	for mode_id: StringName in _mode_buttons.keys():
-		var btn: Button = _mode_buttons[mode_id] as Button
-		if btn == null:
-			continue
-		var active: bool = mode_id == Session.game_mode
-		var active_col: Color = Color(0.95, 0.78, 0.34) if mode_id == &"gold_rush" else GRASS
-		var bg: Color = active_col if active else CARD_IDLE
-		var hover_bg: Color = active_col.lightened(0.10) if active else CREAM
-		var fg: Color = INK if active else MUTED_INK
-		btn.add_theme_font_override("font", FONT_BOLD)
-		btn.add_theme_font_size_override("font_size", 16)
-		btn.add_theme_stylebox_override(
-			"normal",
-			_make_pill_style(bg, 12, INK if active else Color(0.76, 0.82, 0.72, 1.0), active),
-		)
-		btn.add_theme_stylebox_override(
-			"hover",
-			_make_pill_style(hover_bg, 12, INK, active),
-		)
-		btn.add_theme_stylebox_override(
-			"pressed",
-			_make_pill_style(active_col.darkened(0.08), 12, INK, true),
-		)
-		btn.add_theme_color_override("font_color", fg)
-		btn.add_theme_color_override("font_hover_color", INK)
-		btn.add_theme_color_override("font_pressed_color", INK)
+	_change_scene(MODE_SELECT_SCENE_PATH)
 
 
 func _style_buttons() -> void:
-	_style_button(
-		_back_button, BUTTON_DEEP, BUTTON_DEEP_HOVER, BUTTON_DEEP_PRESSED, CREAM
+	_back_button.text = "←  重选阵营" if Session.is_sky_drop_mode() else "←  重选角色"
+	_back_button.add_theme_font_override("font", FONT_BOLD)
+	_back_button.add_theme_font_size_override("font_size", 19)
+	_back_button.add_theme_stylebox_override(
+		"normal",
+		_make_action_style(CARD_CREAM, CARD_BORDER_IDLE, 20, Color(0.26, 0.20, 0.14, 0.12), 8),
 	)
-	_style_button(_start_button, GRASS, GRASS_HOVER, GRASS.darkened(0.08), INK)
+	_back_button.add_theme_stylebox_override(
+		"hover",
+		_make_action_style(Color(1.0, 0.99, 0.96, 1.0), Color(0.76, 0.52, 0.40, 0.92), 20, Color(0.32, 0.22, 0.14, 0.18), 10),
+	)
+	_back_button.add_theme_stylebox_override(
+		"pressed",
+		_make_action_style(Color(0.95, 0.91, 0.85, 1.0), CARD_BORDER_IDLE, 20, Color(0.20, 0.16, 0.12, 0.10), 4),
+	)
+	_back_button.add_theme_color_override("font_color", TEXT_BRIGHT)
+	_back_button.add_theme_color_override("font_hover_color", CTA_BURGUNDY)
+	_back_button.add_theme_color_override("font_pressed_color", CTA_BURGUNDY)
+
+	_start_button.text = "进入战场  →"
+	_start_button.add_theme_font_override("font", FONT_BOLD)
+	_start_button.add_theme_font_size_override("font_size", 22)
+	_start_button.add_theme_stylebox_override(
+		"normal",
+		_make_action_style(CTA_BURGUNDY, Color(0.96, 0.85, 0.62, 0.96), 24, Color(0.38, 0.14, 0.10, 0.30), 14),
+	)
+	_start_button.add_theme_stylebox_override(
+		"hover",
+		_make_action_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, Color(0.50, 0.20, 0.14, 0.38), 18),
+	)
+	_start_button.add_theme_stylebox_override(
+		"focus",
+		_make_action_style(CTA_BURGUNDY_HOVER, Color(1.0, 0.92, 0.72, 1.0), 24, Color(0.50, 0.20, 0.14, 0.38), 18),
+	)
+	_start_button.add_theme_stylebox_override(
+		"pressed",
+		_make_action_style(CTA_BURGUNDY.darkened(0.12), Color(0.90, 0.76, 0.56, 0.95), 24, Color(0.28, 0.10, 0.08, 0.24), 8),
+	)
+	_start_button.add_theme_color_override("font_color", INK)
+	_start_button.add_theme_color_override("font_hover_color", INK)
+	_start_button.add_theme_color_override("font_focus_color", INK)
+	_start_button.add_theme_color_override("font_pressed_color", INK)
 
 
-func _style_button(
-	button: Button, normal: Color, hover: Color, pressed: Color, font_color: Color
-) -> void:
-	button.add_theme_font_override("font", FONT_BOLD)
-	button.add_theme_font_size_override("font_size", 22)
-	button.add_theme_stylebox_override("normal", _make_round_style(normal, 14))
-	button.add_theme_stylebox_override("hover", _make_round_style(hover, 14))
-	button.add_theme_stylebox_override("pressed", _make_round_style(pressed, 14))
-	button.add_theme_stylebox_override("focus", _make_round_style(hover, 14))
-	button.add_theme_color_override("font_color", font_color)
-	button.add_theme_color_override("font_hover_color", font_color)
-	button.add_theme_color_override("font_focus_color", font_color)
-	button.add_theme_color_override("font_pressed_color", font_color)
-
-
-func _make_round_style(color: Color, radius: int) -> StyleBoxFlat:
+func _make_action_style(
+	bg: Color, border: Color, radius: int, shadow_col: Color, shadow_sz: int
+) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = color
+	style.bg_color = bg
 	style.set_corner_radius_all(radius)
 	style.set_border_width_all(2)
-	style.border_color = color.darkened(0.24)
-	style.shadow_color = Color(0.06, 0.16, 0.11, 0.16)
-	style.shadow_size = 6
-	style.shadow_offset = Vector2(0, 3)
+	style.border_color = border
+	style.shadow_color = shadow_col
+	style.shadow_size = shadow_sz
+	style.shadow_offset = Vector2(0, 4)
+	style.anti_aliasing = true
 	return style
 
 
-func _make_pill_style(color: Color, radius: int, border: Color, elevated: bool) -> StyleBoxFlat:
+func _make_pill_style(
+	color: Color, radius: int, border: Color, elevated: bool, glow: Color
+) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = color
 	style.set_corner_radius_all(radius)
 	style.set_border_width_all(2)
 	style.border_color = border
-	style.shadow_color = Color(0.08, 0.18, 0.12, 0.14 if elevated else 0.05)
-	style.shadow_size = 5 if elevated else 2
-	style.shadow_offset = Vector2(0, 2 if elevated else 1)
+	style.shadow_color = Color(glow.r, glow.g, glow.b, 0.26) if elevated else Color(0.24, 0.18, 0.12, 0.10)
+	style.shadow_size = 8 if elevated else 3
+	style.shadow_offset = Vector2(0, 3 if elevated else 1)
+	style.anti_aliasing = true
 	return style
 
 
@@ -389,17 +564,18 @@ func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
 	style.set_corner_radius_all(20)
 	# 选中与未选中保持完全一致的边框宽度，确保切换地图时介绍框与文字位置、换行零变化。
 	style.set_border_width_all(3)
+	style.anti_aliasing = true
 	if selected:
-		style.bg_color = accent.lerp(CREAM, 0.72)
-		style.border_color = INK
-		style.shadow_color = Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 0.24)
-		style.shadow_size = 10
+		style.bg_color = Color(1.0, 0.996, 0.982, 0.99).lerp(accent, 0.06)
+		style.border_color = accent.darkened(0.12)
+		style.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
+		style.shadow_size = 16
 		style.shadow_offset = Vector2(0, 5)
 	else:
-		style.bg_color = Color(0.985, 0.975, 0.945, 0.95)
-		style.border_color = Color(0.80, 0.85, 0.76, 1.0)
-		style.shadow_color = Color(0.08, 0.18, 0.12, 0.09)
-		style.shadow_size = 4
+		style.bg_color = CARD_CREAM
+		style.border_color = CARD_BORDER_IDLE
+		style.shadow_color = Color(0.26, 0.20, 0.14, 0.10)
+		style.shadow_size = 6
 		style.shadow_offset = Vector2(0, 2)
 	return style
 
@@ -416,7 +592,7 @@ func _select_map(id: StringName) -> void:
 		return
 	_selected_id = id
 	Audio.play_sfx(&"ui_confirm")
-	_refresh_cards()
+	_refresh_cards(true)
 
 
 func _on_back_pressed() -> void:
