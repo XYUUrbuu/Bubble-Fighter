@@ -24,6 +24,7 @@ var _gold_rush: GoldRushSystem = null
 var _king_system: KingOfGardenSystem = null
 var _market_stalls: MarketStallSystem = null
 var _newyear_system: NewYearFirecrackerSystem = null
+var _christmas_system: ChristmasTownSystem = null
 var _sky_drop: SkyDropSystem = null
 var _configured: bool = false
 var _decision_remaining: float = 0.0
@@ -82,6 +83,10 @@ func set_market_stall_system(stalls: MarketStallSystem) -> void:
 
 func set_newyear_firecracker_system(newyear_sys: NewYearFirecrackerSystem) -> void:
 	_newyear_system = newyear_sys
+
+
+func set_christmas_town_system(christmas_sys: ChristmasTownSystem) -> void:
+	_christmas_system = christmas_sys
 
 
 func set_sky_drop_system(sky_drop: SkyDropSystem) -> void:
@@ -217,12 +222,16 @@ func _decide(danger: Dictionary) -> void:
 					_path = zpath
 					return
 
-	if _pickups != null or (_gold_rush != null and _gold_rush.is_active()) or _market_stalls != null or (_newyear_system != null and _newyear_system.is_active()):
+	if _pickups != null or (_gold_rush != null and _gold_rush.is_active()) or _market_stalls != null or (_newyear_system != null and _newyear_system.is_active()) or (_christmas_system != null and _christmas_system.is_active()):
 		var pickup_goals: Dictionary = {}
 		if _newyear_system != null and _newyear_system.is_active():
 			for env_cell: Vector2i in _newyear_system.get_envelope_cells():
 				if _can_enter(env_cell, danger):
 					pickup_goals[env_cell] = true
+		if _christmas_system != null and _christmas_system.is_active():
+			for gift_cell: Vector2i in _christmas_system.get_gift_cells():
+				if _can_enter(gift_cell, danger):
+					pickup_goals[gift_cell] = true
 		if _gold_rush != null and _gold_rush.is_active():
 			for coin_cell: Vector2i in _gold_rush.get_coin_cells():
 				if _can_enter(coin_cell, danger):

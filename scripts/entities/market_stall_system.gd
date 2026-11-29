@@ -12,6 +12,7 @@ const THEME_SHOP_NAMES: Dictionary = {
 	&"nursery": ["嫩芽玻璃亭", "花露育苗铺"],
 	&"starleaf": ["星叶祈愿亭", "微光星茶铺"],
 	&"newyear": ["冰糖葫芦铺", "年糕灯笼坊"],
+	&"christmas": ["热可可小屋", "姜饼糖果铺"],
 }
 
 var _board: Board = null

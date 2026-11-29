@@ -14,6 +14,7 @@ const VALID_MAP_IDS: Array[StringName] = [
 	&"terraced_nursery",
 	&"starleaf_plaza",
 	&"newyear_fair",
+	&"christmas_town",
 ]
 const VALID_BOT_DIFFICULTIES: Array[StringName] = [
 	&"easy",

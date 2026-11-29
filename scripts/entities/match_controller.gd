@@ -39,6 +39,7 @@ var garden_event_system: GardenEventSystem = null
 var center_landmark_system: CenterLandmarkSystem = null
 var market_stall_system: MarketStallSystem = null
 var newyear_firecracker_system: NewYearFirecrackerSystem = null
+var christmas_town_system: ChristmasTownSystem = null
 var gold_rush_system: GoldRushSystem = null
 var king_of_garden_system: KingOfGardenSystem = null
 var sky_drop_system: SkyDropSystem = null
@@ -144,10 +145,18 @@ func _ready() -> void:
 	newyear_firecracker_system = NewYearFirecrackerSystem.new()
 	newyear_firecracker_system.name = "NewYearFirecrackerSystem"
 	add_child(newyear_firecracker_system)
+	christmas_town_system = ChristmasTownSystem.new()
+	christmas_town_system.name = "ChristmasTownSystem"
+	add_child(christmas_town_system)
 	if not sky_drop_mode:
 		newyear_firecracker_system.setup(board, token_system, pickup_system, actors, gold_rush_system, king_of_garden_system)
 		newyear_firecracker_system.salvo_started.connect(_on_newyear_salvo_started)
 		newyear_firecracker_system.salvo_wave_detonated.connect(_on_newyear_salvo_wave)
+		christmas_town_system.setup(board, token_system, pickup_system, actors, gold_rush_system, king_of_garden_system)
+		christmas_town_system.sleigh_flyover_started.connect(_on_christmas_sleigh_started)
+		christmas_town_system.snowball_avalanche_started.connect(_on_christmas_snowball_avalanche)
+		for actor: Player in actors:
+			actor.set_christmas_town_system_ref(christmas_town_system)
 	if sky_drop_mode and board.grid != null:
 		_place_sky_drop_squads()
 	elif board.grid == null or board.grid.spawn_points.size() < 4:
@@ -176,6 +185,7 @@ func _ready() -> void:
 		bot_unit.configure_ai(actors, pickup_system, seed_rng.randi())
 		bot_unit.set_market_stall_system(market_stall_system)
 		bot_unit.set_newyear_firecracker_system(newyear_firecracker_system)
+		bot_unit.set_christmas_town_system(christmas_town_system)
 		if gold_rush_system != null:
 			bot_unit.set_gold_rush_system(gold_rush_system)
 		if king_of_garden_system != null:
@@ -522,6 +532,12 @@ func _get_extra_danger_cells() -> Dictionary:
 			var t: float = float(ny_warn[k])
 			if not combined.has(k) or t < float(combined[k]):
 				combined[k] = t
+	if christmas_town_system != null and christmas_town_system.is_active():
+		var cm_warn: Dictionary = christmas_town_system.get_warning_cells()
+		for k: Variant in cm_warn.keys():
+			var t: float = float(cm_warn[k])
+			if not combined.has(k) or t < float(combined[k]):
+				combined[k] = t
 	if sky_drop_system != null and sky_drop_system.is_active():
 		var sd_warn: Dictionary = sky_drop_system.get_warning_cells()
 		for k: Variant in sd_warn.keys():
@@ -552,6 +568,21 @@ func _on_newyear_salvo_started(_igniter: Player, _total_cells: int) -> void:
 func _on_newyear_salvo_wave(_cells: Array[Vector2i]) -> void:
 	if not match_over:
 		_trigger_shake(3.0, 0.14)
+
+
+func _on_christmas_sleigh_started(_gift_count: int) -> void:
+	if match_over:
+		return
+	if match_hud != null:
+		match_hud.show_event_banner("圣诞老人雪橇飞过！抢先站位空中接礼盒！", Color(0.20, 0.56, 0.86, 0.96))
+
+
+func _on_christmas_snowball_avalanche(_caster: Player, _snowball_count: int) -> void:
+	if match_over:
+		return
+	if match_hud != null:
+		match_hud.show_event_banner("星愿圣诞树点亮！四向巨型滚雪球出击！", Color(0.18, 0.52, 0.84, 0.96))
+	_trigger_shake(4.0, 0.22)
 
 
 func _physics_process(delta: float) -> void:
@@ -664,6 +695,8 @@ func end_match(result: int) -> void:
 		market_stall_system.stop()
 	if newyear_firecracker_system != null:
 		newyear_firecracker_system.stop()
+	if christmas_town_system != null:
+		christmas_town_system.stop()
 	if gold_rush_system != null:
 		gold_rush_system.stop()
 	if king_of_garden_system != null:

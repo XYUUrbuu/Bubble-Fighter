@@ -156,13 +156,16 @@ func _draw() -> void:
 			)
 			var in_plaza: bool = absi(x - center_cell.x) <= plaza_half and absi(y - center_cell.y) <= plaza_half
 			var on_cross: bool = (x == center_cell.x or y == center_cell.y) and x > 0 and x < _grid.size.x - 1 and y > 0 and y < _grid.size.y - 1
+			var floor_texture: Texture2D = floor_a if (x + y) % 2 == 0 else floor_b
 			if floor_set == &"grass" and (in_plaza or on_cross):
 				var p_tex: Texture2D = STONE_A if (x + y) % 2 == 0 else STONE_B
 				draw_texture_rect(p_tex, cell_rect, false, path_tint)
 			else:
-				var floor_texture: Texture2D = floor_a if (x + y) % 2 == 0 else floor_b
 				var c_tint: Color = floor_tint.lerp(path_tint, 0.48) if (in_plaza or on_cross) else floor_tint
 				draw_texture_rect(floor_texture, cell_rect, false, c_tint)
+			if map_id == &"christmas_town" and Constants.CHRISTMAS_ICE_CELLS.has(cell):
+				draw_rect(cell_rect.grow(-0.5), Color(0.62, 0.88, 1.0, 0.72), true)
+				draw_rect(cell_rect.grow(-0.5), Color(0.92, 0.98, 1.0, 0.82), false, 1.0)
 
 			var in_landmark: bool = absi(x - center_cell.x) <= lm_half and absi(y - center_cell.y) <= lm_half
 			var in_stall: bool = (y == 7 and (x == 3 or x == 4 or x == 12 or x == 13))

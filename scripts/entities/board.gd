@@ -56,6 +56,15 @@ const TILE_THEMES: Dictionary = {
 		"stall_a": preload("res://art/landmarks/stall_newyear.png"),
 		"stall_b": preload("res://art/landmarks/stall_b_newyear.png"),
 	},
+	&"christmas": {
+		"border": preload("res://art/tiles/wall_border_christmas.png"),
+		"pillar": preload("res://art/tiles/wall_pillar_christmas.png"),
+		"decor": preload("res://art/tiles/decor_christmas.png"),
+		"crate": preload("res://art/tiles/crate_christmas.png"),
+		"crate_alt": preload("res://art/tiles/crate_alt_christmas.png"),
+		"stall_a": preload("res://art/landmarks/stall_christmas.png"),
+		"stall_b": preload("res://art/landmarks/stall_b_christmas.png"),
+	},
 }
 const SIDE_BUILDING_LAYOUTS: Array[Dictionary] = [
 	{"origin": Vector2i(3, 7), "size": Vector2i(2, 1), "variant": 0},
@@ -308,6 +317,12 @@ func _randomize_obstacles() -> void:
 				var back: Vector2i = c + Vector2i.UP
 				if _is_interior(back) and not protected_keep.has(back):
 					protected_floor[back] = true
+
+	# 保护圣诞雪镇专属冰面滑道（确保 16 格冰道开局即晶莹畅通，可随时打出冰壶滑弹）。
+	if map_id == &"christmas_town":
+		for ice_c: Vector2i in Constants.CHRISTMAS_ICE_CELLS:
+			if _is_interior(ice_c) and not protected_keep.has(ice_c):
+				protected_floor[ice_c] = true
 
 	# 保留地图原设计中对称规整的内部硬墙石柱与装饰花盆（彻底杜绝杂乱随机柱团）。
 	for y: int in range(1, grid.size.y - 1):
@@ -777,14 +792,33 @@ func _draw_cozy_floor_accent(cell: Vector2i, rect: Rect2, theme_id: StringName) 
 			draw_rect(Rect2(3.2, 2.0, 3.8, 2.4), Color(1.0, 0.80, 0.26, 0.54), true)
 			draw_circle(Vector2(-3.4, 3.4), 1.8, Color(1.0, 0.74, 0.80, 0.52))
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		&"christmas":
+			# 晶莹六角小雪花与冬青红果点缀
+			draw_line(pos - Vector2(3.0, 0.0), pos + Vector2(3.0, 0.0), Color(0.64, 0.84, 0.98, 0.65), 1.2, true)
+			draw_line(pos - Vector2(0.0, 3.0), pos + Vector2(0.0, 3.0), Color(0.64, 0.84, 0.98, 0.65), 1.2, true)
+			draw_line(pos - Vector2(2.1, 2.1), pos + Vector2(2.1, 2.1), Color(0.76, 0.90, 1.0, 0.52), 1.0, true)
+			draw_circle(pos + Vector2(4.0, 3.0), 1.5, Color(0.88, 0.28, 0.30, 0.48))
 
 
 func _draw_ambient_motes() -> void:
 	if _ambient_motes == null or grid == null:
 		return
-	# 柔和暖阳斜射光束（让整张地图洋溢午后花园的温馨治愈感）
 	var board_w: float = float(grid.size.x * Constants.TILE_SIZE)
 	var board_h: float = float(grid.size.y * Constants.TILE_SIZE)
+	var theme_id: StringName = StringName(map_info.get("tile_theme", &"garden"))
+	if theme_id == &"christmas":
+		# 圣诞雪镇专属：清柔斜飘雪花与微寒极光光晕
+		var frost_a: float = 0.055 + 0.015 * sin(_visual_time * 1.1)
+		_ambient_motes.draw_rect(Rect2(0.0, 0.0, board_w, board_h), Color(0.80, 0.92, 1.0, frost_a * 0.45), true)
+		for m: Dictionary in _motes:
+			var sx: float = fposmod(float(m["x"]) + sin(_visual_time * 1.6 + float(m["phase"])) * 14.0, board_w)
+			var sy: float = fposmod(float(m["y"]) + _visual_time * 22.0, board_h)
+			var r: float = float(m["r"])
+			var sp := Vector2(sx, sy)
+			_ambient_motes.draw_circle(sp, r * 1.9, Color(0.76, 0.92, 1.0, 0.28))
+			_ambient_motes.draw_circle(sp, r * 0.95, Color(1.0, 1.0, 1.0, 0.86))
+		return
+	# 柔和暖阳斜射光束（让整张地图洋溢午后花园的温馨治愈感）
 	var beam_a: float = 0.042 + 0.014 * sin(_visual_time * 0.9)
 	var sun_col := Color(1.0, 0.95, 0.78, beam_a)
 	var beam1 := PackedVector2Array([

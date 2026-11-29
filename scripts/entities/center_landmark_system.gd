@@ -10,6 +10,7 @@ const LANDMARK_TEXTURES: Dictionary = {
 	&"nursery": preload("res://art/landmarks/landmark_nursery.png"),
 	&"starleaf": preload("res://art/landmarks/landmark_starleaf.png"),
 	&"newyear": preload("res://art/landmarks/landmark_newyear.png"),
+	&"christmas": preload("res://art/landmarks/landmark_christmas.png"),
 }
 
 const ANTICIPATION_WINDOW_SECONDS: float = 2.0

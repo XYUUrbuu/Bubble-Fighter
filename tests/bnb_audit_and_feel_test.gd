@@ -95,6 +95,7 @@ func _run() -> void:
 	await _test_global_camera_king_mode_ultimates_and_remote()
 	await _test_bot_casts_ultimates_dash_and_remote()
 	await _test_newyear_fair_firecracker_and_envelopes()
+	await _test_christmas_town_map_and_mechanics()
 	await _test_sky_drop_mode_full_lifecycle()
 	await _test_live_four_maps_no_errors()
 	_finish()
@@ -2762,8 +2763,113 @@ func _test_sky_drop_mode_full_lifecycle() -> void:
 	Session.set_game_mode(&"survival")
 
 
+func _test_christmas_town_map_and_mechanics() -> void:
+	Session.set_game_mode(&"survival")
+	# 1) Session & MapCatalog & MapSelectScreen 6-card registration for christmas_town
+	Session.set_selected_map(&"christmas_town")
+	var info: Dictionary = MapCatalog.get_map_info(&"christmas_town")
+	var map_scr: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(map_scr)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cm_card: Control = map_scr.get_node_or_null("%MapCard_christmas_town") as Control
+	var session_ok: bool = (
+		Session.selected_map_id == &"christmas_town"
+		and not info.is_empty()
+		and String(info.get("tile_theme", "")) == "christmas"
+		and cm_card != null
+		and cm_card.visible
+	)
+	_check(session_ok, "session-accepts-and-saves-christmas-town")
+	map_scr.queue_free()
+	await get_tree().process_frame
+
+	# 2) Layout: 17x15, Wish Christmas Tree landmark, 2 flank stalls, 16 open Ice Rink cells, connected spawns
+	var main: MatchController = await _open_main(&"christmas_town", true)
+	var cm: ChristmasTownSystem = main.christmas_town_system
+	var ice_open: bool = cm != null and cm.is_active() and cm.get_ice_cells().size() == 16
+	if ice_open:
+		for ic: Vector2i in cm.get_ice_cells():
+			if not main.board.grid.is_walkable(ic):
+				ice_open = false
+				break
+	_check(
+		main.board.grid.size == Vector2i(17, 15)
+		and main.board.grid.landmark_cells.size() == 9
+		and main.center_landmark_system._landmark_texture == CenterLandmarkSystem.LANDMARK_TEXTURES[&"christmas"]
+		and main.board.grid.get_side_buildings().size() == 2
+		and ice_open,
+		"christmas-town-layout-landmark-stalls-and-16-ice-cells",
+		"size=%s lm=%d stalls=%d ice_open=%s" % [
+			str(main.board.grid.size), main.board.grid.landmark_cells.size(),
+			main.board.grid.get_side_buildings().size(), str(ice_open)
+		]
+	)
+
+	# 3) Ice Rink: 1.28x movement speed boost AND auto-curling bomb without Kick Glove!
+	main.player.can_kick = false
+	main.player.boost_remaining = 0.0
+	main.player.teleport_to(Vector2i(1, 1))
+	var normal_spd: float = main.player.get_current_speed()
+	main.player.teleport_to(Vector2i(6, 2))
+	main.player.facing_direction = Vector2i.RIGHT
+	var ice_spd: float = main.player.get_current_speed()
+	var placed: bool = main.token_system.try_place_token(Vector2i(6, 2), main.player, main.player.blast_range, main.player.token_capacity)
+	await _wait_physics(16)
+	var curled_ok: bool = placed and cm.total_ice_curls >= 1 and not main.token_system.has_token(Vector2i(6, 2))
+	_check(
+		ice_spd > normal_spd * 1.20 and curled_ok,
+		"christmas-ice-rink-speed-boost-and-auto-curling-bomb",
+		"spd=%.1f->%.1f curls=%d" % [normal_spd, ice_spd, cm.total_ice_curls]
+	)
+	for tok: Token in main.token_system.get_active_tokens():
+		main.token_system.destroy_token_at(tok.cell)
+
+	# 4) Santa's Sleigh Flyover + Mid-Air Catch Bonus
+	var drop_cell := Vector2i(8, 2)
+	main.player.teleport_to(drop_cell)
+	main.player.ultimate_charge = 0.0
+	var sleigh_ok: bool = cm.trigger_sleigh_flyover_now([drop_cell, Vector2i(10, 12)])
+	await _wait_physics(95)
+	_check(
+		sleigh_ok and cm.total_sleigh_flyovers >= 1 and cm.total_gifts_collected >= 1 and main.player.ultimate_charge >= 35.0,
+		"christmas-sleigh-flyover-airdrop-and-midair-catch",
+		"sleigh=%s fly=%d gifts=%d ult=%.1f" % [str(sleigh_ok), cm.total_sleigh_flyovers, cm.total_gifts_collected, main.player.ultimate_charge]
+	)
+
+	# 5) Wish Christmas Tree 3 Stars -> 4 Giant Rolling Snowballs (smash crates, warn AI, freeze rival, protect caster)
+	var target_crate := Vector2i(8, 3)
+	main.board.grid.set_cell(target_crate, Grid.CellType.CRATE)
+	main.board.grid.set_cell(Vector2i(8, 4), Grid.CellType.FLOOR)
+	main.board.grid.set_cell(Vector2i(8, 5), Grid.CellType.FLOOR)
+	main.board.sync_grid()
+	var foe: Player = main.actors[1]
+	foe.invincible_remaining = 0.0
+	foe.has_shield = false
+	foe.freeze_remaining = 0.0
+	foe.teleport_to(Vector2i(8, 2))
+	var foe_hp_before: int = foe.health
+	main.player.teleport_to(Vector2i(1, 1))
+	cm.add_wish_star(main.player)
+	cm.add_wish_star(main.player)
+	cm.add_wish_star(main.player)
+	var warn_has_lane: bool = cm.get_active_snowball_count() == 4 and not cm.get_warning_cells().is_empty()
+	await _wait_physics(52)
+	var crate_smashed: bool = main.board.grid.get_cell(target_crate) == Grid.CellType.FLOOR
+	var foe_hit_and_frozen: bool = foe.health < foe_hp_before and foe.freeze_remaining > 0.2
+	_check(
+		warn_has_lane and cm.total_avalanches_triggered >= 1 and crate_smashed and foe_hit_and_frozen,
+		"christmas-wish-tree-3-stars-unleash-4-snowballs-smash-and-freeze",
+		"warn=%s aval=%d smashed=%s hp=%d->%d freeze=%.2f" % [
+			str(warn_has_lane), cm.total_avalanches_triggered, str(crate_smashed),
+			foe_hp_before, foe.health, foe.freeze_remaining
+		]
+	)
+	await _close_main(main)
+
+
 func _test_live_four_maps_no_errors() -> void:
-	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair"]:
+	for map_id: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair", &"christmas_town"]:
 		var main: MatchController = await _open_main(map_id, false)
 		await _wait_physics(120)
 		var bots_active: bool = true

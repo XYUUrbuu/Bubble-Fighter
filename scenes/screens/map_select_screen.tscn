@@ -89,15 +89,15 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 52
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 52
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 16
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="Header" type="VBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
@@ -160,15 +160,14 @@ stretch_mode = 5
 [node name="Cards" type="GridContainer" parent="Margin/Layout"]
 layout_mode = 2
 size_flags_vertical = 3
-size_flags_stretch_ratio = 2.08
 mouse_filter = 2
-theme_override_constants/h_separation = 42
+theme_override_constants/h_separation = 40
 theme_override_constants/v_separation = 28
 columns = 2
 
 [node name="MapCard_garden_arena" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 174)
+custom_minimum_size = Vector2(520, 166)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -177,25 +176,25 @@ mouse_filter = 0
 [node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_garden_arena"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -204,13 +203,13 @@ script = ExtResource("2_preview")
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
 theme_override_fonts/font = ExtResource("3_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "花园竞技场"
 
 [node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_garden_arena/Margin/Body/Column"]
@@ -218,7 +217,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
 theme_override_fonts/font = ExtResource("4_regular")
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "石柱间布满木箱，中央十字路贯穿草坪。"
 autowrap_mode = 3
 
@@ -247,7 +246,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_rose_corridor" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 174)
+custom_minimum_size = Vector2(520, 166)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -256,25 +255,25 @@ mouse_filter = 0
 [node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -283,13 +282,13 @@ script = ExtResource("2_preview")
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
 theme_override_fonts/font = ExtResource("3_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "蔷薇回廊"
 
 [node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_rose_corridor/Margin/Body/Column"]
@@ -297,7 +296,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
 theme_override_fonts/font = ExtResource("4_regular")
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "穿过拱门横跨回廊，趁滑门开启时抢进中庭。"
 autowrap_mode = 3
 
@@ -326,7 +325,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_terraced_nursery" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 174)
+custom_minimum_size = Vector2(520, 166)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -335,25 +334,25 @@ mouse_filter = 0
 [node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -362,13 +361,13 @@ script = ExtResource("2_preview")
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
 theme_override_fonts/font = ExtResource("3_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "阶梯花圃"
 
 [node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_terraced_nursery/Margin/Body/Column"]
@@ -376,7 +375,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
 theme_override_fonts/font = ExtResource("4_regular")
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "把 Token 放在传送带，借带尾的加速板撤离。"
 autowrap_mode = 3
 
@@ -405,7 +404,7 @@ theme_override_constants/separation = 8
 
 [node name="MapCard_starleaf_plaza" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 174)
+custom_minimum_size = Vector2(520, 166)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -414,25 +413,25 @@ mouse_filter = 0
 [node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 16
 
 [node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
 [node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(176, 150)
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
@@ -441,13 +440,13 @@ script = ExtResource("2_preview")
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.122, 0.231, 0.173, 1)
 theme_override_fonts/font = ExtResource("3_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "星叶广场"
 
 [node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_starleaf_plaza/Margin/Body/Column"]
@@ -455,7 +454,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.42, 0.5, 0.43, 1)
 theme_override_fonts/font = ExtResource("4_regular")
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "推石块挡住爆炸，再从两翼的加速板绕后。"
 autowrap_mode = 3
 
@@ -482,81 +481,159 @@ size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="MapCard_newyear_fair" type="PanelContainer" parent="Margin/Layout"]
+[node name="MapCard_newyear_fair" type="PanelContainer" parent="Margin/Layout/Cards"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(520, 172)
+custom_minimum_size = Vector2(520, 166)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 0.96
 mouse_filter = 0
 
-[node name="Margin" type="MarginContainer" parent="Margin/Layout/MapCard_newyear_fair"]
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
 
-[node name="Body" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin"]
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 20
+theme_override_constants/separation = 16
 
-[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body"]
-custom_minimum_size = Vector2(176, 150)
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body"]
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBox_preview")
 
-[node name="Preview" type="Control" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/PreviewHolder"]
-custom_minimum_size = Vector2(176, 150)
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(168, 144)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("2_preview")
 
-[node name="Column" type="VBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body"]
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Name" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.56, 0.14, 0.12, 1)
 theme_override_fonts/font = ExtResource("3_bold")
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 22
 text = "新春庙会"
 
-[node name="Description" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.42, 0.28, 0.24, 1)
 theme_override_fonts/font = ExtResource("4_regular")
-theme_override_font_sizes/font_size = 15
-text = "炸响中庭 3 次点燃迎春爆竹大齐鸣，漫天红包雨狂涨终极技，配灯笼传送门与迎春红毯！"
+theme_override_font_sizes/font_size = 14
+text = "炸响中庭 3 次点燃迎春爆竹大齐鸣，漫天红包雨狂涨终极技！"
 autowrap_mode = 3
 
-[node name="Footer" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column"]
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Selected" type="Label" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column/Footer"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.76, 0.22, 0.16, 1)
 theme_override_fonts/font = ExtResource("3_bold")
 theme_override_font_sizes/font_size = 14
 
-[node name="FooterSpacer" type="Control" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column/Footer"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_newyear_fair/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MapCard_christmas_town" type="PanelContainer" parent="Margin/Layout/Cards"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 166)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="Margin/Layout/Cards/MapCard_christmas_town"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="PreviewHolder" type="PanelContainer" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body"]
+custom_minimum_size = Vector2(168, 144)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_preview")
+
+[node name="Preview" type="Control" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/PreviewHolder"]
+custom_minimum_size = Vector2(168, 144)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_preview")
+
+[node name="Column" type="VBoxContainer" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Name" type="Label" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.14, 0.36, 0.58, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 22
+text = "圣诞雪镇"
+
+[node name="Description" type="Label" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.24, 0.36, 0.44, 1)
+theme_override_fonts/font = ExtResource("4_regular")
+theme_override_font_sizes/font_size = 14
+text = "冰面滑道加速并滑出冰壶炸弹，雪橇空投礼盒，点亮圣诞树滚出巨型雪球！"
+autowrap_mode = 3
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Selected" type="Label" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.18, 0.48, 0.78, 1)
+theme_override_fonts/font = ExtResource("3_bold")
+theme_override_font_sizes/font_size = 14
+
+[node name="FooterSpacer" type="Control" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="FeatureRow" type="HBoxContainer" parent="Margin/Layout/Cards/MapCard_christmas_town/Margin/Body/Column/Footer"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2

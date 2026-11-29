@@ -176,3 +176,20 @@ const SKY_DROP_DASH_COOLDOWN_SECONDS: float = 2.0
 const SKY_DROP_JUMP_COOLDOWN_SECONDS: float = 0.65
 const SKY_DROP_JUMP_DURATION_SECONDS: float = 0.24
 const SKY_DROP_JUMP_MAX_SPAN: int = 3
+const CHRISTMAS_ICE_SPEED_MULTIPLIER: float = 1.28
+const CHRISTMAS_SLEIGH_FIRST_SECONDS: float = 10.0
+const CHRISTMAS_SLEIGH_INTERVAL_SECONDS: float = 18.0
+const CHRISTMAS_SLEIGH_GIFT_COUNT: int = 4
+const CHRISTMAS_GIFT_MAX_ON_MAP: int = 6
+const CHRISTMAS_GIFT_LIFETIME_SECONDS: float = 20.0
+const CHRISTMAS_GIFT_ULT_CHARGE: float = 22.0
+const CHRISTMAS_WISH_CRATES_PER_STAR: int = 4
+const CHRISTMAS_WISH_STARS_REQUIRED: int = 3
+const CHRISTMAS_SNOWBALL_SPEED: float = 285.0
+const CHRISTMAS_SNOWBALL_FREEZE_SECONDS: float = 1.6
+const CHRISTMAS_ICE_CELLS: Array[Vector2i] = [
+	Vector2i(6, 2), Vector2i(7, 2), Vector2i(8, 2), Vector2i(9, 2), Vector2i(10, 2),
+	Vector2i(6, 12), Vector2i(7, 12), Vector2i(8, 12), Vector2i(9, 12), Vector2i(10, 12),
+	Vector2i(2, 6), Vector2i(2, 7), Vector2i(2, 8),
+	Vector2i(14, 6), Vector2i(14, 7), Vector2i(14, 8),
+]

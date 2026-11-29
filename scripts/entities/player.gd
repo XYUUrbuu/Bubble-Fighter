@@ -51,6 +51,7 @@ var jump_target_cell: Vector2i = Vector2i.ZERO
 var jump_elapsed: float = 0.0
 var jump_duration: float = Constants.SKY_DROP_JUMP_DURATION_SECONDS
 var _sky_drop_ref: SkyDropSystem = null
+var _christmas_ref: ChristmasTownSystem = null
 var _takeover_highlight_remaining: float = 0.0
 var _sky_drop_scaled: bool = false
 var _ultimate_ring_elapsed: float = 99.0
@@ -231,8 +232,9 @@ func _spawn_footstep_dust() -> void:
 	var back_dir: Vector2 = -Vector2(facing_direction).normalized()
 	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
 	var is_dashing: bool = dash_remaining > 0.0
-	var is_boosted: bool = boost_remaining > 0.0 or is_dashing
-	var col: Color = _accent_color.lightened(0.32) if is_dashing else (Color(1.0, 0.90, 0.42, 0.85) if is_boosted else Color(0.95, 0.96, 0.90, 0.56))
+	var on_ice: bool = _christmas_ref != null and _christmas_ref.is_ice_cell(grid_position)
+	var is_boosted: bool = boost_remaining > 0.0 or is_dashing or on_ice
+	var col: Color = _accent_color.lightened(0.32) if is_dashing else (Color(0.56, 0.90, 1.0, 0.88) if on_ice else (Color(1.0, 0.90, 0.42, 0.85) if boost_remaining > 0.0 else Color(0.95, 0.96, 0.90, 0.56)))
 	if is_dashing:
 		col.a = 0.85
 	_dust_puffs.append({
@@ -629,9 +631,14 @@ func try_dash(preferred_dir: Vector2i = Vector2i.ZERO) -> bool:
 	return true
 
 
+func set_christmas_town_system_ref(christmas_sys: ChristmasTownSystem) -> void:
+	_christmas_ref = christmas_sys
+
+
 func get_current_speed() -> float:
 	var base: float = maxf(move_speed, Constants.BOOST_PAD_SPEED) if boost_remaining > 0.0 else move_speed
-	return base * event_speed_scale
+	var ice_scale: float = Constants.CHRISTMAS_ICE_SPEED_MULTIPLIER if (_christmas_ref != null and _christmas_ref.is_ice_cell(grid_position)) else 1.0
+	return base * event_speed_scale * ice_scale
 
 
 func update_boost(delta: float) -> void:

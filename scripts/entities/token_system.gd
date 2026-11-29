@@ -4,6 +4,7 @@ extends Node2D
 signal laser_fired(cells: Array[Vector2i])
 signal token_merged(cell: Vector2i)
 signal ultimate_cast(actor: Node2D)
+signal token_placed(token: Token, placed_by: Node2D)
 
 const TOKEN_SCENE: PackedScene = preload("res://scenes/match/token.tscn")
 const CRATE_BREAK_TEXTURES: Array[Texture2D] = [
@@ -113,6 +114,7 @@ func try_place_token(cell: Vector2i, placed_by: Node2D, blast_range: int, capaci
 	_token_cells[cell] = token
 	_owner_counts[owner_id] = int(_owner_counts.get(owner_id, 0)) + 1
 	Audio.play_sfx(&"token_place")
+	token_placed.emit(token, placed_by)
 	return true
 
 

@@ -1649,3 +1649,26 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
 - 验证结论：
   - 5 张 1280×800 OpenGL 3.3 Compatibility 实机截图全部逐张目检确认无错位、无遮挡、清晰直观；
   - 临时截图探针脚本已自动清理（`TMP_COUNT=0`）。
+
+
+---
+[2026-11-29 09:58 +0800] 新增第六张主题地图《圣诞雪镇》（christmas_town）与三大冰雪创新玩法
+
+- 本轮目标：
+  响应用户要求“再出一个圣诞节的地图依旧全部你负责，可以在地图上添加一些创新的小玩法”，设计并实装完整 17×15 圣诞主题地图、全套温馨绘本风圣诞美术资产、三大原创冰雪互动机制与 3×2 六图对称选图界面。
+
+- 完成项：
+  - 美术资产（10 张透明 PNG 并完成 Godot 导入）：
+    - 中央 3×3 地标 `art/landmarks/landmark_christmas.png`（星愿圣诞树庭院）；
+    - 两翼正交 2×1 圣诞小屋 `art/landmarks/stall_christmas.png`（热可可小屋）与 `stall_b_christmas.png`（姜饼糖果铺）；
+    - 主题障碍与道具 `wall_border_christmas.png`（冬青花环雪顶小屋墙）、`wall_pillar_christmas.png`（拐杖糖暖灯柱）、`decor_christmas.png`（红围巾雪人）、`crate_christmas.png` / `crate_alt_christmas.png`（红金与冰荷礼物箱）、`pickup_christmas_gift.png`（圣诞惊喜礼盒）与 `christmas_snowball.png`（巨型滚雪球）。
+  - 地图数据与六图选图界面升级（data/maps/christmas_town.txt、map_catalog.gd、session.gd、board.gd、market_stall_system.gd、center_landmark_system.gd、map_preview.gd、map_select_screen.tscn/.gd）：
+    - 17×15 对称圣诞雪镇布局，配置 16 格受保护冰面滑道、双糖果传送门、双加速板与飘雪氛围；
+    - 选图页升级为对称 3×2 六图网格（间距 h=40/v=28，切换 0.000px 零位移），底层并排呈现「新春庙会」与「圣诞雪镇」双节日主题图。
+  - 三大冰雪创新机制（scripts/entities/christmas_town_system.gd 及 player.gd、token_system.gd、bot.gd、match_controller.gd 接入）：
+    - 冰面滑道 & 冰壶滑弹：踩冰 1.28× 加速与冰晶脚印，冰面放弹无需踢弹手套即沿畅通朝向自动滑出冰壶炸弹；
+    - 圣诞老人雪橇空投 & 空中接礼：每 18s（首波 10s）红金驯鹿雪橇掠空抛下 4 个惊喜礼盒（回血/护盾/5s极速/冰霜炮/扩火与模式加分），提前占点直接空中接礼获 1.8× 终极技充能；
+    - 星愿圣诞树 & 巨型滚雪球：炸毁礼物箱飞出星愿微光（或中庭受爆）点亮 3 颗星愿后，向四向大道释放 4 颗旋转巨型滚雪球，碾碎木箱、引爆炸弹、命中敌方扣血并冰封 1.6s（免疫触发者），同步接入 AI 危险预警与礼盒追逐。
+  - 自动化测试与视觉验收（tests/bnb_audit_and_feel_test.gd、README.md、docs/screenshots/）：
+    - 新增 6 项专项测试（总数 213 项），并在实机 GPU 目检中第一时间发现并补全 `CenterLandmarkSystem.LANDMARK_TEXTURES[&"christmas"]` 映射与自动化断言，复拍确认星愿圣诞树、雪橇、冰道与滚雪球全部精致呈现；
+    - 同步更新 `README.md` 为六大地图说明与全新实机展示截图 `docs/screenshots/06_christmas_town_battle.png`。

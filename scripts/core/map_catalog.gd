@@ -92,6 +92,24 @@ const MAPS: Dictionary = {
 		"landmark_texture": "res://art/landmarks/landmark_newyear.png",
 		"landmark_color": Color(0.98, 0.42, 0.24),
 	},
+	&"christmas_town": {
+		"path": "res://data/maps/christmas_town.txt",
+		"display_name": "圣诞雪镇",
+		"english_name": "Christmas Town",
+		"floor_set": "stone",
+		"tile_theme": "christmas",
+		"floor_tint": Color(0.935, 0.968, 1.0),
+		"path_tint": Color(0.885, 0.945, 0.995),
+		"backdrop_color": Color(0.850, 0.925, 0.985),
+		"hud_bar_color": Color(0.16, 0.25, 0.36),
+		"hud_trim_color": Color(0.32, 0.66, 0.92),
+		"description": "冰面滑道加速并自动滑出冰壶炸弹！圣诞老人雪橇空投惊喜礼盒，点亮星愿圣诞树召唤四向巨型滚雪球！",
+		"accent_color": Color(0.28, 0.62, 0.88),
+		"landmark_name": "星愿圣诞树",
+		"landmark_supply_label": "圣诞礼盒",
+		"landmark_texture": "res://art/landmarks/landmark_christmas.png",
+		"landmark_color": Color(0.42, 0.78, 0.98),
+	},
 }
 
 

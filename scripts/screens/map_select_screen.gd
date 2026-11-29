@@ -11,6 +11,7 @@ const MAP_IDS: Array[StringName] = [
 	&"terraced_nursery",
 	&"starleaf_plaza",
 	&"newyear_fair",
+	&"christmas_town",
 ]
 
 const INK: Color = Color(1.0, 0.98, 0.93, 1.0)
@@ -40,6 +41,7 @@ const MAP_THEME_COLORS: Dictionary = {
 	&"terraced_nursery": [Color(0.30, 0.88, 0.78), Color(0.56, 0.92, 0.46)],
 	&"starleaf_plaza": [Color(0.48, 0.66, 0.98), Color(0.78, 0.54, 0.98)],
 	&"newyear_fair": [Color(0.92, 0.28, 0.22), Color(0.98, 0.74, 0.22)],
+	&"christmas_town": [Color(0.26, 0.62, 0.92), Color(0.86, 0.28, 0.32)],
 }
 
 @onready var _cards: Dictionary = {
@@ -48,6 +50,7 @@ const MAP_THEME_COLORS: Dictionary = {
 	&"terraced_nursery": %MapCard_terraced_nursery,
 	&"starleaf_plaza": %MapCard_starleaf_plaza,
 	&"newyear_fair": %MapCard_newyear_fair,
+	&"christmas_town": %MapCard_christmas_town,
 }
 @onready var _character_name: Label = %CharacterName
 @onready var _character_portrait: TextureRect = %CharacterPortrait
@@ -176,8 +179,11 @@ func _build_cards() -> void:
 		selected_label.add_theme_font_override("font", FONT_BOLD)
 		name_label.text = String(info.get("display_name", String(id)))
 		if id == &"newyear_fair":
-			name_label.text = "新春庙会  ·  ✦ 节日特色新图"
+			name_label.text = "新春庙会  ·  ✦ 节日特色"
 			name_label.add_theme_color_override("font_color", Color(0.66, 0.14, 0.12, 1.0))
+		elif id == &"christmas_town":
+			name_label.text = "圣诞雪镇  ·  ✦ 冰雪新图"
+			name_label.add_theme_color_override("font_color", Color(0.14, 0.42, 0.72, 1.0))
 		else:
 			name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
 		description_label.text = String(info.get("description", ""))
