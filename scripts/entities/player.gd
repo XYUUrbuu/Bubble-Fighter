@@ -9,6 +9,7 @@ const CORNER_CLIP_MARGIN_PX: float = 9.0
 const SHADOW_COLOR: Color = Color(0.24, 0.18, 0.12, 0.24)
 const BOOST_TINT: Color = Color(1.08, 1.06, 0.86, 1.0)
 const HURT_FLASH_SECONDS: float = 0.12
+const TAKEOVER_FOCUS_DURATION: float = 0.80
 const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 const WALK_FRAME_HOPS: Array[float] = [0.0, 0.36, 0.78, 1.0, 0.72, 0.30, 0.0, 0.36, 0.78, 1.0, 0.72, 0.30]
 
@@ -53,6 +54,7 @@ var jump_duration: float = Constants.SKY_DROP_JUMP_DURATION_SECONDS
 var _sky_drop_ref: SkyDropSystem = null
 var _christmas_ref: ChristmasTownSystem = null
 var _takeover_highlight_remaining: float = 0.0
+var _takeover_focus_elapsed: float = 99.0
 var _sky_drop_scaled: bool = false
 var _ultimate_ring_elapsed: float = 99.0
 # 逐格移动状态仅供 Bot 沿格路径使用；玩家本体走 CharacterBody2D 连续移动。
@@ -75,6 +77,7 @@ var _visual_elapsed: float = 0.0
 var _shield_bubble: ShieldBubble = null
 var _ice_overlay: IceCubeOverlay = null
 var _weapon_display: WeaponDisplay = null
+var _prompt_overlay: Node2D = null
 var _base_sprite_scale: Vector2 = Vector2.ONE
 var _base_sprite_pos: Vector2 = Vector2.ZERO
 var _accent_color: Color = Color(0.45, 0.90, 0.56)
@@ -113,11 +116,18 @@ func _ready() -> void:
 	_weapon_display = WeaponDisplay.new()
 	_weapon_display.name = "WeaponDisplay"
 	add_child(_weapon_display)
+	_prompt_overlay = Node2D.new()
+	_prompt_overlay.name = "PromptOverlay"
+	_prompt_overlay.z_as_relative = false
+	_prompt_overlay.z_index = 26
+	_prompt_overlay.draw.connect(_draw_prompt_overlay)
+	add_child(_prompt_overlay)
 	if not _character_applied:
 		apply_character(Session.selected_character_id)
 	if _sprite.sprite_frames != null and not _sprite.is_playing():
 		_play_idle_animation()
 	queue_redraw()
+	_prompt_overlay.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -189,6 +199,8 @@ func _process(delta: float) -> void:
 	# 更新冲刺幻影残像、阵亡接管聚焦提示与终极技光波
 	if _takeover_highlight_remaining > 0.0:
 		_takeover_highlight_remaining = maxf(_takeover_highlight_remaining - delta, 0.0)
+	if _takeover_focus_elapsed < TAKEOVER_FOCUS_DURATION:
+		_takeover_focus_elapsed = minf(_takeover_focus_elapsed + delta, TAKEOVER_FOCUS_DURATION)
 	if _ultimate_ring_elapsed < 0.70:
 		_ultimate_ring_elapsed += delta
 	for g_idx: int in range(_dash_ghosts.size() - 1, -1, -1):
@@ -206,6 +218,8 @@ func _process(delta: float) -> void:
 			continue
 		puff["world"] = (puff["world"] as Vector2) + (puff["vel"] as Vector2) * delta
 	queue_redraw()
+	if _prompt_overlay != null:
+		_prompt_overlay.queue_redraw()
 
 
 func _spawn_dash_ghost() -> void:
@@ -306,16 +320,27 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, pulse_r, 0.0, TAU, 28, Color(1.0, 0.90, 0.26, 0.94 * tk_p), 3.4, true)
 		draw_arc(Vector2.ZERO, pulse_r + 10.0 * tile_scale, -_visual_elapsed * 5.0, -_visual_elapsed * 5.0 + PI * 1.4, 22, Color(0.42, 0.98, 0.78, 0.88 * tk_p), 2.4, true)
 
-	# 2. 随跳跃弹性缩放的脚底投影 + 角色身份柔光环
+	# 2. 随跳跃弹性缩放的脚底投影 + 柔和脚底定位光环（混战/16人局一眼锁定自己）
 	var hop_shrink: float = clampf(1.0 - _hop_height * 0.04, 0.78, 1.0)
 	draw_set_transform(Vector2(0.0, 18.0 * tile_scale), 0.0, Vector2(hop_shrink, 0.44 * hop_shrink))
 	draw_circle(Vector2.ZERO, 17.5 * tile_scale, SHADOW_COLOR)
 	var is_human: bool = is_human_controlled
 	var ring_col := _accent_color.lightened(0.25)
 	if is_human:
-		# 玩家脚底清晰高亮引导光环，16 人混战一眼锁定自己
-		draw_arc(Vector2.ZERO, 21.5 * tile_scale, 0.0, TAU, 24, Color(0.42, 0.98, 0.64, 0.88), 3.0, true)
-		draw_arc(Vector2.ZERO, 25.5 * tile_scale, _visual_elapsed * 2.8, _visual_elapsed * 2.8 + PI * 1.3, 18, Color(1.0, 0.94, 0.42, 0.86), 2.2, true)
+		var glow_pulse: float = 0.5 + 0.5 * sin(_visual_elapsed * 4.4)
+		var focus_boost: float = 1.0
+		if _takeover_focus_elapsed < TAKEOVER_FOCUS_DURATION:
+			var ft: float = clampf(_takeover_focus_elapsed / TAKEOVER_FOCUS_DURATION, 0.0, 1.0)
+			focus_boost = 1.0 + 0.52 * sin(ft * PI)
+		# 柔和暖金+薄荷多层羽化脚底光晕，既不刺眼又能瞬间从人群中脱颖而出
+		draw_circle(Vector2.ZERO, (31.0 * focus_boost) * tile_scale, Color(1.0, 0.95, 0.66, 0.16 + 0.06 * glow_pulse))
+		draw_circle(Vector2.ZERO, (24.5 * focus_boost) * tile_scale, Color(0.56, 1.0, 0.76, 0.22 + 0.07 * glow_pulse))
+		draw_arc(Vector2.ZERO, (25.5 * focus_boost) * tile_scale, 0.0, TAU, 28, Color(1.0, 0.96, 0.64, 0.42 + 0.16 * glow_pulse), 3.6, true)
+		draw_arc(Vector2.ZERO, (22.0 * focus_boost) * tile_scale, 0.0, TAU, 28, Color(0.52, 1.0, 0.72, 0.94), 2.8, true)
+		# 双对称柔光流转弧段
+		var rot_a: float = _visual_elapsed * 2.5
+		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a, rot_a + PI * 0.72, 18, Color(1.0, 0.96, 0.56, 0.88), 2.2, true)
+		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a + PI, rot_a + PI * 1.72, 18, Color(1.0, 0.98, 0.74, 0.78), 2.0, true)
 	elif sky_drop_mode and is_allied_to_player:
 		# 同阵营存活队友：清亮薄荷金环，一眼识别备选接管队友
 		draw_arc(Vector2.ZERO, 19.5 * tile_scale, 0.0, TAU, 20, Color(0.38, 0.90, 0.82, 0.76), 2.2, true)
@@ -323,28 +348,182 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 19.0 * tile_scale, 0.0, TAU, 20, Color(ring_col.r, ring_col.g, ring_col.b, 0.42), 1.8, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 3. 落板求生 16 人阵营头顶清晰身份标识（当前操控「▼ 你」/ 同阵营「友」）
+	# 3. 落板求生 16 人阵营头顶清晰身份标识（同阵营「友」在此绘制；当前操控「▼ 你」置于高层 PromptOverlay 防遮挡）
+	if sky_drop_mode and not is_human and is_allied_to_player:
+		var ally_pos := Vector2(0.0, -30.0 * tile_scale - _hop_height)
+		var apill := Rect2(ally_pos - Vector2(11.0, 8.0), Vector2(22.0, 14.0))
+		draw_rect(apill, Color(0.16, 0.64, 0.56, 0.86), true)
+		draw_rect(apill, Color(0.86, 0.99, 0.94, 0.92), false, 1.2)
+		draw_string(FONT_BOLD, Vector2(apill.position.x, apill.position.y + 10.6), "友", HORIZONTAL_ALIGNMENT_CENTER, apill.size.x, 9, Color(1.0, 1.0, 1.0, 0.98))
+
+
+func is_takeover_focus_active() -> bool:
+	return _takeover_focus_elapsed < TAKEOVER_FOCUS_DURATION
+
+
+func get_overhead_prompt_flags() -> Dictionary:
+	if not alive or not is_human_controlled or sky_drop_mode:
+		return {"ult": false, "remote": false}
+	var show_ult: bool = is_ultimate_ready()
+	var show_remote: bool = remote_charges > 0 and _tokens != null and _tokens.get_active_token_count(self) > 0
+	return {"ult": show_ult, "remote": show_remote}
+
+
+func _draw_prompt_overlay() -> void:
+	if _prompt_overlay == null or not alive or not is_human_controlled:
+		return
+	var tile_scale: float = float(Constants.TILE_SIZE) / 64.0
+
+	# 1. 落板求生接管瞬间 0.8s 放大脉冲 + 收缩聚焦光环（置于高层避免被人群遮挡）
+	if _takeover_focus_elapsed < TAKEOVER_FOCUS_DURATION:
+		var ft: float = clampf(_takeover_focus_elapsed / TAKEOVER_FOCUS_DURATION, 0.0, 1.0)
+		var ease_out: float = 1.0 - pow(1.0 - ft, 2.4)
+		var expand_r: float = lerpf(22.0, 88.0, ease_out) * tile_scale
+		var converge_r: float = lerpf(78.0, 24.0, ease_out) * tile_scale
+		var wave_alpha: float = (1.0 - ft) * 0.94
+		var lock_alpha: float = sin(ft * PI) * 0.95
+		# 柔和暖金聚焦聚光柔底
+		_prompt_overlay.draw_circle(Vector2.ZERO, converge_r * 0.82, Color(1.0, 0.95, 0.54, 0.18 * sin(ft * PI)))
+		# 外扩脉冲大光环
+		_prompt_overlay.draw_arc(Vector2.ZERO, expand_r, 0.0, TAU, 36, Color(1.0, 0.92, 0.34, wave_alpha), lerpf(5.2, 1.8, ft), true)
+		_prompt_overlay.draw_arc(Vector2.ZERO, expand_r * 0.78, 0.0, TAU, 32, Color(0.46, 1.0, 0.78, wave_alpha * 0.76), 2.4, true)
+		# 向角色收缩锁定的聚焦星环 + 四向瞄准刻度
+		_prompt_overlay.draw_arc(Vector2.ZERO, converge_r, 0.0, TAU, 32, Color(1.0, 0.98, 0.72, lock_alpha), 3.0, true)
+		var spin: float = ft * PI * 0.85
+		for k: int in range(4):
+			var ang: float = spin + float(k) * (PI * 0.5)
+			var dir_v := Vector2(cos(ang), sin(ang))
+			_prompt_overlay.draw_line(
+				dir_v * (converge_r - 7.0 * tile_scale),
+				dir_v * (converge_r + 8.0 * tile_scale),
+				Color(1.0, 0.90, 0.26, lock_alpha),
+				2.6,
+				true
+			)
+
+	# 1.5 落板求生当前操控「▼ 你」标签置于聚焦环上方，接管瞬间同样清晰锐利
 	if sky_drop_mode:
-		if is_human:
-			var bob: float = sin(_visual_elapsed * 6.5) * 2.4 * tile_scale
-			var tag_pos := Vector2(0.0, -34.0 * tile_scale - _hop_height + bob)
-			var pill := Rect2(tag_pos - Vector2(18.0, 10.0), Vector2(36.0, 17.0))
-			draw_rect(pill.grow(1.2), Color(0.18, 0.12, 0.04, 0.45), true)
-			draw_rect(pill, Color(1.0, 0.88, 0.24, 0.96), true)
-			draw_rect(pill, Color(0.56, 0.30, 0.04, 0.95), false, 1.5)
-			var tri := PackedVector2Array([
-				Vector2(tag_pos.x - 4.5, pill.end.y),
-				Vector2(tag_pos.x + 4.5, pill.end.y),
-				Vector2(tag_pos.x, pill.end.y + 5.0),
-			])
-			draw_colored_polygon(tri, Color(1.0, 0.88, 0.24, 0.96))
-			draw_string(FONT_BOLD, Vector2(pill.position.x, pill.position.y + 12.6), "你", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 11, Color(0.24, 0.12, 0.02, 1.0))
-		elif is_allied_to_player:
-			var ally_pos := Vector2(0.0, -30.0 * tile_scale - _hop_height)
-			var apill := Rect2(ally_pos - Vector2(11.0, 8.0), Vector2(22.0, 14.0))
-			draw_rect(apill, Color(0.16, 0.64, 0.56, 0.86), true)
-			draw_rect(apill, Color(0.86, 0.99, 0.94, 0.92), false, 1.2)
-			draw_string(FONT_BOLD, Vector2(apill.position.x, apill.position.y + 10.6), "友", HORIZONTAL_ALIGNMENT_CENTER, apill.size.x, 9, Color(1.0, 1.0, 1.0, 0.98))
+		var sky_bob: float = sin(_visual_elapsed * 6.5) * 2.2 * tile_scale
+		var tag_pos := Vector2(0.0, -40.0 * tile_scale - _hop_height + sky_bob)
+		var pill := Rect2(tag_pos - Vector2(18.0, 9.5), Vector2(36.0, 18.0))
+		_prompt_overlay.draw_rect(pill.grow(1.2), Color(0.18, 0.12, 0.04, 0.45), true)
+		_prompt_overlay.draw_rect(pill, Color(1.0, 0.88, 0.24, 0.98), true)
+		_prompt_overlay.draw_rect(pill, Color(0.56, 0.30, 0.04, 0.95), false, 1.5)
+		var tri := PackedVector2Array([
+			Vector2(tag_pos.x - 4.5, pill.end.y),
+			Vector2(tag_pos.x + 4.5, pill.end.y),
+			Vector2(tag_pos.x, pill.end.y + 5.0),
+		])
+		_prompt_overlay.draw_colored_polygon(tri, Color(1.0, 0.88, 0.24, 0.98))
+		_prompt_overlay.draw_string(FONT_BOLD, Vector2(pill.position.x, pill.position.y + 13.4), "你", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 12, Color(0.24, 0.12, 0.02, 1.0))
+
+	# 2. 局内头顶微提示：大招满 100% 脉冲 [E] / 持有遥控器且场上有弹提示 [Q]
+	var flags: Dictionary = get_overhead_prompt_flags()
+	var show_ult: bool = bool(flags.get("ult", false))
+	var show_remote: bool = bool(flags.get("remote", false))
+	if not show_ult and not show_remote:
+		return
+
+	var pulse: float = 0.5 + 0.5 * sin(_visual_elapsed * 6.8)
+	var bob: float = sin(_visual_elapsed * 5.2) * 2.2 * tile_scale
+	var base_y: float = -48.0 * tile_scale - _hop_height
+	if show_ult and show_remote:
+		_draw_key_prompt_badge(
+			Vector2(-32.0, base_y + bob),
+			"E",
+			"大招",
+			Color(1.0, 0.78, 0.16, 0.96),
+			Color(0.54, 0.28, 0.04, 0.96),
+			Color(1.0, 0.92, 0.42, 0.42),
+			pulse
+		)
+		_draw_key_prompt_badge(
+			Vector2(32.0, base_y - bob * 0.7),
+			"Q",
+			"引爆",
+			Color(0.95, 0.34, 0.30, 0.96),
+			Color(0.48, 0.10, 0.10, 0.96),
+			Color(1.0, 0.56, 0.48, 0.42),
+			1.0 - pulse * 0.65
+		)
+	elif show_ult:
+		_draw_key_prompt_badge(
+			Vector2(0.0, base_y + bob),
+			"E",
+			"大招",
+			Color(1.0, 0.78, 0.16, 0.96),
+			Color(0.54, 0.28, 0.04, 0.96),
+			Color(1.0, 0.92, 0.42, 0.46),
+			pulse
+		)
+	else:
+		_draw_key_prompt_badge(
+			Vector2(0.0, base_y + bob),
+			"Q",
+			"引爆",
+			Color(0.95, 0.34, 0.30, 0.96),
+			Color(0.48, 0.10, 0.10, 0.96),
+			Color(1.0, 0.56, 0.48, 0.46),
+			pulse
+		)
+
+
+func _draw_key_prompt_badge(
+	center: Vector2,
+	key_text: String,
+	label_text: String,
+	fill_col: Color,
+	border_col: Color,
+	glow_col: Color,
+	pulse: float
+) -> void:
+	var scale_bump: float = 1.0 + 0.06 * pulse
+	var w: float = 52.0 * scale_bump
+	var h: float = 21.0 * scale_bump
+	var rect := Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+	# 外围呼吸光晕
+	var aura := glow_col
+	aura.a *= (0.55 + 0.45 * pulse)
+	_prompt_overlay.draw_rect(rect.grow(2.2 + 1.8 * pulse), aura, true)
+	# 柔和投影
+	_prompt_overlay.draw_rect(Rect2(rect.position + Vector2(0.0, 1.8), rect.size), Color(0.14, 0.10, 0.06, 0.36), true)
+	# 主胶囊底板 + 描边
+	_prompt_overlay.draw_rect(rect, fill_col, true)
+	_prompt_overlay.draw_rect(rect, border_col, false, 1.6)
+	# 底部指向角色的小三角
+	var tri := PackedVector2Array([
+		Vector2(center.x - 4.0, rect.end.y),
+		Vector2(center.x + 4.0, rect.end.y),
+		Vector2(center.x, rect.end.y + 4.5),
+	])
+	_prompt_overlay.draw_colored_polygon(tri, fill_col)
+	# 左侧键帽小方块（[E] / [Q]）
+	var key_sz: float = h - 4.0
+	var key_rect := Rect2(rect.position + Vector2(2.5, 2.0), Vector2(key_sz, key_sz))
+	_prompt_overlay.draw_rect(key_rect, Color(1.0, 0.99, 0.94, 0.98), true)
+	_prompt_overlay.draw_rect(key_rect, border_col, false, 1.1)
+	_prompt_overlay.draw_string(
+		FONT_BOLD,
+		Vector2(key_rect.position.x, key_rect.position.y + key_sz * 0.78),
+		key_text,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		key_rect.size.x,
+		11,
+		border_col
+	)
+	# 右侧动作短字（「大招」 / 「引爆」）
+	var txt_x: float = key_rect.end.x + 1.0
+	var txt_w: float = rect.end.x - txt_x - 1.5
+	var txt_col: Color = Color(0.24, 0.12, 0.02, 1.0) if key_text == "E" else Color(1.0, 0.98, 0.94, 1.0)
+	_prompt_overlay.draw_string(
+		FONT_BOLD,
+		Vector2(txt_x, rect.position.y + h * 0.74),
+		label_text,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		txt_w,
+		10,
+		txt_col
+	)
 
 
 func apply_character(id: StringName) -> bool:
@@ -518,11 +697,15 @@ func set_human_controlled(enabled: bool, with_takeover_fx: bool = false) -> void
 			controls_enabled = true
 		if with_takeover_fx:
 			_takeover_highlight_remaining = 2.2
+			_takeover_focus_elapsed = 0.0
 			invincible_remaining = maxf(invincible_remaining, Constants.SKY_DROP_TAKEOVER_GRACE_SECONDS)
 			trigger_action_pop(1.15)
 	else:
 		z_index = 3
+		_takeover_focus_elapsed = 99.0
 	queue_redraw()
+	if _prompt_overlay != null:
+		_prompt_overlay.queue_redraw()
 
 
 func set_sky_drop_system_ref(sky_drop: SkyDropSystem) -> void:
@@ -1081,6 +1264,8 @@ func _sync_depth_order() -> void:
 
 func _play_elimination_visual() -> void:
 	queue_redraw()
+	if _prompt_overlay != null:
+		_prompt_overlay.queue_redraw()
 	if _sprite == null:
 		visible = false
 		return

@@ -166,6 +166,130 @@ def add_drums(target: list[float], beat: float, beats: int, seed: int) -> None:
         )
 
 
+def add_plucked_note(
+    target: list[float],
+    start: float,
+    duration: float,
+    midi_note: int,
+    amplitude: float,
+) -> None:
+    """Bright guzheng / pipa plucked pentatonic timbre for New Year Fair BGM."""
+    frequency = 440.0 * 2.0 ** ((midi_note - 69) / 12.0)
+    count = round(duration * SAMPLE_RATE)
+    offset = round(start * SAMPLE_RATE)
+    limit = len(target)
+    attack_n = max(1, round(0.005 * SAMPLE_RATE))
+    for index in range(count):
+        pos_idx = offset + index
+        if pos_idx < 0 or pos_idx >= limit:
+            continue
+        p = index / max(1, count - 1)
+        t = index / SAMPLE_RATE
+        phase = TAU * frequency * t
+        # Bright plucked overtones that gently mellow as the string rings out
+        bright = math.exp(-p * 3.2)
+        value = (
+            math.sin(phase)
+            + 0.42 * bright * math.sin(2.0 * phase)
+            + 0.24 * bright * math.sin(3.0 * phase)
+            + 0.10 * bright * math.sin(5.0 * phase)
+        )
+        env = min(1.0, (index + 1) / attack_n) * ((1.0 - p) ** 1.65)
+        target[pos_idx] += amplitude * value * env
+
+
+def add_musicbox_note(
+    target: list[float],
+    start: float,
+    duration: float,
+    midi_note: int,
+    amplitude: float,
+) -> None:
+    """Crystalline celesta / music-box chime timbre for Christmas Town BGM."""
+    frequency = 440.0 * 2.0 ** ((midi_note - 69) / 12.0)
+    count = round(duration * SAMPLE_RATE)
+    offset = round(start * SAMPLE_RATE)
+    limit = len(target)
+    attack_n = max(1, round(0.004 * SAMPLE_RATE))
+    for index in range(count):
+        pos_idx = offset + index
+        if pos_idx < 0 or pos_idx >= limit:
+            continue
+        p = index / max(1, count - 1)
+        t = index / SAMPLE_RATE
+        phase = TAU * frequency * t
+        shimmer = math.exp(-p * 4.5)
+        value = (
+            math.sin(phase)
+            + 0.30 * shimmer * math.sin(2.0 * phase)
+            + 0.16 * shimmer * math.sin(2.756 * phase)
+            + 0.08 * shimmer * math.sin(4.0 * phase)
+        )
+        env = min(1.0, (index + 1) / attack_n) * ((1.0 - p) ** 2.1)
+        target[pos_idx] += amplitude * value * env
+
+
+def add_sleigh_bell(
+    target: list[float],
+    start: float,
+    duration: float,
+    amplitude: float,
+    seed: int,
+) -> None:
+    """Crisp metallic sleigh-bell jingle burst for Christmas Town BGM."""
+    rng = random.Random(seed)
+    count = round(duration * SAMPLE_RATE)
+    offset = round(start * SAMPLE_RATE)
+    limit = len(target)
+    freqs = (2960.0, 3520.0, 4186.0, 4978.0)
+    phases = [rng.uniform(0.0, TAU) for _ in freqs]
+    for index in range(count):
+        pos_idx = offset + index
+        if pos_idx < 0 or pos_idx >= limit:
+            continue
+        p = index / max(1, count - 1)
+        t = index / SAMPLE_RATE
+        ring = sum(math.sin(TAU * f * t + ph) for f, ph in zip(freqs, phases)) * 0.25
+        sparkle = rng.uniform(-0.35, 0.35)
+        env = min(1.0, index / 18.0) * ((1.0 - p) ** 2.6)
+        target[pos_idx] += amplitude * (ring * 0.72 + sparkle * 0.28) * env
+
+
+def add_newyear_drums(target: list[float], beat: float, beats: int, seed: int) -> None:
+    """Festive tanggu drum, wooden clapper, and brass cymbal rhythm."""
+    for i in range(beats):
+        t = i * beat
+        bar_pos = i % 4
+        if bar_pos == 0:
+            # Deep festive tanggu downbeat + tiny brass shimmer on phrase start
+            add_tone(target, t, min(0.16, beat * 0.48), 135.0, 0.36, end_frequency=58.0, decay=2.8)
+            if i % 8 == 0:
+                add_sleigh_bell(target, t, min(0.20, beat * 0.55), 0.14, seed + i)
+        elif bar_pos == 2:
+            add_tone(target, t, min(0.13, beat * 0.40), 152.0, 0.28, end_frequency=68.0, decay=3.0)
+        # Bouncy woodblock / festive clapper syncopation
+        if bar_pos in (1, 3):
+            add_tone(target, t, 0.055, 740.0, 0.16, end_frequency=620.0, shape="triangle", decay=3.8)
+        if bar_pos == 3:
+            add_tone(target, t + beat * 0.5, 0.05, 880.0, 0.13, end_frequency=740.0, shape="triangle", decay=3.8)
+
+
+def add_party_drums(target: list[float], step: float, steps: int, seed: int) -> None:
+    """Energetic 138 BPM party electronic drum groove for Sky Drop BGM."""
+    for i in range(steps):
+        t = i * step
+        bar8 = i % 8
+        if bar8 in (0, 4):
+            # Punchy 4-on-the-floor kick
+            add_tone(target, t, min(0.12, step * 0.55), 148.0, 0.44, end_frequency=44.0, decay=3.2)
+        if bar8 in (2, 6):
+            # Crisp upbeat party clap/snare
+            add_noise(target, t, min(0.085, step * 0.42), 0.24, seed + i * 3, decay=2.6, lowpass=0.62)
+            add_tone(target, t, min(0.05, step * 0.25), 240.0, 0.16, end_frequency=150.0, decay=3.5)
+        # Driving 8th-note closed hi-hat
+        add_noise(target, t, min(0.032, step * 0.18), 0.09 if bar8 % 2 == 1 else 0.05, seed + i * 7, decay=3.6, lowpass=0.92)
+
+
 def finish_music(samples: list[float]) -> list[float]:
     fade_samples = min(round(0.02 * SAMPLE_RATE), len(samples) // 2)
     for index in range(fade_samples):
@@ -386,6 +510,110 @@ def build_music() -> dict[str, list[float]]:
     add_melody(samples, [(76, 1), (72, 1), (69, 1), (71, 1), (74, 1), (71, 1), (67, 2)], beat, 0.20)
     add_bass(samples, [33, 33, 33, 33, 31, 31, 31, 31], beat, 0.14)
     music["draw"] = finish_music(samples)
+
+    # 新春庙会专属 BGM：喜庆五声民乐古筝弹拨 + 堂鼓木鱼切分律动（32 拍无缝循环）
+    ny_beat = 0.36
+    samples = track(32 * ny_beat)
+    ny_melody = [
+        (79, 0.5), (81, 0.5), (84, 1.0), (81, 0.5), (79, 0.5), (76, 1.0),
+        (74, 0.5), (76, 0.5), (79, 1.0), (76, 0.5), (74, 0.5), (72, 1.0),
+        (74, 0.5), (76, 0.5), (79, 0.5), (81, 0.5), (84, 1.0), (79, 1.0),
+        (81, 0.5), (79, 0.5), (76, 0.5), (74, 0.5), (79, 2.0),
+        (84, 0.5), (81, 0.5), (79, 0.5), (81, 0.5), (76, 1.0), (79, 1.0),
+        (74, 0.5), (76, 0.5), (72, 0.5), (74, 0.5), (69, 1.0), (72, 1.0),
+        (74, 0.5), (76, 0.5), (79, 0.5), (84, 0.5), (81, 1.0), (79, 1.0),
+        (76, 0.5), (74, 0.5), (72, 0.5), (74, 0.5), (72, 2.0),
+    ]
+    cursor = 0.0
+    for note, beats in ny_melody:
+        dur = beats * ny_beat
+        add_plucked_note(samples, cursor, dur * 1.15, note, 0.24)
+        cursor += dur
+    # Pentatonic arpeggio companion strings + warm octave bass
+    ny_arp = [60, 64, 67, 72, 62, 67, 69, 74, 60, 64, 67, 72, 67, 64, 62, 67] * 2
+    for idx, n in enumerate(ny_arp):
+        add_plucked_note(samples, idx * ny_beat, ny_beat * 0.9, n, 0.09)
+    ny_bass = [48, 48, 43, 43, 45, 45, 43, 43, 48, 48, 45, 45, 43, 43, 48, 48] * 2
+    add_bass(samples, ny_bass, ny_beat, 0.14)
+    add_newyear_drums(samples, ny_beat, 32, 2100)
+    music["newyear"] = finish_music(samples)
+
+    # 圣诞雪镇专属 BGM：晶莹八音盒主旋律 + 暖冬和弦铺底 + 清脆雪橇铃铛（32 拍无缝循环）
+    cm_beat = 0.38
+    samples = track(32 * cm_beat)
+    cm_chords = [
+        (60, 64, 67, 71), (57, 60, 64, 67), (53, 57, 60, 64), (55, 59, 62, 65),
+        (60, 64, 67, 71), (62, 65, 69, 72), (55, 59, 62, 67), (60, 64, 67, 72),
+    ]
+    add_chords(samples, cm_chords, cm_beat, 0.085)
+    cm_melody = [
+        (76, 1.0), (79, 0.5), (84, 0.5), (83, 1.0), (79, 1.0),
+        (76, 1.0), (79, 0.5), (81, 0.5), (76, 2.0),
+        (77, 1.0), (81, 0.5), (84, 0.5), (83, 1.0), (79, 1.0),
+        (74, 1.0), (76, 0.5), (79, 0.5), (74, 2.0),
+        (76, 1.0), (79, 0.5), (84, 0.5), (86, 1.0), (84, 1.0),
+        (81, 1.0), (77, 0.5), (81, 0.5), (84, 2.0),
+        (83, 1.0), (79, 0.5), (81, 0.5), (79, 1.0), (74, 1.0),
+        (72, 1.0), (76, 0.5), (79, 0.5), (72, 2.0),
+    ]
+    cursor = 0.0
+    for note, beats in cm_melody:
+        dur = beats * cm_beat
+        add_musicbox_note(samples, cursor, dur * 1.35, note, 0.25)
+        cursor += dur
+    cm_bass = [48, 48, 48, 48, 45, 45, 45, 45, 41, 41, 41, 41, 43, 43, 43, 43,
+               48, 48, 48, 48, 50, 50, 50, 50, 43, 43, 43, 43, 48, 48, 43, 43]
+    add_bass(samples, cm_bass, cm_beat, 0.12)
+    for i in range(32):
+        # Iconic cheerful sleigh-bell jingle shimmer on every beat & offbeat pickup
+        add_sleigh_bell(samples, i * cm_beat, 0.16, 0.12 if i % 2 == 0 else 0.08, 2500 + i)
+        if i % 4 == 3:
+            add_sleigh_bell(samples, (i + 0.5) * cm_beat, 0.12, 0.10, 2600 + i)
+    music["christmas"] = finish_music(samples)
+
+    # 落板求生专属 BGM：138 BPM 活力派对电子鼓点 + 弹性八度贝斯 + 跃动跳跃音阶（32 步无缝循环）
+    sd_step = 0.217
+    samples = track(32 * sd_step)
+    sd_bass_line = [
+        36, 48, 36, 48, 36, 48, 43, 48,
+        43, 55, 43, 55, 43, 55, 47, 55,
+        45, 57, 45, 57, 45, 57, 48, 57,
+        41, 53, 41, 53, 43, 55, 47, 55,
+    ]
+    for idx, n in enumerate(sd_bass_line):
+        add_tone(
+            samples,
+            idx * sd_step,
+            sd_step * 0.82,
+            440.0 * 2.0 ** ((n - 69) / 12.0),
+            0.22,
+            shape="triangle",
+            attack=0.004,
+            decay=1.5,
+        )
+    sd_lead = [
+        (72, 1), (76, 1), (79, 1), (84, 1), (79, 1), (76, 1), (79, 2),
+        (74, 1), (79, 1), (83, 1), (86, 1), (83, 1), (79, 1), (83, 2),
+        (76, 1), (81, 1), (84, 1), (88, 1), (84, 1), (81, 1), (84, 2),
+        (77, 1), (81, 1), (84, 1), (83, 1), (79, 1), (76, 1), (74, 2),
+    ]
+    cursor = 0.0
+    for note, steps in sd_lead:
+        dur = steps * sd_step
+        add_tone(
+            samples,
+            cursor,
+            dur * 0.85,
+            440.0 * 2.0 ** ((note - 69) / 12.0),
+            0.18,
+            shape="square",
+            attack=0.004,
+            decay=1.9,
+        )
+        add_musicbox_note(samples, cursor, dur * 0.9, note + 12, 0.10)
+        cursor += dur
+    add_party_drums(samples, sd_step, 32, 2900)
+    music["sky_drop"] = finish_music(samples)
 
     return music
 

@@ -215,13 +215,15 @@ func _ready() -> void:
 	_setup_backdrop()
 	_setup_camera()
 	match_hud.restart_requested.connect(_on_restart_requested)
+	match_hud.random_map_restart_requested.connect(_on_random_map_restart_requested)
 	match_hud.return_to_maps_requested.connect(_on_return_to_maps_requested)
 	match_hud.return_to_title_requested.connect(_on_return_to_title_requested)
 	if time_limit_enabled:
 		match_hud.set_remaining_time(_remaining_time)
 	else:
 		match_hud.set_elapsed_time(elapsed_time, false)
-	Audio.play_music(&"match")
+	Audio.reset_sfx_combos()
+	Audio.play_music(Audio.resolve_match_music(board.map_id, sky_drop_mode))
 	_begin_start_countdown()
 
 
@@ -875,7 +877,27 @@ func _living_actor_count() -> int:
 	return count
 
 
+func pick_random_other_map(current_id: StringName) -> StringName:
+	var candidates: Array[StringName] = []
+	for map_id: StringName in Session.VALID_MAP_IDS:
+		if map_id != current_id:
+			candidates.append(map_id)
+	if candidates.is_empty():
+		return current_id
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return candidates[rng.randi_range(0, candidates.size() - 1)]
+
+
 func _on_restart_requested() -> void:
+	get_tree().call_deferred("reload_current_scene")
+
+
+func _on_random_map_restart_requested() -> void:
+	var current_id: StringName = board.map_id if board != null else Session.selected_map_id
+	var next_map_id: StringName = pick_random_other_map(current_id)
+	Session.set_selected_map(next_map_id)
+	get_tree().paused = false
 	get_tree().call_deferred("reload_current_scene")
 
 

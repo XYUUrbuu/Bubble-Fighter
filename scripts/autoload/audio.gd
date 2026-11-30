@@ -28,8 +28,30 @@ const SFX_CUES: Array[StringName] = [
 	&"fireball",
 ]
 const UI_CUES: Array[StringName] = [&"ui_hover", &"ui_confirm"]
-const MUSIC_CUES: Array[StringName] = [&"menu", &"match", &"final_30", &"victory", &"draw"]
-const LOOPING_MUSIC: Array[StringName] = [&"menu", &"match", &"final_30"]
+const JITTER_CUES: Array[StringName] = [
+	&"token_place",
+	&"push",
+	&"fireball",
+	&"laser",
+	&"freeze",
+	&"stone_drop",
+	&"boost",
+]
+const COMBO_CUES: Array[StringName] = [&"pickup", &"explosion", &"crate_break"]
+# 大调音阶 Do-Re-Mi-Fa-Sol-La-Ti-Do，吃连串金币/礼盒与连爆时音高逐级上扬！
+const COMBO_SCALE_RATIOS: Array[float] = [1.0, 1.1225, 1.2599, 1.3348, 1.4983, 1.6818, 1.8877, 2.0]
+const COMBO_WINDOW_MSEC: int = 1400
+const MUSIC_CUES: Array[StringName] = [
+	&"menu",
+	&"match",
+	&"newyear",
+	&"christmas",
+	&"sky_drop",
+	&"final_30",
+	&"victory",
+	&"draw",
+]
+const LOOPING_MUSIC: Array[StringName] = [&"menu", &"match", &"newyear", &"christmas", &"sky_drop", &"final_30"]
 
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _ui_players: Array[AudioStreamPlayer] = []
@@ -40,11 +62,16 @@ var _current_music: StringName = &""
 var _playback_order: int = 0
 var _muted: bool = false
 var _quit_in_progress: bool = false
+var _pitch_rng := RandomNumberGenerator.new()
+var _combo_steps: Dictionary = {}
+var _combo_last_ms: Dictionary = {}
+var last_sfx_pitch: float = 1.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
+	_pitch_rng.randomize()
 	_create_pool(_sfx_players, _sfx_usage, SFX_POOL_SIZE, &"SFX")
 	_create_pool(_ui_players, _ui_usage, UI_POOL_SIZE, &"UI")
 	_music_player = AudioStreamPlayer.new()
@@ -89,7 +116,23 @@ func stop_all() -> void:
 	_current_music = &""
 
 
-func play_sfx(cue: StringName) -> void:
+func reset_sfx_combos() -> void:
+	_combo_steps.clear()
+	_combo_last_ms.clear()
+	last_sfx_pitch = 1.0
+
+
+func resolve_match_music(map_id: StringName, sky_drop_mode: bool = false) -> StringName:
+	if sky_drop_mode:
+		return &"sky_drop"
+	if map_id == &"newyear_fair":
+		return &"newyear"
+	if map_id == &"christmas_town":
+		return &"christmas"
+	return &"match"
+
+
+func play_sfx(cue: StringName, custom_pitch: float = -1.0) -> void:
 	if _quit_in_progress:
 		return
 	if not SFX_CUES.has(cue):
@@ -99,9 +142,38 @@ func play_sfx(cue: StringName) -> void:
 	if stream == null:
 		return
 	if UI_CUES.has(cue):
-		_play_on_pool(_ui_players, _ui_usage, stream)
+		var ui_pitch: float = custom_pitch if custom_pitch > 0.0 else 1.0
+		last_sfx_pitch = ui_pitch
+		_play_on_pool(_ui_players, _ui_usage, stream, ui_pitch)
 	else:
-		_play_on_pool(_sfx_players, _sfx_usage, stream)
+		var pitch: float = custom_pitch
+		if pitch <= 0.0:
+			if COMBO_CUES.has(cue):
+				pitch = _next_combo_pitch(cue)
+			elif JITTER_CUES.has(cue):
+				pitch = _pitch_rng.randf_range(0.945, 1.055)
+			else:
+				pitch = 1.0
+		last_sfx_pitch = pitch
+		_play_on_pool(_sfx_players, _sfx_usage, stream, pitch)
+
+
+func play_sfx_combo(cue: StringName, combo_channel: StringName = &"") -> float:
+	var ch: StringName = cue if combo_channel == &"" else combo_channel
+	var pitch: float = _next_combo_pitch(ch)
+	play_sfx(cue, pitch)
+	return pitch
+
+
+func _next_combo_pitch(channel: StringName) -> float:
+	var now_ms: int = Time.get_ticks_msec()
+	var prev_ms: int = int(_combo_last_ms.get(channel, -999999))
+	var step: int = 0
+	if now_ms - prev_ms <= COMBO_WINDOW_MSEC:
+		step = mini(int(_combo_steps.get(channel, 0)) + 1, COMBO_SCALE_RATIOS.size() - 1)
+	_combo_steps[channel] = step
+	_combo_last_ms[channel] = now_ms
+	return COMBO_SCALE_RATIOS[step]
 
 
 func play_music(cue: StringName) -> void:
@@ -180,7 +252,8 @@ func _load_audio(path: String) -> AudioStream:
 func _play_on_pool(
 	players: Array[AudioStreamPlayer],
 	usage: Array[int],
-	stream: AudioStream
+	stream: AudioStream,
+	pitch_scale: float = 1.0
 ) -> void:
 	var selected_index: int = -1
 	for index: int in players.size():
@@ -197,6 +270,7 @@ func _play_on_pool(
 	var player: AudioStreamPlayer = players[selected_index]
 	player.stop()
 	player.stream = stream
+	player.pitch_scale = clampf(pitch_scale, 0.5, 2.2)
 	player.play()
 
 

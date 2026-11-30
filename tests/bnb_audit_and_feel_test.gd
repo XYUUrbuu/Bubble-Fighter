@@ -97,6 +97,7 @@ func _run() -> void:
 	await _test_newyear_fair_firecracker_and_envelopes()
 	await _test_christmas_town_map_and_mechanics()
 	await _test_sky_drop_mode_full_lifecycle()
+	await _test_polish_halo_themed_audio_prompts_and_random_restart()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -2866,6 +2867,134 @@ func _test_christmas_town_map_and_mechanics() -> void:
 		]
 	)
 	await _close_main(main)
+
+
+func _test_polish_halo_themed_audio_prompts_and_random_restart() -> void:
+	# 1) Themed BGM resolution + OGG asset existence + live MatchController playback
+	_check(
+		Audio.resolve_match_music(&"newyear_fair", false) == &"newyear"
+		and Audio.resolve_match_music(&"christmas_town", false) == &"christmas"
+		and Audio.resolve_match_music(&"garden_arena", false) == &"match"
+		and Audio.resolve_match_music(&"garden_arena", true) == &"sky_drop"
+		and Audio.resolve_match_music(&"christmas_town", true) == &"sky_drop",
+		"themed-bgm-resolution-rules"
+	)
+	var bgm_files_ok: bool = (
+		ResourceLoader.exists("res://assets/audio/music_newyear.ogg")
+		and ResourceLoader.exists("res://assets/audio/music_christmas.ogg")
+		and ResourceLoader.exists("res://assets/audio/music_sky_drop.ogg")
+	)
+	_check(bgm_files_ok, "themed-bgm-ogg-files-exist")
+
+	Session.set_game_mode(&"survival")
+	var ny_main: MatchController = await _open_main(&"newyear_fair", true)
+	_check(Audio.get_current_music() == &"newyear", "live-match-plays-newyear-bgm", "cur=%s" % String(Audio.get_current_music()))
+	await _close_main(ny_main)
+
+	var cm_main: MatchController = await _open_main(&"christmas_town", true)
+	_check(Audio.get_current_music() == &"christmas", "live-match-plays-christmas-bgm", "cur=%s" % String(Audio.get_current_music()))
+	await _close_main(cm_main)
+
+	# 2) Audio combo scale (Do-Re-Mi-Fa-Sol) & high-frequency SFX random pitch jitter
+	Audio.reset_sfx_combos()
+	var pickup_pitches: Array[float] = []
+	for _k: int in range(5):
+		Audio.play_sfx(&"pickup")
+		pickup_pitches.append(Audio.last_sfx_pitch)
+	var combo_ascending: bool = (
+		is_equal_approx(pickup_pitches[0], 1.0)
+		and is_equal_approx(pickup_pitches[1], 1.1225)
+		and is_equal_approx(pickup_pitches[2], 1.2599)
+		and is_equal_approx(pickup_pitches[3], 1.3348)
+		and is_equal_approx(pickup_pitches[4], 1.4983)
+	)
+	_check(combo_ascending, "audio-pickup-combo-climbs-do-re-mi-fa-sol", "pitches=%s" % str(pickup_pitches))
+
+	Audio.reset_sfx_combos()
+	var boom_pitches: Array[float] = []
+	for _k: int in range(3):
+		Audio.play_sfx(&"explosion")
+		boom_pitches.append(Audio.last_sfx_pitch)
+	_check(
+		boom_pitches[0] < boom_pitches[1] and boom_pitches[1] < boom_pitches[2],
+		"audio-explosion-chain-climbs-pitch",
+		"pitches=%s" % str(boom_pitches)
+	)
+
+	var jitter_ok: bool = true
+	var seen_jitter_vals: Dictionary = {}
+	for _k: int in range(12):
+		Audio.play_sfx(&"token_place")
+		var jp: float = Audio.last_sfx_pitch
+		if jp < 0.944 or jp > 1.056:
+			jitter_ok = false
+		seen_jitter_vals[snappedf(jp, 0.001)] = true
+	_check(jitter_ok and seen_jitter_vals.size() >= 2, "audio-high-freq-sfx-jitter-bounded-and-varied", "uniq=%d" % seen_jitter_vals.size())
+
+	# 3) Overhead [E] / [Q] prompt flags + Result Modal Random-Map Restart button
+	var main: MatchController = await _open_main(&"garden_arena", true)
+	var player: Player = main.player
+	_check(Audio.get_current_music() == &"match", "live-match-plays-garden-bgm", "cur=%s" % String(Audio.get_current_music()))
+	player.ultimate_charge = 0.0
+	player.remote_charges = 0
+	var f0: Dictionary = player.get_overhead_prompt_flags()
+	_check(not bool(f0.get("ult", true)) and not bool(f0.get("remote", true)), "overhead-prompts-hidden-when-idle")
+
+	player.add_ultimate_charge(100.0)
+	var f1: Dictionary = player.get_overhead_prompt_flags()
+	_check(bool(f1.get("ult", false)) and not bool(f1.get("remote", true)), "overhead-E-prompt-shown-at-100pct-ult")
+
+	player.remote_charges = 1
+	var f2: Dictionary = player.get_overhead_prompt_flags()
+	_check(not bool(f2.get("remote", true)), "overhead-Q-prompt-hidden-without-active-token")
+
+	player.teleport_to(Vector2i(1, 1))
+	var tok_placed: bool = main.token_system.try_place_token(Vector2i(1, 1), player, player.blast_range, player.token_capacity)
+	var f3: Dictionary = player.get_overhead_prompt_flags()
+	_check(tok_placed and bool(f3.get("ult", false)) and bool(f3.get("remote", false)), "overhead-E-and-Q-prompts-active-together")
+
+	var detonated: bool = player.try_remote_detonate()
+	var f4: Dictionary = player.get_overhead_prompt_flags()
+	_check(detonated and not bool(f4.get("remote", true)), "overhead-Q-prompt-clears-after-remote-detonate")
+
+	# Result modal Random-Map Restart button & pick_random_other_map guarantee
+	var rand_btn: Button = main.match_hud._random_restart_button
+	var pick_ok: bool = true
+	for cur_map: StringName in Session.VALID_MAP_IDS:
+		for _t: int in range(10):
+			var next_map: StringName = main.pick_random_other_map(cur_map)
+			if next_map == cur_map or not (next_map in Session.VALID_MAP_IDS):
+				pick_ok = false
+				break
+	_check(
+		rand_btn != null and rand_btn.text.contains("随机地图再来一局") and pick_ok,
+		"result-random-map-restart-button-and-distinct-map-picker",
+		"btn=%s pick_ok=%s" % [rand_btn.text if rand_btn != null else "null", str(pick_ok)]
+	)
+	await _close_main(main)
+
+	# 4) Sky Drop themed BGM + 0.8s takeover focus pulse + prompts suppressed in sky_drop
+	Session.set_game_mode(&"sky_drop")
+	var sky_main: MatchController = await _open_main(&"garden_arena", true)
+	_check(Audio.get_current_music() == &"sky_drop", "live-sky-drop-plays-party-bgm", "cur=%s" % String(Audio.get_current_music()))
+	var sky_p: Player = sky_main.player
+	sky_p.ultimate_charge = 100.0
+	var sf: Dictionary = sky_p.get_overhead_prompt_flags()
+	_check(not bool(sf.get("ult", true)) and not bool(sf.get("remote", true)), "overhead-combat-prompts-hidden-in-sky-drop")
+
+	sky_p.set_human_controlled(true, true)
+	var focus_on_start: bool = sky_p.is_takeover_focus_active() and sky_p._takeover_highlight_remaining > 0.0
+	sky_p._process(0.40)
+	var focus_mid: bool = sky_p.is_takeover_focus_active()
+	sky_p._process(0.50)
+	var focus_ended: bool = not sky_p.is_takeover_focus_active()
+	_check(
+		focus_on_start and focus_mid and focus_ended,
+		"sky-drop-takeover-08s-focus-pulse-lifecycle",
+		"start=%s mid=%s ended=%s" % [str(focus_on_start), str(focus_mid), str(focus_ended)]
+	)
+	await _close_main(sky_main)
+	Session.set_game_mode(&"survival")
 
 
 func _test_live_four_maps_no_errors() -> void:

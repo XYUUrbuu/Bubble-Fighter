@@ -1,6 +1,7 @@
 class_name MatchHud extends Control
 
 signal restart_requested
+signal random_map_restart_requested
 signal return_to_maps_requested
 signal return_to_title_requested
 
@@ -115,6 +116,7 @@ var _damage_flash_alpha: float = 0.0
 var _pause_fullscreen_check: CheckBox = null
 var _theme_accent_color: Color = Color(0.46, 0.76, 0.44, 1.0)
 var _restart_button: Button = null
+var _random_restart_button: Button = null
 var _return_to_maps_button: Button = null
 var _pause_layer: CanvasLayer = null
 var _pause_sliders: Dictionary = {}
@@ -1511,12 +1513,18 @@ func _build_result_layer() -> void:
 	_result_stats.visible = false
 	content.add_child(_result_stats)
 
+	var restart_row := HBoxContainer.new()
+	restart_row.name = "RestartButtonRow"
+	restart_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	restart_row.add_theme_constant_override("separation", 14)
+	content.add_child(restart_row)
+
 	_restart_button = Button.new()
 	_restart_button.name = "RestartButton"
 	_restart_button.text = "再来一局"
-	_restart_button.custom_minimum_size = Vector2(240.0, 52.0)
+	_restart_button.custom_minimum_size = Vector2(184.0, 52.0)
 	_restart_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_restart_button.add_theme_font_size_override("font_size", 20)
+	_restart_button.add_theme_font_size_override("font_size", 19)
 	_restart_button.add_theme_color_override("font_color", Color(0.12, 0.27, 0.2))
 	_restart_button.add_theme_color_override("font_hover_color", Color(0.12, 0.27, 0.2))
 	_restart_button.add_theme_color_override("font_focus_color", Color(0.12, 0.27, 0.2))
@@ -1527,7 +1535,25 @@ func _build_result_layer() -> void:
 	_restart_button.add_theme_stylebox_override("focus", _make_style(Color(0.89, 0.94, 0.79), 10))
 	_restart_button.pressed.connect(_on_restart_button_pressed)
 	_connect_button_sounds(_restart_button)
-	content.add_child(_restart_button)
+	restart_row.add_child(_restart_button)
+
+	_random_restart_button = Button.new()
+	_random_restart_button.name = "RandomRestartButton"
+	_random_restart_button.text = "✦ 随机地图再来一局"
+	_random_restart_button.custom_minimum_size = Vector2(246.0, 52.0)
+	_random_restart_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_random_restart_button.add_theme_font_size_override("font_size", 19)
+	_random_restart_button.add_theme_color_override("font_color", Color(0.28, 0.16, 0.04))
+	_random_restart_button.add_theme_color_override("font_hover_color", Color(0.28, 0.16, 0.04))
+	_random_restart_button.add_theme_color_override("font_focus_color", Color(0.28, 0.16, 0.04))
+	_random_restart_button.add_theme_color_override("font_pressed_color", Color(1.0, 0.98, 0.90))
+	_random_restart_button.add_theme_stylebox_override("normal", _make_style(Color(0.96, 0.79, 0.36), 10))
+	_random_restart_button.add_theme_stylebox_override("hover", _make_style(Color(0.99, 0.86, 0.52), 10))
+	_random_restart_button.add_theme_stylebox_override("pressed", _make_style(Color(0.62, 0.38, 0.08), 10))
+	_random_restart_button.add_theme_stylebox_override("focus", _make_style(Color(1.0, 0.91, 0.66), 10))
+	_random_restart_button.pressed.connect(_on_random_map_restart_button_pressed)
+	_connect_button_sounds(_random_restart_button)
+	restart_row.add_child(_random_restart_button)
 
 	_return_to_maps_button = Button.new()
 	_return_to_maps_button.name = "ReturnToMapsButton"
@@ -1770,6 +1796,14 @@ func _make_style(color: Color, corner_radius: int) -> StyleBoxFlat:
 func _on_restart_button_pressed() -> void:
 	set_pause_visible(false)
 	restart_requested.emit()
+
+
+func _on_random_map_restart_button_pressed() -> void:
+	if _return_requested:
+		return
+	_return_requested = true
+	set_pause_visible(false)
+	random_map_restart_requested.emit()
 
 
 func _on_return_to_maps_button_pressed() -> void:

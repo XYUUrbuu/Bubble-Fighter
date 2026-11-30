@@ -1672,3 +1672,27 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化测试与视觉验收（tests/bnb_audit_and_feel_test.gd、README.md、docs/screenshots/）：
     - 新增 6 项专项测试（总数 213 项），并在实机 GPU 目检中第一时间发现并补全 `CenterLandmarkSystem.LANDMARK_TEXTURES[&"christmas"]` 映射与自动化断言，复拍确认星愿圣诞树、雪橇、冰道与滚雪球全部精致呈现；
     - 同步更新 `README.md` 为六大地图说明与全新实机展示截图 `docs/screenshots/06_christmas_town_battle.png`。
+
+
+---
+[2026-11-30 17:15 +0800] 视听质感与局内体验三大精修：玩家聚焦光环、分主题音乐连击变调、头顶微提示与随机开局
+
+- 本轮目标：
+  响应用户选定的首批 3 项玩家视角体验优化：
+  1) 玩家本体脚底柔和定位高亮光环 + 落板求生接管瞬间 0.8s 放大脉冲聚焦；
+  2) 新春庙会 / 圣诞雪镇 / 落板求生三首独立主题 BGM + 高频音效随机音高微调 + 连拾/连爆大调递增音阶（Do-Re-Mi-Fa-Sol）；
+  3) 局内大招满 100% 脉冲 [E] 与持遥控且场上有弹 [Q] 头顶微提示 + 结算界面「随机地图再来一局」快捷按钮。
+
+- 完成项：
+  - 分主题配乐与连击音阶系统（tools/generate_audio.py、assets/audio/music_{newyear,christmas,sky_drop}.ogg、scripts/autoload/audio.gd、scripts/entities/match_controller.gd）：
+    - 扩展合成器新增五声弹拨、八音盒、雪橇铃铛、新春堂鼓与派对鼓点乐器，生成并导入 3 首循环新配乐（新春庙会五声民乐 / 圣诞雪镇八音盒铃铛 / 落板求生 138 BPM 派对鼓点）；
+    - `Audio` 新增 `resolve_match_music()`、`JITTER_CUES`（`±5.5%` 随机音高）、`COMBO_CUES`（`pickup` / `explosion` / `crate_break` 1.4s 窗口内 Do-Re-Mi-Fa-Sol-La-Ti-Do 递增音阶）与 `reset_sfx_combos()`；`MatchController._ready()` 自动按地图/模式切歌并重置连击。
+  - 玩家柔和脚底光环、0.8s 接管脉冲与头顶 [E]/[Q] 微提示（scripts/entities/player.gd）：
+    - 升级脚底高亮光环为多层羽化暖金+薄荷柔光晕及双对称旋转亮弧；
+    - 新增高层 `PromptOverlay`（`z_index = 26`）绘制落板求生接管 0.80s 外扩脉冲 + 收缩锁定星环 + 置顶「你」标识，以及常规模式大招满 100% 的 `[E] 大招` 与持遥控且场上有弹时的 `[Q] 引爆` 呼吸脉冲微提示（双开自动 ±32px 并排错开）。
+  - 结算界面「✦ 随机地图再来一局」（scripts/entities/match_hud.gd、scripts/entities/match_controller.gd）：
+    - 在 `ResultPanel` 将 `再来一局` 与暖金色 `✦ 随机地图再来一局` 水平并排置于 `返回地图选择` 上方（零高度膨胀，兼容 4 行淘金/王座排行榜）；
+    - 新增 `MatchController.pick_random_other_map()`，保证每次随机切换至不同的合法地图并保存至 `Session` 直接开局。
+  - 自动化回归与实机目检（tests/bnb_audit_and_feel_test.gd、docs/DESIGN.md、README.md）：
+    - 新增 17 项自动化断言（全量 230/230 PASS，0 FAIL，0 ERROR，0 LEAKS）；
+    - 实机 1280×800 OpenGL 3.3 GPU 截屏目检，及时发现并修复了双提示同时开启时的横向间距（±20px -> ±32px 零重叠）及落板求生「你」标签置顶清晰度，复拍与复测均全绿通过。
