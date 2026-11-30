@@ -99,7 +99,7 @@
 ## 运行与测试
 
 1. 使用 **Godot 4.7.2** 打开项目根目录 [project.godot](project.godot)，按 `F5` 运行主场景 [title_screen.tscn](scenes/screens/title_screen.tscn)。
-2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **244 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、本地双人同屏键位分流、Boss 合作突袭三阶段机制与零友伤救援、六大地图、分主题配乐与连击变调、玩家聚焦脉冲与头顶微提示、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
+2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **245 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、本地双人同屏键位分流与方向键精确映射、Boss 合作突袭三阶段自动循环与零友伤救援、六大地图、分主题配乐与连击变调、玩家聚焦脉冲与头顶微提示、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
 3. 导出 Windows 可执行包（需安装 Godot 4.7.2 Export Templates）：
    ```bash
    GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64.exe tools/export_windows.sh

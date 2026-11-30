@@ -1716,3 +1716,16 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化验证与实机 GPU 目检（tests/bnb_audit_and_feel_test.gd、README.md、docs/screenshots/）：
     - 新增 14 项双人与 Boss 突袭专项断言，全量 **244 / 244 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 实机 1280×800 GPU 截屏逐张目检 5 个界面与实战画面，第一时间发现并修复了 2P 选人页长提示文本横向撑宽以及顶部 Boss 血条与右上胶囊微碰问题，复拍全部无遮挡并同步刷新 `docs/screenshots/02_mode_select.png` 与新增 `docs/screenshots/07_boss_raid_2p_battle.png` 写入 `README.md`。
+
+
+---
+[2026-11-30 18:20 +0800] 热修复：Boss 合作突袭自动攻击类型错误卡顿 & 玩家二（及单人）方向键下/右错位
+
+- 根因定位：
+  1) `scripts/entities/boss_raid_system.gd:372` 在 `trigger_attack_now()` 默认自动轮换攻击时，对 `var cycle: Array[StringName]` 使用了三元字面量表达式 `[...] if phase == 1 else [...]`，在 GDScript 4 中返回无类型 `Array`，导致开局 2.6 秒 Boss 首次自动出招时抛出运行时类型赋值报错并触发调试器卡停；
+  2) `project.godot` 中 `KEY_RIGHT (4194321)` 与 `KEY_DOWN (4194322)` 键值写反（同时影响 `move_down/move_right` 与 `p2_move_down/p2_move_right`），导致按 `↓` 向右走、按 `→` 向下走。
+
+- 修复项：
+  - `scripts/entities/boss_raid_system.gd`：新增强类型常量 `PHASE1_CYCLE: Array[StringName]` 与 `ENRAGED_CYCLE: Array[StringName]`，彻底根除三元数组类型不匹配报错；
+  - `project.godot`：更正 `move_down` / `p2_move_down` 为 `4194322 (KEY_DOWN)`、`move_right` / `p2_move_right` 为 `4194321 (KEY_RIGHT)`；
+  - `tests/bnb_audit_and_feel_test.gd`：新增 `p1-and-p2-arrow-keycodes-exact-no-swap` 与超过 3.5 秒的 `boss-raid-live-coop-ai-bots-and-auto-attack-cycle` 回归断言，全量 **245 / 245 PASS（0 FAIL，0 ERR，0 LEAKS）**。

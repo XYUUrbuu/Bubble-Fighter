@@ -3041,7 +3041,31 @@ func _test_two_player_and_boss_raid_mode() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	# 2) Two-Player Local Input Isolation (WASD vs Arrows, Space vs Enter) & Survival P2 Continuation
+	# 2) Exact Arrow Key bindings (no Down/Right swap!) + Two-Player Input Isolation
+	var key_map_ok: bool = true
+	var expected_arrows: Dictionary = {
+		&"move_up": KEY_UP,
+		&"move_down": KEY_DOWN,
+		&"move_left": KEY_LEFT,
+		&"move_right": KEY_RIGHT,
+		&"p2_move_up": KEY_UP,
+		&"p2_move_down": KEY_DOWN,
+		&"p2_move_left": KEY_LEFT,
+		&"p2_move_right": KEY_RIGHT,
+	}
+	for act_name: StringName in expected_arrows.keys():
+		var want_key: int = int(expected_arrows[act_name])
+		var found: bool = false
+		for ev: InputEvent in InputMap.action_get_events(act_name):
+			if ev is InputEventKey:
+				var kev: InputEventKey = ev as InputEventKey
+				if kev.physical_keycode == want_key or kev.keycode == want_key:
+					found = true
+					break
+		if not found:
+			key_map_ok = false
+	_check(key_map_ok, "p1-and-p2-arrow-keycodes-exact-no-swap")
+
 	Session.set_game_mode(&"survival")
 	Session.set_two_player_enabled(true)
 	Session.set_selected_character(&"claude")
@@ -3229,15 +3253,23 @@ func _test_two_player_and_boss_raid_mode() -> void:
 	)
 	await _close_main(br_main)
 
-	# 11) Live Co-op Boss Raid AI Bot smoke test (2P + 2AI Bots actively move & fight Boss)
+	# 11) Live Co-op Boss Raid AI Bot + Auto-Attack Cycle (Phase 1 & Phase 2 > 3.5s) smoke test
 	var live_br: MatchController = await _open_main(&"garden_arena", false)
-	await _wait_physics(95)
+	await _wait_physics(220)
+	var p1_auto_attacks: int = live_br.boss_raid_system.total_attacks_launched
+	live_br.boss_raid_system.apply_damage(1400, live_br.player, "测试进阶段", false)
+	live_br.boss_raid_system.trigger_attack_now(&"")
+	await _wait_physics(30)
 	var raid_bots_active: bool = true
 	for actor: Player in live_br.actors:
 		if actor is Bot and not actor.is_human_controlled:
 			if (actor as Bot).total_distance <= 0.0:
 				raid_bots_active = false
-	_check(raid_bots_active, "boss-raid-live-coop-ai-bots-active")
+	_check(
+		raid_bots_active and p1_auto_attacks >= 1 and live_br.boss_raid_system.phase >= 2 and live_br.boss_raid_system.total_attacks_launched >= 2,
+		"boss-raid-live-coop-ai-bots-and-auto-attack-cycle",
+		"bots=%s p1_atk=%d phase=%d total_atk=%d" % [str(raid_bots_active), p1_auto_attacks, live_br.boss_raid_system.phase, live_br.boss_raid_system.total_attacks_launched]
+	)
 	await _close_main(live_br)
 
 	Session.set_two_player_enabled(false)

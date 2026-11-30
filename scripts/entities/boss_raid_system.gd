@@ -16,6 +16,8 @@ const PATTERN_BARRAGE: StringName = &"barrage"
 const PATTERN_LASER: StringName = &"laser_sweep"
 const PATTERN_METEOR: StringName = &"meteor_volley"
 const PATTERN_NOVA: StringName = &"nova_ring"
+const PHASE1_CYCLE: Array[StringName] = [PATTERN_BARRAGE, PATTERN_LASER, PATTERN_METEOR]
+const ENRAGED_CYCLE: Array[StringName] = [PATTERN_BARRAGE, PATTERN_LASER, PATTERN_METEOR, PATTERN_NOVA]
 
 var boss_id: StringName = &"compute_behemoth"
 var boss_name: String = "失控算力巨兽 · 过载机甲"
@@ -369,11 +371,7 @@ func trigger_attack_now(pattern: StringName = &"") -> bool:
 		return false
 	var chosen: StringName = pattern
 	if chosen == &"":
-		var cycle: Array[StringName] = (
-			[PATTERN_BARRAGE, PATTERN_LASER, PATTERN_METEOR]
-			if phase == 1
-			else [PATTERN_BARRAGE, PATTERN_LASER, PATTERN_METEOR, PATTERN_NOVA]
-		)
+		var cycle: Array[StringName] = PHASE1_CYCLE if phase == 1 else ENRAGED_CYCLE
 		chosen = cycle[_pattern_cursor % cycle.size()]
 		_pattern_cursor += 1
 	_start_pattern(chosen)
