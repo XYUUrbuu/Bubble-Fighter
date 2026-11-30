@@ -42,6 +42,9 @@ var remote_charges: int = 0
 var ultimate_charge: float = 0.0
 var sky_drop_mode: bool = false
 var is_human_controlled: bool = false
+var player_slot: int = 1
+var two_player_input_split: bool = false
+var co_op_ally_team: bool = false
 var squad_index: int = 1
 var is_allied_to_player: bool = false
 var jump_active: bool = false
@@ -332,15 +335,22 @@ func _draw() -> void:
 		if _takeover_focus_elapsed < TAKEOVER_FOCUS_DURATION:
 			var ft: float = clampf(_takeover_focus_elapsed / TAKEOVER_FOCUS_DURATION, 0.0, 1.0)
 			focus_boost = 1.0 + 0.52 * sin(ft * PI)
-		# 柔和暖金+薄荷多层羽化脚底光晕，既不刺眼又能瞬间从人群中脱颖而出
-		draw_circle(Vector2.ZERO, (31.0 * focus_boost) * tile_scale, Color(1.0, 0.95, 0.66, 0.16 + 0.06 * glow_pulse))
-		draw_circle(Vector2.ZERO, (24.5 * focus_boost) * tile_scale, Color(0.56, 1.0, 0.76, 0.22 + 0.07 * glow_pulse))
-		draw_arc(Vector2.ZERO, (25.5 * focus_boost) * tile_scale, 0.0, TAU, 28, Color(1.0, 0.96, 0.64, 0.42 + 0.16 * glow_pulse), 3.6, true)
-		draw_arc(Vector2.ZERO, (22.0 * focus_boost) * tile_scale, 0.0, TAU, 28, Color(0.52, 1.0, 0.72, 0.94), 2.8, true)
+		# 柔和多层羽化脚底光晕：1P 暖金薄荷 / 2P 晴空樱粉，同屏双人与 16 人混战均一眼区分！
+		var is_p2: bool = player_slot == 2
+		var outer_glow: Color = Color(0.56, 0.88, 1.0, 0.18 + 0.06 * glow_pulse) if is_p2 else Color(1.0, 0.95, 0.66, 0.16 + 0.06 * glow_pulse)
+		var inner_glow: Color = Color(1.0, 0.62, 0.84, 0.22 + 0.07 * glow_pulse) if is_p2 else Color(0.56, 1.0, 0.76, 0.22 + 0.07 * glow_pulse)
+		var soft_ring: Color = Color(0.68, 0.92, 1.0, 0.48 + 0.16 * glow_pulse) if is_p2 else Color(1.0, 0.96, 0.64, 0.42 + 0.16 * glow_pulse)
+		var core_ring: Color = Color(0.28, 0.76, 1.0, 0.95) if is_p2 else Color(0.52, 1.0, 0.72, 0.94)
+		var arc_a: Color = Color(1.0, 0.62, 0.84, 0.90) if is_p2 else Color(1.0, 0.96, 0.56, 0.88)
+		var arc_b: Color = Color(0.72, 0.96, 1.0, 0.84) if is_p2 else Color(1.0, 0.98, 0.74, 0.78)
+		draw_circle(Vector2.ZERO, (31.0 * focus_boost) * tile_scale, outer_glow)
+		draw_circle(Vector2.ZERO, (24.5 * focus_boost) * tile_scale, inner_glow)
+		draw_arc(Vector2.ZERO, (25.5 * focus_boost) * tile_scale, 0.0, TAU, 28, soft_ring, 3.6, true)
+		draw_arc(Vector2.ZERO, (22.0 * focus_boost) * tile_scale, 0.0, TAU, 28, core_ring, 2.8, true)
 		# 双对称柔光流转弧段
-		var rot_a: float = _visual_elapsed * 2.5
-		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a, rot_a + PI * 0.72, 18, Color(1.0, 0.96, 0.56, 0.88), 2.2, true)
-		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a + PI, rot_a + PI * 1.72, 18, Color(1.0, 0.98, 0.74, 0.78), 2.0, true)
+		var rot_a: float = _visual_elapsed * (2.5 if not is_p2 else -2.5)
+		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a, rot_a + PI * 0.72, 18, arc_a, 2.2, true)
+		draw_arc(Vector2.ZERO, (26.6 * focus_boost) * tile_scale, rot_a + PI, rot_a + PI * 1.72, 18, arc_b, 2.0, true)
 	elif sky_drop_mode and is_allied_to_player:
 		# 同阵营存活队友：清亮薄荷金环，一眼识别备选接管队友
 		draw_arc(Vector2.ZERO, 19.5 * tile_scale, 0.0, TAU, 20, Color(0.38, 0.90, 0.82, 0.76), 2.2, true)
@@ -401,36 +411,52 @@ func _draw_prompt_overlay() -> void:
 				true
 			)
 
-	# 1.5 落板求生当前操控「▼ 你」标签置于聚焦环上方，接管瞬间同样清晰锐利
+	# 1.5 落板求生当前操控「▼ 你 / 1P / 2P」标签置于聚焦环上方，接管瞬间同样清晰锐利
 	if sky_drop_mode:
 		var sky_bob: float = sin(_visual_elapsed * 6.5) * 2.2 * tile_scale
 		var tag_pos := Vector2(0.0, -40.0 * tile_scale - _hop_height + sky_bob)
+		var is_p2_sky: bool = player_slot == 2
+		var tag_txt: String = ("2P" if is_p2_sky else "1P") if two_player_input_split else "你"
+		var pill_fill: Color = Color(0.28, 0.74, 0.98, 0.98) if is_p2_sky else Color(1.0, 0.88, 0.24, 0.98)
+		var pill_edge: Color = Color(0.08, 0.30, 0.56, 0.96) if is_p2_sky else Color(0.56, 0.30, 0.04, 0.95)
+		var pill_txt_col: Color = Color(1.0, 0.99, 0.96, 1.0) if is_p2_sky else Color(0.24, 0.12, 0.02, 1.0)
 		var pill := Rect2(tag_pos - Vector2(18.0, 9.5), Vector2(36.0, 18.0))
 		_prompt_overlay.draw_rect(pill.grow(1.2), Color(0.18, 0.12, 0.04, 0.45), true)
-		_prompt_overlay.draw_rect(pill, Color(1.0, 0.88, 0.24, 0.98), true)
-		_prompt_overlay.draw_rect(pill, Color(0.56, 0.30, 0.04, 0.95), false, 1.5)
+		_prompt_overlay.draw_rect(pill, pill_fill, true)
+		_prompt_overlay.draw_rect(pill, pill_edge, false, 1.5)
 		var tri := PackedVector2Array([
 			Vector2(tag_pos.x - 4.5, pill.end.y),
 			Vector2(tag_pos.x + 4.5, pill.end.y),
 			Vector2(tag_pos.x, pill.end.y + 5.0),
 		])
-		_prompt_overlay.draw_colored_polygon(tri, Color(1.0, 0.88, 0.24, 0.98))
-		_prompt_overlay.draw_string(FONT_BOLD, Vector2(pill.position.x, pill.position.y + 13.4), "你", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 12, Color(0.24, 0.12, 0.02, 1.0))
+		_prompt_overlay.draw_colored_polygon(tri, pill_fill)
+		_prompt_overlay.draw_string(FONT_BOLD, Vector2(pill.position.x, pill.position.y + 13.4), tag_txt, HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, 12, pill_txt_col)
+	elif two_player_input_split:
+		# 双人同屏常规/Boss 战：在脚底下方附着清晰 1P / 2P 微标签，零遮挡且不与头顶提示冲突
+		var is_p2_tag: bool = player_slot == 2
+		var p_rect := Rect2(Vector2(-13.0, 22.0 * tile_scale), Vector2(26.0, 14.0))
+		var p_bg: Color = Color(0.18, 0.58, 0.92, 0.94) if is_p2_tag else Color(0.22, 0.66, 0.38, 0.94)
+		var p_edge: Color = Color(0.84, 0.96, 1.0, 0.96) if is_p2_tag else Color(0.96, 1.0, 0.84, 0.96)
+		_prompt_overlay.draw_rect(p_rect, p_bg, true)
+		_prompt_overlay.draw_rect(p_rect, p_edge, false, 1.2)
+		_prompt_overlay.draw_string(FONT_BOLD, Vector2(p_rect.position.x, p_rect.position.y + 11.2), "2P" if is_p2_tag else "1P", HORIZONTAL_ALIGNMENT_CENTER, p_rect.size.x, 10, Color(1.0, 0.99, 0.95, 1.0))
 
-	# 2. 局内头顶微提示：大招满 100% 脉冲 [E] / 持有遥控器且场上有弹提示 [Q]
+	# 2. 局内头顶微提示：大招满 100% 脉冲 [E]/[O] / 持有遥控器且场上有弹提示 [Q]/[P]
 	var flags: Dictionary = get_overhead_prompt_flags()
 	var show_ult: bool = bool(flags.get("ult", false))
 	var show_remote: bool = bool(flags.get("remote", false))
 	if not show_ult and not show_remote:
 		return
 
+	var ult_key: String = "O" if player_slot == 2 else "E"
+	var rem_key: String = "P" if player_slot == 2 else "Q"
 	var pulse: float = 0.5 + 0.5 * sin(_visual_elapsed * 6.8)
 	var bob: float = sin(_visual_elapsed * 5.2) * 2.2 * tile_scale
 	var base_y: float = -48.0 * tile_scale - _hop_height
 	if show_ult and show_remote:
 		_draw_key_prompt_badge(
 			Vector2(-32.0, base_y + bob),
-			"E",
+			ult_key,
 			"大招",
 			Color(1.0, 0.78, 0.16, 0.96),
 			Color(0.54, 0.28, 0.04, 0.96),
@@ -439,7 +465,7 @@ func _draw_prompt_overlay() -> void:
 		)
 		_draw_key_prompt_badge(
 			Vector2(32.0, base_y - bob * 0.7),
-			"Q",
+			rem_key,
 			"引爆",
 			Color(0.95, 0.34, 0.30, 0.96),
 			Color(0.48, 0.10, 0.10, 0.96),
@@ -449,7 +475,7 @@ func _draw_prompt_overlay() -> void:
 	elif show_ult:
 		_draw_key_prompt_badge(
 			Vector2(0.0, base_y + bob),
-			"E",
+			ult_key,
 			"大招",
 			Color(1.0, 0.78, 0.16, 0.96),
 			Color(0.54, 0.28, 0.04, 0.96),
@@ -459,7 +485,7 @@ func _draw_prompt_overlay() -> void:
 	else:
 		_draw_key_prompt_badge(
 			Vector2(0.0, base_y + bob),
-			"Q",
+			rem_key,
 			"引爆",
 			Color(0.95, 0.34, 0.30, 0.96),
 			Color(0.48, 0.10, 0.10, 0.96),
@@ -514,7 +540,7 @@ func _draw_key_prompt_badge(
 	# 右侧动作短字（「大招」 / 「引爆」）
 	var txt_x: float = key_rect.end.x + 1.0
 	var txt_w: float = rect.end.x - txt_x - 1.5
-	var txt_col: Color = Color(0.24, 0.12, 0.02, 1.0) if key_text == "E" else Color(1.0, 0.98, 0.94, 1.0)
+	var txt_col: Color = Color(0.24, 0.12, 0.02, 1.0) if (key_text == "E" or key_text == "O") else Color(1.0, 0.98, 0.94, 1.0)
 	_prompt_overlay.draw_string(
 		FONT_BOLD,
 		Vector2(txt_x, rect.position.y + h * 0.74),
@@ -596,7 +622,8 @@ func add_ultimate_charge(amount: float) -> void:
 	ultimate_charge = minf(ultimate_charge + amount, Constants.ULTIMATE_MAX_CHARGE)
 	if not was_ready and is_ultimate_ready() and is_human_controlled:
 		Audio.play_sfx(&"ui_confirm")
-		Events.floating_text_requested.emit(global_position + Vector2(0.0, -24.0), "★ 终极技就绪 [E]!", Color(1.0, 0.86, 0.26))
+		var key_lbl: String = "O" if player_slot == 2 else "E"
+		Events.floating_text_requested.emit(global_position + Vector2(0.0, -24.0), "★ 终极技就绪 [%s]!" % key_lbl, Color(1.0, 0.86, 0.26))
 
 
 func is_ultimate_ready() -> bool:
@@ -712,9 +739,37 @@ func set_sky_drop_system_ref(sky_drop: SkyDropSystem) -> void:
 	_sky_drop_ref = sky_drop
 
 
+func _act(base_action: StringName) -> StringName:
+	if player_slot == 2:
+		match base_action:
+			&"move_left": return &"p2_move_left"
+			&"move_right": return &"p2_move_right"
+			&"move_up": return &"p2_move_up"
+			&"move_down": return &"p2_move_down"
+			&"place_token": return &"p2_place_token"
+			&"dash": return &"p2_dash"
+			&"ultimate": return &"p2_ultimate"
+			&"remote_detonate": return &"p2_remote_detonate"
+	elif two_player_input_split:
+		match base_action:
+			&"move_left": return &"p1_move_left"
+			&"move_right": return &"p1_move_right"
+			&"move_up": return &"p1_move_up"
+			&"move_down": return &"p1_move_down"
+	return base_action
+
+
+func configure_player_slot(slot: int, split_two_player: bool) -> void:
+	player_slot = slot
+	two_player_input_split = split_two_player
+	queue_redraw()
+	if _prompt_overlay != null:
+		_prompt_overlay.queue_redraw()
+
+
 func get_sky_jump_preview_direction() -> Vector2i:
 	if is_human_controlled:
-		var input_vec: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+		var input_vec: Vector2 = Input.get_vector(_act(&"move_left"), _act(&"move_right"), _act(&"move_up"), _act(&"move_down"))
 		var d: Vector2i = _resolve_bnb_direction(input_vec)
 		if d != Vector2i.ZERO:
 			return d
@@ -943,8 +998,32 @@ func respawn_in_gold_rush(cell: Vector2i) -> void:
 	Events.floating_text_requested.emit(global_position, "出生地复活!", Color(1.0, 0.88, 0.36))
 
 
+func revive_at(cell: Vector2i, restored_hp: int = 2, inv_seconds: float = 2.0) -> void:
+	is_ghost = false
+	alive = true
+	health = clampi(restored_hp, 1, max_health)
+	has_shield = character_id == &"claude"
+	invincible_remaining = inv_seconds
+	controls_enabled = true
+	_restore_living_visuals()
+	collision_layer = _default_collision_layer if _default_collision_layer != 0 else 2
+	collision_mask = _default_collision_mask if _default_collision_mask != 0 else 5
+	teleport_to(cell)
+	_sync_shield_visual()
+	_play_idle_animation()
+	queue_redraw()
+	if _prompt_overlay != null:
+		_prompt_overlay.queue_redraw()
+
+
 func take_damage() -> bool:
 	if not alive or not controls_enabled or invincible_remaining > 0.0:
+		_pending_attacker = null
+		_pending_attack_was_ghost = false
+		return false
+
+	# Boss 合作突袭零友伤：队友（含自身）的炸弹/武器/终极技不伤己方，专注配合打 Boss！
+	if co_op_ally_team and _pending_attacker is Player and (_pending_attacker as Player).co_op_ally_team:
 		_pending_attacker = null
 		_pending_attack_was_ghost = false
 		return false
@@ -1011,26 +1090,26 @@ func _physics_process(delta: float) -> void:
 		_update_sky_jump(delta)
 		_update_animation(true)
 		return
-	# Claude 允许冰冻时直接按 E 施放星芒领域净化脱困（落板求生无技能）
-	if not sky_drop_mode and Input.is_action_just_pressed(&"ultimate") and is_ultimate_ready():
+	# Claude 允许冰冻时直接按 E / O 施放星芒领域净化脱困（落板求生无技能）
+	if not sky_drop_mode and Input.is_action_just_pressed(_act(&"ultimate")) and is_ultimate_ready():
 		try_cast_ultimate()
 	if freeze_remaining > 0.0:
 		dash_remaining = 0.0
 		_update_animation(false)
 		return
-	if not sky_drop_mode and Input.is_action_just_pressed(&"remote_detonate"):
+	if not sky_drop_mode and Input.is_action_just_pressed(_act(&"remote_detonate")):
 		try_remote_detonate()
 
 	var input_vector: Vector2 = Input.get_vector(
-		&"move_left", &"move_right", &"move_up", &"move_down"
+		_act(&"move_left"), _act(&"move_right"), _act(&"move_up"), _act(&"move_down")
 	)
 	var move_dir: Vector2i = _resolve_bnb_direction(input_vector)
 	if sky_drop_mode:
-		if Input.is_action_just_pressed(&"place_token") or Input.is_action_just_pressed(&"dash"):
+		if Input.is_action_just_pressed(_act(&"place_token")) or Input.is_action_just_pressed(_act(&"dash")):
 			if try_sky_jump(move_dir):
 				_update_animation(true)
 				return
-	elif Input.is_action_just_pressed(&"dash"):
+	elif Input.is_action_just_pressed(_act(&"dash")):
 		try_dash(move_dir)
 
 	var is_moving: bool = false
@@ -1065,7 +1144,7 @@ func _sync_shield_visual() -> void:
 func _handle_token_and_push_input() -> void:
 	# 持有攻击性武器（激光 / 寒冰 / 炎爆）时按 Space 优先释放武器，用尽恢复普通放弹。
 	var has_active_weapon: bool = laser_charges > 0 or freeze_charges > 0 or fireball_charges > 0
-	if Input.is_action_just_pressed(&"place_token"):
+	if Input.is_action_just_pressed(_act(&"place_token")):
 		if laser_charges > 0:
 			if _laser_cooldown_remaining <= 0.0 and _tokens.fire_laser(self, grid_position, facing_direction):
 				laser_charges -= 1
@@ -1149,12 +1228,16 @@ func _update_walk_push_and_kick(move_dir: Vector2i, delta: float) -> void:
 
 
 func _resolve_bnb_direction(input_vector: Vector2) -> Vector2i:
-	var horiz: int = int(Input.is_action_pressed(&"move_right")) - int(Input.is_action_pressed(&"move_left"))
-	var vert: int = int(Input.is_action_pressed(&"move_down")) - int(Input.is_action_pressed(&"move_up"))
+	var a_left: StringName = _act(&"move_left")
+	var a_right: StringName = _act(&"move_right")
+	var a_up: StringName = _act(&"move_up")
+	var a_down: StringName = _act(&"move_down")
+	var horiz: int = int(Input.is_action_pressed(a_right)) - int(Input.is_action_pressed(a_left))
+	var vert: int = int(Input.is_action_pressed(a_down)) - int(Input.is_action_pressed(a_up))
 
-	if Input.is_action_just_pressed(&"move_up") or Input.is_action_just_pressed(&"move_down"):
+	if Input.is_action_just_pressed(a_up) or Input.is_action_just_pressed(a_down):
 		_axis_priority_vertical = true
-	if Input.is_action_just_pressed(&"move_left") or Input.is_action_just_pressed(&"move_right"):
+	if Input.is_action_just_pressed(a_left) or Input.is_action_just_pressed(a_right):
 		_axis_priority_vertical = false
 
 	if horiz == 0 and vert == 0:

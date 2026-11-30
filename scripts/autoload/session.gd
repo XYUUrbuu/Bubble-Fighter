@@ -4,6 +4,7 @@ signal fullscreen_changed(enabled: bool)
 
 const SETTINGS_PATH = "user://settings.cfg"
 const DEFAULT_CHARACTER_ID: StringName = &"claude"
+const DEFAULT_P2_CHARACTER_ID: StringName = &"gpt"
 const DEFAULT_MAP_ID: StringName = &"garden_arena"
 const DEFAULT_BOT_DIFFICULTY: StringName = &"normal"
 const DEFAULT_GAME_MODE: StringName = &"survival"
@@ -31,15 +32,19 @@ const VALID_GAME_MODES: Array[StringName] = [
 	&"gold_rush",
 	&"king_of_garden",
 	&"sky_drop",
+	&"boss_raid",
 ]
 const GAME_MODE_LABELS: Dictionary = {
 	&"survival": "生存战",
 	&"gold_rush": "淘金战 90s",
 	&"king_of_garden": "王座争夺 90s",
 	&"sky_drop": "落板求生",
+	&"boss_raid": "Boss 合作突袭",
 }
 
 var selected_character_id: StringName = DEFAULT_CHARACTER_ID
+var selected_p2_character_id: StringName = DEFAULT_P2_CHARACTER_ID
+var two_player_enabled: bool = false
 var selected_map_id: StringName = DEFAULT_MAP_ID
 var bot_difficulty: StringName = DEFAULT_BOT_DIFFICULTY
 var game_mode: StringName = DEFAULT_GAME_MODE
@@ -123,6 +128,19 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		selected_character_id = character_id if CharacterCatalog.is_valid(character_id) \
 			else DEFAULT_CHARACTER_ID
 
+	var p2_char_value: Variant = config.get_value(
+		"selection", "p2_character_id", DEFAULT_P2_CHARACTER_ID
+	)
+	if typeof(p2_char_value) in [TYPE_STRING, TYPE_STRING_NAME]:
+		var p2_id := StringName(String(p2_char_value))
+		selected_p2_character_id = p2_id if CharacterCatalog.is_valid(p2_id) \
+			else DEFAULT_P2_CHARACTER_ID
+	ensure_distinct_p2_character()
+
+	var two_p_value: Variant = config.get_value("selection", "two_player_enabled", false)
+	if typeof(two_p_value) == TYPE_BOOL:
+		two_player_enabled = two_p_value
+
 	var map_value: Variant = config.get_value("selection", "map_id", DEFAULT_MAP_ID)
 	if typeof(map_value) in [TYPE_STRING, TYPE_STRING_NAME]:
 		var map_id := StringName(String(map_value))
@@ -165,6 +183,8 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	config.set_value("audio", "ui", ui)
 	config.set_value("audio", "muted", muted)
 	config.set_value("selection", "character_id", String(selected_character_id))
+	config.set_value("selection", "p2_character_id", String(selected_p2_character_id))
+	config.set_value("selection", "two_player_enabled", two_player_enabled)
 	config.set_value("selection", "map_id", String(selected_map_id))
 	config.set_value("selection", "bot_difficulty", String(bot_difficulty))
 	config.set_value("selection", "game_mode", String(game_mode))
@@ -215,8 +235,34 @@ func set_muted(value: bool) -> void:
 func set_selected_character(character_id: StringName) -> bool:
 	var valid := CharacterCatalog.is_valid(character_id)
 	selected_character_id = character_id if valid else DEFAULT_CHARACTER_ID
+	ensure_distinct_p2_character()
 	save_settings()
 	return valid
+
+
+func set_selected_p2_character(character_id: StringName) -> bool:
+	var valid := CharacterCatalog.is_valid(character_id)
+	selected_p2_character_id = character_id if valid else DEFAULT_P2_CHARACTER_ID
+	if selected_p2_character_id == selected_character_id:
+		ensure_distinct_p2_character()
+	save_settings()
+	return valid
+
+
+func ensure_distinct_p2_character() -> void:
+	if selected_p2_character_id != selected_character_id and CharacterCatalog.is_valid(selected_p2_character_id):
+		return
+	for cid: StringName in CharacterCatalog.get_ids():
+		if cid != selected_character_id:
+			selected_p2_character_id = cid
+			return
+	selected_p2_character_id = DEFAULT_P2_CHARACTER_ID
+
+
+func set_two_player_enabled(enabled: bool) -> void:
+	two_player_enabled = enabled
+	ensure_distinct_p2_character()
+	save_settings()
 
 
 func set_selected_map(map_id: StringName) -> void:
@@ -268,6 +314,10 @@ func is_sky_drop_mode() -> bool:
 	return game_mode == &"sky_drop"
 
 
+func is_boss_raid_mode() -> bool:
+	return game_mode == &"boss_raid"
+
+
 func record_match_result(won: bool, round_eliminations: int = 0) -> void:
 	matches_played += 1
 	total_eliminations += maxi(round_eliminations, 0)
@@ -282,6 +332,8 @@ func record_match_result(won: bool, round_eliminations: int = 0) -> void:
 
 func _reset_defaults() -> void:
 	selected_character_id = DEFAULT_CHARACTER_ID
+	selected_p2_character_id = DEFAULT_P2_CHARACTER_ID
+	two_player_enabled = false
 	selected_map_id = DEFAULT_MAP_ID
 	bot_difficulty = DEFAULT_BOT_DIFFICULTY
 	game_mode = DEFAULT_GAME_MODE

@@ -30,7 +30,13 @@ func _wait_physics(count: int) -> void:
 
 
 func _release_inputs() -> void:
-	for action: StringName in [&"move_left", &"move_right", &"move_up", &"move_down", &"place_token", &"dash", &"ultimate", &"remote_detonate", &"pause"]:
+	for action: StringName in [
+		&"move_left", &"move_right", &"move_up", &"move_down",
+		&"place_token", &"dash", &"ultimate", &"remote_detonate", &"pause",
+		&"p1_move_left", &"p1_move_right", &"p1_move_up", &"p1_move_down",
+		&"p2_move_left", &"p2_move_right", &"p2_move_up", &"p2_move_down",
+		&"p2_place_token", &"p2_dash", &"p2_ultimate", &"p2_remote_detonate",
+	]:
 		Input.action_release(action)
 
 
@@ -64,6 +70,7 @@ func _close_main(main: MatchController) -> void:
 
 
 func _run() -> void:
+	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
 	Session.set_bot_difficulty(&"normal")
 	await _test_bnb_corner_assist_and_two_key_turn()
@@ -98,6 +105,7 @@ func _run() -> void:
 	await _test_christmas_town_map_and_mechanics()
 	await _test_sky_drop_mode_full_lifecycle()
 	await _test_polish_halo_themed_audio_prompts_and_random_restart()
+	await _test_two_player_and_boss_raid_mode()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -2994,6 +3002,245 @@ func _test_polish_halo_themed_audio_prompts_and_random_restart() -> void:
 		"start=%s mid=%s ended=%s" % [str(focus_on_start), str(focus_mid), str(focus_ended)]
 	)
 	await _close_main(sky_main)
+	Session.set_game_mode(&"survival")
+
+
+func _test_two_player_and_boss_raid_mode() -> void:
+	# 1) ModeSelectScreen exposes 5 modes incl. boss_raid + 1P/2P toggle; CharacterSelectScreen picks distinct P1/P2
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	var mode_sel: ModeSelectScreen = MODE_SELECT_SCENE.instantiate() as ModeSelectScreen
+	get_tree().root.add_child(mode_sel)
+	await _wait_physics(2)
+	var has_boss_mode: bool = mode_sel._mode_buttons.has(&"boss_raid") and mode_sel._p2_mode_button != null
+	if has_boss_mode:
+		mode_sel._p2_mode_button.pressed.emit()
+		(mode_sel._mode_buttons[&"boss_raid"] as Button).pressed.emit()
+	_check(
+		has_boss_mode and Session.two_player_enabled and Session.is_boss_raid_mode(),
+		"mode-select-boss-raid-and-two-player-toggle"
+	)
+	mode_sel.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var char_sel: CharacterSelectScreen = CHAR_SELECT_SCENE.instantiate() as CharacterSelectScreen
+	get_tree().root.add_child(char_sel)
+	await _wait_physics(2)
+	char_sel._select_character(&"claude")
+	char_sel._select_p2_character(&"grok")
+	Session.set_selected_character(char_sel._selected_id)
+	Session.set_selected_p2_character(char_sel._selected_p2_id)
+	_check(
+		char_sel._selected_id == &"claude"
+		and char_sel._selected_p2_id == &"grok"
+		and Session.selected_character_id != Session.selected_p2_character_id,
+		"character-select-two-player-distinct-p1-p2"
+	)
+	char_sel.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 2) Two-Player Local Input Isolation (WASD vs Arrows, Space vs Enter) & Survival P2 Continuation
+	Session.set_game_mode(&"survival")
+	Session.set_two_player_enabled(true)
+	Session.set_selected_character(&"claude")
+	Session.set_selected_p2_character(&"grok")
+	var p2_main: MatchController = await _open_main(&"garden_arena", false)
+	var p1: Player = p2_main.player
+	var p2: Player = p2_main.player2
+	_check(
+		p2 != null
+		and p1.is_human_controlled and p2.is_human_controlled
+		and p1.player_slot == 1 and p2.player_slot == 2
+		and p1.two_player_input_split and p2.two_player_input_split
+		and p1.character_id != p2.character_id,
+		"two-player-match-spawns-distinct-p1-and-p2"
+	)
+	if p2 != null:
+		p2_main.set_physics_process(false)
+		p2_main.gimmick_system.set_physics_process(false)
+		p2_main.pickup_system.set_physics_process(false)
+		for a: Player in p2_main.actors:
+			a.invincible_remaining = 999.0
+			if a != p1 and a != p2:
+				a.set_physics_process(false)
+		p2_main.board.grid.set_cell(Vector2i(2, 1), Grid.CellType.FLOOR)
+		p2_main.board.grid.set_cell(Vector2i(14, 1), Grid.CellType.FLOOR)
+		p2_main.board.sync_grid()
+		p1.teleport_to(Vector2i(1, 1))
+		p2.teleport_to(Vector2i(15, 1))
+		var p1_x0: float = p1.global_position.x
+		var p2_x0: float = p2.global_position.x
+		Input.action_press(&"p1_move_right")
+		await _wait_physics(10)
+		Input.action_release(&"p1_move_right")
+		var p1_moved_only: bool = p1.global_position.x > p1_x0 + 8.0 and is_equal_approx(p2.global_position.x, p2_x0)
+		var p1_x1: float = p1.global_position.x
+		Input.action_press(&"p2_move_left")
+		await _wait_physics(10)
+		Input.action_release(&"p2_move_left")
+		var p2_moved_only: bool = p2.global_position.x < p2_x0 - 8.0 and is_equal_approx(p1.global_position.x, p1_x1)
+		Input.action_press(&"p2_place_token")
+		await _wait_physics(2)
+		Input.action_release(&"p2_place_token")
+		var p2_placed: bool = p2_main.token_system.get_active_token_count(p2) >= 1 and p2_main.token_system.get_active_token_count(p1) == 0
+		_check(
+			p1_moved_only and p2_moved_only and p2_placed,
+			"two-player-inputs-fully-isolated",
+			"p1=%s p2=%s placed=%s" % [str(p1_moved_only), str(p2_moved_only), str(p2_placed)]
+		)
+	await _close_main(p2_main)
+
+	# 3) Two-Player Sky Drop independent P2 teammate takeover
+	Session.set_game_mode(&"sky_drop")
+	Session.set_two_player_enabled(true)
+	var sd2_main: MatchController = await _open_main(&"garden_arena", true)
+	var old_p2: Player = sd2_main.player2
+	var sd2_ok: bool = false
+	if old_p2 != null:
+		old_p2.invincible_remaining = 0.0
+		old_p2.health = 1
+		old_p2.controls_enabled = true
+		old_p2.take_damage()
+		await _wait_physics(4)
+		sd2_ok = sd2_main.player2 != null and sd2_main.player2 != old_p2 and sd2_main.player2.is_human_controlled and sd2_main.player2.player_slot == 2 and not sd2_main.match_over
+	_check(sd2_ok, "two-player-sky-drop-p2-independent-takeover")
+	await _close_main(sd2_main)
+
+	# 4) Boss Raid Mode: Compute Behemoth on garden_arena & Snowman King on christmas_town + Boss BGM
+	Session.set_game_mode(&"boss_raid")
+	Session.set_two_player_enabled(true)
+	var cm_boss_main: MatchController = await _open_main(&"christmas_town", true)
+	_check(
+		cm_boss_main.boss_raid_system != null
+		and cm_boss_main.boss_raid_system.boss_id == &"snowman_king"
+		and Audio.get_current_music() == &"boss",
+		"boss-raid-christmas-spawns-snowman-king-and-boss-bgm"
+	)
+	await _close_main(cm_boss_main)
+
+	var br_main: MatchController = await _open_main(&"garden_arena", false)
+	br_main.set_physics_process(false)
+	br_main.gimmick_system.set_physics_process(false)
+	br_main.pickup_system.set_physics_process(false)
+	for a: Player in br_main.actors:
+		if not a.is_human_controlled:
+			a.set_physics_process(false)
+	var br: BossRaidSystem = br_main.boss_raid_system
+	var bp1: Player = br_main.player
+	var bp2: Player = br_main.player2
+	_check(
+		br != null
+		and br.is_active()
+		and br.boss_id == &"compute_behemoth"
+		and br.current_hp == Constants.BOSS_RAID_MAX_HP
+		and br_main.match_hud._boss_bar_panel != null
+		and br_main.match_hud._boss_bar_panel.visible,
+		"boss-raid-behemoth-setup-and-boss-hp-bar"
+	)
+
+	# 5) Zero Friendly Fire + Standard Bomb damages Boss (120 DMG)
+	bp1.invincible_remaining = 0.0
+	bp1.has_shield = false
+	bp2.invincible_remaining = 0.0
+	bp2.has_shield = false
+	var hp_p2_before: int = bp2.health
+	var boss_hp0: int = br.current_hp
+	bp1.teleport_to(Vector2i(6, 7))
+	bp2.teleport_to(Vector2i(6, 6))
+	br_main.token_system.try_place_token(Vector2i(6, 7), bp1, 3, 3)
+	var b_tok: Token = br_main.token_system.get_token_at(Vector2i(6, 7))
+	if b_tok != null:
+		b_tok.fuse_remaining = 0.02
+	await _wait_physics(5)
+	_check(
+		bp2.health == hp_p2_before and br.current_hp == boss_hp0 - Constants.BOSS_RAID_BOMB_DAMAGE,
+		"boss-raid-zero-friendly-fire-and-bomb-hits-boss",
+		"p2_hp=%d->%d boss_hp=%d->%d" % [hp_p2_before, bp2.health, boss_hp0, br.current_hp]
+	)
+
+	# 6) Kicked Mega Token into Boss deals 340 DMG + Staggers Boss!
+	br_main.board.grid.set_cell(Vector2i(5, 7), Grid.CellType.FLOOR)
+	br_main.board.grid.set_cell(Vector2i(6, 7), Grid.CellType.FLOOR)
+	br_main.board.sync_grid()
+	bp1.teleport_to(Vector2i(1, 1))
+	bp2.teleport_to(Vector2i(15, 1))
+	var boss_hp1: int = br.current_hp
+	var mega_t: Token = br_main.token_system.spawn_ultimate_mega_token(bp2, Vector2i(5, 7), Vector2i.RIGHT)
+	var mega_spawned: bool = mega_t != null
+	await _wait_physics(22)
+	_check(
+		mega_spawned
+		and br.current_hp == boss_hp1 - Constants.BOSS_RAID_MEGA_BOMB_DAMAGE
+		and br.boss_state == BossRaidSystem.BossState.STAGGERED,
+		"boss-raid-kicked-mega-token-crits-and-staggers-boss",
+		"boss_hp=%d->%d state=%d" % [boss_hp1, br.current_hp, br.boss_state]
+	)
+	br._stagger_remaining = 0.0
+	br.boss_state = BossRaidSystem.BossState.IDLE
+
+	# 7) Laser & Freeze Ray damage Boss (Freeze slows Boss)
+	var boss_hp2: int = br.current_hp
+	bp1.teleport_to(Vector2i(5, 7))
+	br_main.token_system.fire_laser(bp1, Vector2i(5, 7), Vector2i.RIGHT)
+	br_main.token_system.fire_freeze_ray(bp1, Vector2i(5, 7), Vector2i.RIGHT)
+	_check(
+		br.current_hp == boss_hp2 - Constants.BOSS_RAID_LASER_DAMAGE - Constants.BOSS_RAID_FREEZE_DAMAGE
+		and br._freeze_slow_remaining > 1.0,
+		"boss-raid-laser-and-freeze-ray-damage-and-slow-boss",
+		"hp=%d->%d slow=%.2f" % [boss_hp2, br.current_hp, br._freeze_slow_remaining]
+	)
+
+	# 8) Boss Laser Sweep & Barrage populate danger cells and spawn orbs
+	br.trigger_attack_now(BossRaidSystem.PATTERN_LASER)
+	var danger_laser: Dictionary = br_main.token_system.get_danger_cells()
+	var laser_warn_ok: bool = not danger_laser.is_empty() and danger_laser.has(Vector2i(6, 7))
+	br.trigger_attack_now(BossRaidSystem.PATTERN_BARRAGE)
+	await _wait_physics(45)
+	var barrage_ok: bool = br.get_active_barrage_count() >= 4 or br.total_attacks_launched >= 2
+	_check(laser_warn_ok and barrage_ok, "boss-raid-laser-danger-sync-and-barrage-orbs")
+
+	# 9) Co-op Downed Hero & Instant Teammate Rescue
+	bp2.invincible_remaining = 0.0
+	bp2.has_shield = false
+	bp2.health = 1
+	bp2.controls_enabled = true
+	bp2.teleport_to(Vector2i(1, 1))
+	bp1.teleport_to(Vector2i(15, 13))
+	bp2.set_pending_attacker(br, false)
+	bp2.take_damage()
+	await _wait_physics(3)
+	var downed_ok: bool = not bp2.alive and br.is_actor_downed(bp2) and not br_main.match_over
+	bp1.teleport_to(Vector2i(1, 1))
+	await _wait_physics(4)
+	var rescued_ok: bool = bp2.alive and not br.is_actor_downed(bp2) and br.total_rescues >= 1
+	_check(downed_ok and rescued_ok, "boss-raid-downed-hero-instant-teammate-rescue", "down=%s resc=%s" % [str(downed_ok), str(rescued_ok)])
+
+	# 10) Defeating Boss triggers VICTORY + Damage Leaderboard in Result Modal
+	br.apply_damage(br.current_hp, bp1, "终结一击!")
+	await _wait_physics(4)
+	_check(
+		br_main.match_over
+		and br.boss_state == BossRaidSystem.BossState.DEFEATED
+		and br_main.match_hud.result_visible
+		and br_main.match_hud._result_leaderboard.visible,
+		"boss-raid-defeat-boss-triggers-victory-and-damage-leaderboard"
+	)
+	await _close_main(br_main)
+
+	# 11) Live Co-op Boss Raid AI Bot smoke test (2P + 2AI Bots actively move & fight Boss)
+	var live_br: MatchController = await _open_main(&"garden_arena", false)
+	await _wait_physics(95)
+	var raid_bots_active: bool = true
+	for actor: Player in live_br.actors:
+		if actor is Bot and not actor.is_human_controlled:
+			if (actor as Bot).total_distance <= 0.0:
+				raid_bots_active = false
+	_check(raid_bots_active, "boss-raid-live-coop-ai-bots-active")
+	await _close_main(live_br)
+
+	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
 
 

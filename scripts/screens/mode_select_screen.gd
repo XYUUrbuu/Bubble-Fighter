@@ -20,14 +20,15 @@ const TEX_COIN: Texture2D = preload("res://art/pickups/token_coin.png")
 const TEX_SLAB: Texture2D = preload("res://art/tiles/sky_slab_01.png")
 const TEX_CRACK: Texture2D = preload("res://art/gimmicks/sky_crack_heavy.png")
 const TEX_CROWN_STAR: Texture2D = preload("res://art/pickups/pickup_mystery.png")
+const TEX_BOSS_BEHEMOTH: Texture2D = preload("res://art/bosses/boss_compute_behemoth.png")
 
 const MODE_DEFS: Array[Dictionary] = [
 	{
 		"id": &"survival",
 		"title": "经典生存战",
 		"badge": "4人混战 · 经典规则",
-		"tags": ["放置炸弹", "强化道具与终极技", "幽灵复仇"],
-		"description": "经典 Token 花园炸弹对战，拆箱拾取强力道具、积攒角色专属大招，淘汰全部对手笑到最后。",
+		"tags": ["放置炸弹", "终极技", "幽灵复仇"],
+		"description": "经典 Token 花园炸弹对战，拆箱拾取强力道具与角色专属大招，淘汰全部对手笑到最后。",
 		"accent": Color(0.28, 0.68, 0.42, 1.0),
 		"accent_secondary": Color(0.24, 0.78, 0.84, 1.0),
 		"cta_hint": "下一步：选择角色  →",
@@ -37,7 +38,7 @@ const MODE_DEFS: Array[Dictionary] = [
 		"id": &"gold_rush",
 		"title": "淘金狂欢 90s",
 		"badge": "90秒限时 · 积分冲榜",
-		"tags": ["1命速战", "3秒自动复活", "最后20s双倍"],
+		"tags": ["1命速战", "3s复活", "双倍冲刺"],
 		"description": "炸箱夺金币、淘汰抢赏分！节奏紧凑不怕出局，最后 20 秒全图双倍积分冲刺决出金王。",
 		"accent": Color(0.86, 0.58, 0.16, 1.0),
 		"accent_secondary": Color(0.98, 0.78, 0.26, 1.0),
@@ -48,8 +49,8 @@ const MODE_DEFS: Array[Dictionary] = [
 		"id": &"king_of_garden",
 		"title": "王座争夺 90s",
 		"badge": "90秒限时 · 占点连霸",
-		"tags": ["王座每18s轮换", "占点持续得分", "斩首高额赏金"],
-		"description": "抢占发光花园王座区域稳收连霸积分，击败领跑者触发高额赏金，正面硬碰硬的团战抢点！",
+		"tags": ["王座轮换", "占点得分", "斩首赏金"],
+		"description": "抢占发光花园王座区域稳收连霸积分，击败领跑者触发高额赏金，正面硬碰硬团战抢点！",
 		"accent": Color(0.56, 0.34, 0.78, 1.0),
 		"accent_secondary": Color(0.84, 0.44, 0.74, 1.0),
 		"cta_hint": "下一步：选择角色  →",
@@ -59,12 +60,23 @@ const MODE_DEFS: Array[Dictionary] = [
 		"id": &"sky_drop",
 		"title": "落板求生 · 16人阵营战",
 		"badge": "16人 4大阵营 · 每形象4人",
-		"tags": ["1条命 · 零炸弹零道具", "倒计时瞬隐现存1/3", "无路按空格跨空跳跃"],
-		"description": "16人全开阔浮空大逃杀！四大 AI 形象各派 4 人，每次消失前均有倒计时，归零瞬间永久消失现存 1/3 地板不复原，无路按空格跨越；阵亡随机接管同形象队友，整支阵营全灭才算失败！",
+		"tags": ["1命零炸弹", "倒计时瞬隐1/3", "空格跨空跳跃"],
+		"description": "16人全开阔浮空大逃杀！四大 AI 形象各派 4 人，倒计时归零瞬间永久消失现存 1/3 地板，无路按空格跨越；阵亡随机接管同形象队友！",
 		"accent": Color(0.20, 0.56, 0.88, 1.0),
 		"accent_secondary": Color(0.32, 0.82, 0.94, 1.0),
 		"cta_hint": "下一步：选择阵营  →",
-		"highlight_tag": "★ 热门新模式",
+		"highlight_tag": "★ 热门派对",
+	},
+	{
+		"id": &"boss_raid",
+		"title": "Boss 合作突袭 · 4人PVE",
+		"badge": "4人联手讨伐巨型 Boss",
+		"tags": ["无友伤可救援", "躲弹幕与激光扫射", "踢弹合体与大招破甲"],
+		"description": "玩家与 AI（或 2P 好友）联手对抗地图中央巨型 Boss（失控算力巨兽 / 愤怒雪人王）！闪避全屏弹幕与激光扫射，齐心削空 Boss 血条！",
+		"accent": Color(0.82, 0.24, 0.28, 1.0),
+		"accent_secondary": Color(0.98, 0.62, 0.22, 1.0),
+		"cta_hint": "下一步：组建讨伐小队  →",
+		"highlight_tag": "★ 全新 PVE",
 	},
 ]
 
@@ -76,6 +88,8 @@ var _mode_cards: Dictionary = {}
 var _mode_buttons: Dictionary = {}
 var _card_holos: Dictionary = {}
 var _card_selected_labels: Dictionary = {}
+var _p1_mode_button: Button = null
+var _p2_mode_button: Button = null
 var _back_button: Button = null
 var _next_button: Button = null
 var _summary_label: Label = null
@@ -219,31 +233,93 @@ func _build_ui() -> void:
 	step_pill.add_child(step_lbl)
 	title_row.add_child(step_pill)
 
+	var header_spacer := Control.new()
+	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(header_spacer)
+
+	# 顶部右侧：单人 1P / 双人同屏 2P 一键切换胶囊
+	var player_toggle_box := PanelContainer.new()
+	player_toggle_box.name = "PlayerCountToggle"
+	player_toggle_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pt_st := StyleBoxFlat.new()
+	pt_st.bg_color = Color(1.0, 0.99, 0.95, 0.95)
+	pt_st.border_color = Color(0.84, 0.76, 0.62, 0.92)
+	pt_st.set_border_width_all(2)
+	pt_st.set_corner_radius_all(18)
+	pt_st.content_margin_left = 6
+	pt_st.content_margin_right = 6
+	pt_st.content_margin_top = 5
+	pt_st.content_margin_bottom = 5
+	player_toggle_box.add_theme_stylebox_override("panel", pt_st)
+	var pt_row := HBoxContainer.new()
+	pt_row.add_theme_constant_override("separation", 6)
+	player_toggle_box.add_child(pt_row)
+
+	_p1_mode_button = Button.new()
+	_p1_mode_button.name = "SoloModeButton"
+	_p1_mode_button.text = "单人 1P"
+	_p1_mode_button.custom_minimum_size = Vector2(96.0, 34.0)
+	_p1_mode_button.focus_mode = Control.FOCUS_NONE
+	_p1_mode_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_p1_mode_button.pressed.connect(_set_two_player.bind(false))
+	_p1_mode_button.mouse_entered.connect(_play_hover)
+	pt_row.add_child(_p1_mode_button)
+
+	_p2_mode_button = Button.new()
+	_p2_mode_button.name = "TwoPlayerModeButton"
+	_p2_mode_button.text = "★ 双人同屏 2P"
+	_p2_mode_button.custom_minimum_size = Vector2(138.0, 34.0)
+	_p2_mode_button.focus_mode = Control.FOCUS_NONE
+	_p2_mode_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_p2_mode_button.pressed.connect(_set_two_player.bind(true))
+	_p2_mode_button.mouse_entered.connect(_play_hover)
+	pt_row.add_child(_p2_mode_button)
+	title_row.add_child(player_toggle_box)
+
 	var subtitle := Label.new()
 	subtitle.name = "Subtitle"
-	subtitle.text = "四种截然不同的派对竞技规则：从经典炸弹混战、限时淘金抢王座，到 16 人四大阵营落板求生！"
-	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.text = "五大派对玩法全面支持单人 1P / 双人同屏 2P：经典混战、淘金王座、16人落板求生，以及全新 4人 Boss 合作突袭！"
+	subtitle.add_theme_font_size_override("font_size", 15)
 	subtitle.add_theme_color_override("font_color", TEXT_MINT)
 	header.add_child(subtitle)
 
-	# 中部 2×2 宽敞模式卡片网格
-	var grid := GridContainer.new()
-	grid.name = "ModeGrid"
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 20)
-	layout.add_child(grid)
+	# 中部 3+2 平衡模式卡片区（上排 3 张经典/限时，下排 2 张旗舰派对/PVE 宽卡）
+	var rows := VBoxContainer.new()
+	rows.name = "ModeGrid"
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 16)
+	layout.add_child(rows)
+
+	var top_row := HBoxContainer.new()
+	top_row.name = "TopModeRow"
+	top_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	top_row.size_flags_stretch_ratio = 0.94
+	top_row.add_theme_constant_override("separation", 16)
+	rows.add_child(top_row)
+
+	var bottom_row := HBoxContainer.new()
+	bottom_row.name = "BottomModeRow"
+	bottom_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bottom_row.size_flags_stretch_ratio = 1.06
+	bottom_row.add_theme_constant_override("separation", 20)
+	rows.add_child(bottom_row)
 
 	_mode_cards.clear()
 	_mode_buttons.clear()
 	_card_holos.clear()
 	_card_selected_labels.clear()
 
-	for def: Dictionary in MODE_DEFS:
-		var card: PanelContainer = _create_mode_card(def)
-		grid.add_child(card)
+	for idx: int in range(MODE_DEFS.size()):
+		var def: Dictionary = MODE_DEFS[idx]
+		var is_compact: bool = idx < 3
+		var card: PanelContainer = _create_mode_card(def, is_compact)
+		if is_compact:
+			top_row.add_child(card)
+		else:
+			bottom_row.add_child(card)
 
 	# 底部操作栏
 	var actions := HBoxContainer.new()
@@ -287,7 +363,7 @@ func _build_ui() -> void:
 	_style_buttons()
 
 
-func _create_mode_card(def: Dictionary) -> PanelContainer:
+func _create_mode_card(def: Dictionary, compact: bool = false) -> PanelContainer:
 	var id: StringName = def["id"] as StringName
 	var accent: Color = def["accent"] as Color
 
@@ -302,32 +378,34 @@ func _create_mode_card(def: Dictionary) -> PanelContainer:
 
 	var inner_margin := MarginContainer.new()
 	inner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner_margin.add_theme_constant_override("margin_left", 22)
-	inner_margin.add_theme_constant_override("margin_right", 22)
-	inner_margin.add_theme_constant_override("margin_top", 18)
-	inner_margin.add_theme_constant_override("margin_bottom", 18)
+	inner_margin.add_theme_constant_override("margin_left", 16 if compact else 22)
+	inner_margin.add_theme_constant_override("margin_right", 16 if compact else 22)
+	inner_margin.add_theme_constant_override("margin_top", 14 if compact else 16)
+	inner_margin.add_theme_constant_override("margin_bottom", 14 if compact else 16)
 	card.add_child(inner_margin)
 
 	var body := HBoxContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_theme_constant_override("separation", 18)
+	body.add_theme_constant_override("separation", 14 if compact else 18)
 	inner_margin.add_child(body)
 
 	# 左侧模式精致插画徽章框
 	var art_box := PanelContainer.new()
-	art_box.custom_minimum_size = Vector2(118.0, 118.0)
+	var box_sz: float = 82.0 if compact else 112.0
+	art_box.custom_minimum_size = Vector2(box_sz, box_sz)
 	art_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	art_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var art_st := StyleBoxFlat.new()
 	art_st.bg_color = Color(0.99, 0.98, 0.94, 0.98).lerp(accent, 0.14)
 	art_st.border_color = accent.lightened(0.18)
 	art_st.set_border_width_all(2)
-	art_st.set_corner_radius_all(20)
+	art_st.set_corner_radius_all(18 if compact else 20)
 	art_box.add_theme_stylebox_override("panel", art_st)
 	body.add_child(art_box)
 
 	var emblem := Control.new()
-	emblem.custom_minimum_size = Vector2(104.0, 104.0)
+	var emb_sz: float = 72.0 if compact else 100.0
+	emblem.custom_minimum_size = Vector2(emb_sz, emb_sz)
 	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	emblem.draw.connect(_draw_mode_emblem.bind(emblem, id, accent))
 	art_box.add_child(emblem)
@@ -337,19 +415,19 @@ func _create_mode_card(def: Dictionary) -> PanelContainer:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 6 if compact else 8)
 	body.add_child(col)
 
 	var top_row := HBoxContainer.new()
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_row.add_theme_constant_override("separation", 10)
+	top_row.add_theme_constant_override("separation", 8)
 	col.add_child(top_row)
 
 	var name_lbl := Label.new()
 	name_lbl.text = String(def["title"])
 	name_lbl.add_theme_font_override("font", FONT_BOLD)
-	name_lbl.add_theme_font_size_override("font_size", 23)
-	name_lbl.add_theme_color_override("font_color", accent.darkened(0.32) if id == &"sky_drop" else TEXT_BRIGHT)
+	name_lbl.add_theme_font_size_override("font_size", 19 if compact else 22)
+	name_lbl.add_theme_color_override("font_color", accent.darkened(0.32) if (id == &"sky_drop" or id == &"boss_raid") else TEXT_BRIGHT)
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(name_lbl)
 
@@ -454,6 +532,9 @@ func _create_mode_card(def: Dictionary) -> PanelContainer:
 
 func _draw_mode_emblem(canvas: Control, mode_id: StringName, accent: Color) -> void:
 	var c: Vector2 = canvas.size * 0.5
+	var sc: float = clampf(minf(canvas.size.x, canvas.size.y) / 100.0, 0.62, 1.0)
+	canvas.draw_set_transform(c, 0.0, Vector2(sc, sc))
+	c = Vector2.ZERO
 	match mode_id:
 		&"survival":
 			canvas.draw_circle(c, 42.0, Color(accent.r, accent.g, accent.b, 0.16))
@@ -509,6 +590,14 @@ func _draw_mode_emblem(canvas: Control, mode_id: StringName, accent: Color) -> v
 				var px: float = c.x - 27.0 + float(i) * 18.0
 				canvas.draw_circle(Vector2(px, c.y + 39.0), 5.5, Color(1.0, 1.0, 1.0, 0.92))
 				canvas.draw_circle(Vector2(px, c.y + 39.0), 4.0, f_cols[i])
+		&"boss_raid":
+			# 巨型 Boss 讨伐徽章：红金危险光环 + 失控算力巨兽剪影 + 迷你红血条
+			canvas.draw_circle(c, 42.0, Color(0.94, 0.28, 0.24, 0.18))
+			canvas.draw_arc(c, 39.0, 0.0, TAU, 28, Color(0.96, 0.56, 0.22, 0.78), 2.6, true)
+			canvas.draw_texture_rect(TEX_BOSS_BEHEMOTH, Rect2(c - Vector2(36.0, 40.0), Vector2(72.0, 72.0)), false)
+			var hp_bg := Rect2(c + Vector2(-30.0, 32.0), Vector2(60.0, 8.0))
+			canvas.draw_rect(hp_bg, Color(0.24, 0.12, 0.10, 0.85), true)
+			canvas.draw_rect(Rect2(hp_bg.position + Vector2(1.5, 1.5), Vector2(44.0, 5.0)), Color(0.96, 0.28, 0.24, 1.0), true)
 
 
 func _on_card_hover(id: StringName, entered: bool) -> void:
@@ -569,11 +658,51 @@ func _refresh_cards(emit_pulse: bool = true) -> void:
 			_backdrop.trigger_pulse(card.global_position + card.size * 0.5, accent)
 
 	var active_def: Dictionary = _get_mode_def(_selected_id)
+	var player_tag: String = "双人同屏 2P" if Session.two_player_enabled else "单人 1P"
 	if _summary_label != null:
-		_summary_label.text = "当前模式：%s  ·  %s" % [String(active_def["title"]), String(active_def["badge"])]
+		_summary_label.text = "当前模式：%s（%s）  ·  %s" % [String(active_def["title"]), player_tag, String(active_def["badge"])]
 	if _next_button != null:
 		_next_button.text = String(active_def["cta_hint"])
+	_refresh_player_toggle_styles()
 	_apply_backdrop_theme(_selected_id)
+
+
+func _set_two_player(enabled: bool) -> void:
+	if _navigating:
+		return
+	if Session.two_player_enabled != enabled:
+		Audio.play_sfx(&"ui_confirm")
+	Session.set_two_player_enabled(enabled)
+	_refresh_cards(false)
+
+
+func _refresh_player_toggle_styles() -> void:
+	var is_2p: bool = Session.two_player_enabled
+	if _p1_mode_button != null:
+		_style_toggle_btn(_p1_mode_button, not is_2p, GRASS)
+	if _p2_mode_button != null:
+		_style_toggle_btn(_p2_mode_button, is_2p, Color(0.18, 0.56, 0.88, 1.0))
+
+
+func _style_toggle_btn(btn: Button, active: bool, accent: Color) -> void:
+	btn.add_theme_font_override("font", FONT_BOLD)
+	btn.add_theme_font_size_override("font_size", 14)
+	var bg: Color = accent if active else Color(0.95, 0.92, 0.86, 0.92)
+	var border: Color = accent.darkened(0.16) if active else Color(0.84, 0.78, 0.68, 0.80)
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(13)
+	btn.add_theme_stylebox_override("normal", st)
+	var hov := st.duplicate() as StyleBoxFlat
+	hov.bg_color = bg.lightened(0.08)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", st)
+	var fg: Color = INK if active else TEXT_MINT
+	btn.add_theme_color_override("font_color", fg)
+	btn.add_theme_color_override("font_hover_color", fg)
+	btn.add_theme_color_override("font_pressed_color", fg)
 
 
 func _apply_backdrop_theme(id: StringName) -> void:

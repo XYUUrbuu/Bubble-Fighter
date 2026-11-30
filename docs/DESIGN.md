@@ -625,3 +625,12 @@
 - **局内头顶脉冲微提示 & 结算界面「随机地图再来一局」（`scripts/entities/player.gd`、`scripts/entities/match_hud.gd`、`scripts/entities/match_controller.gd`）**：
   - 常规对战模式下，玩家高层 `PromptOverlay` 在终极技满 `100%` 时于头顶亮起呼吸脉冲 **`[E] 大招`** 金色键帽徽章，在持有遥控引爆器且场上有己方活跃 Token 时亮起 **`[Q] 引爆`** 珊瑚红键帽徽章；两者同时满足时自动左右 `±32px` 并排错开零重叠。
   - 结算弹窗在 `再来一局` 右侧并排新增 **`✦ 随机地图再来一局`** 按钮，触发 `MatchController.pick_random_other_map(current_id)` 保证抽中与本局不同的合法地图、持久化至 `Session` 并直接重载对局，彻底免去反复退回地图选择的繁琐操作。
+
+### 13.19 本地双人同屏（1P / 2P）与「Boss 合作突袭模式（4 人 PVE）」（2026-11-30）
+- **本地双人同屏 2P（全面覆盖全部五大模式）**：
+  - **零冲突双人键位映射（`project.godot`、`Player._act()`）**：单人模式保留 `WASD` + 方向键双兼容；开启双人模式（`Session.two_player_enabled = true`）后自动分流——**1P** 使用 `WASD` + `Space`（放弹/武器/跳跃）+ `Left Shift / J`（冲刺）+ `E`（大招）+ `Q`（遥控）；**2P** 使用 `↑↓←→` 方向键 + `Enter / KP_0 / M`（放弹/武器/跳跃）+ `/ / KP_1 / ,`（冲刺）+ `O / KP_2 / .`（大招）+ `P / KP_3 / ;`（遥控），兼顾无小键盘笔记本与全尺寸键盘。
+  - **视觉区分与选人体验（`ModeSelectScreen`、`CharacterSelectScreen`、`Player`、`MatchHud`）**：模式选择页与选人页均内置「单人 1P / ★ 双人同屏 2P」一键切换，选人页支持点击轮选或 `A/D` 与 `←/→` 双人同步挑角色并自动防重；局内 **1P** 配暖金薄荷脚底光环 + `1P` 徽标 + `[E]/[Q]` 头顶微提示，**2P** 配晴空樱粉脚底光环 + `2P` 蓝徽标 + `[O]/[P]` 头顶微提示；`落板求生` 下 1P 与 2P 各自统领独立 4 人阵营并拥有独立阵亡接管。
+- **「Boss 合作突袭模式（4 人打大 Boss）」（`&"boss_raid"`、`scripts/entities/boss_raid_system.gd`）**：
+  - **双主题原创手绘风巨型 Boss 与专属配乐**：`christmas_town` 登场 **「愤怒雪人王 · 霜冠暴君」**（`art/bosses/boss_snowman_king.png`），其余地图登场 **「失控算力巨兽 · 过载机甲」**（`art/bosses/boss_compute_behemoth.png`）；开局自动播放 144 BPM 史诗 Boss 战循环配乐 `assets/audio/music_boss.ogg`。
+  - **4 人零友伤协作、破甲眩晕与队友救援**：支持 `1P + 3 AI` 或 `2P + 2 AI` 四人同队（`co_op_ally_team = true`），己方炸弹、激光、火球（自动穿友直击 Boss）、寒冰与终极技均不伤队友；普通炸弹命中 Boss `3×3` 本体扣 `120 HP`，踢弹直撞瞬爆暴击 `180 HP`，**踢弹合体/皇冠巨弹**撞击造成 **`340 HP` 巨弹破甲并眩晕 Boss `1.25s`**，激光 `110 HP`、火球 `70 HP`、寒冰射线 `90 HP` 并缓速 Boss `3.5s`；队友倒地后留下救援光环，存活队友靠近即可**瞬间拉起并获 +20% 大招充能**（或 `8.0s` 自动归位），全队同时倒地或 `150s` 超时判负，血条归零即触发胜利与**4 人 Boss 伤害 MVP 排行榜**。
+  - **三阶段 4 招弹幕/激光模式 & 协作 AI（`Bot._decide_boss_raid`）**：Boss 随血量（`100% / 65% 狂暴 / 30% 终极过载`）切换节奏，轮番施放**全屏放射星弹幕（8/12/16 颗）**、**全图行列激光扫射**、**追踪天降落雷（附带补给掉落）**与 **5×5 核心震荡推波**；全部预警与弹幕轨迹同步并入 `TokenSystem.get_danger_cells()`，AI 队友可自主躲激光、抢救倒地伙伴、拾取补给并合力集火 Boss。

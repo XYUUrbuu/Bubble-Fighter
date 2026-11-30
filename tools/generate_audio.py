@@ -615,6 +615,47 @@ def build_music() -> dict[str, list[float]]:
     add_party_drums(samples, sd_step, 32, 2900)
     music["sky_drop"] = finish_music(samples)
 
+    # Boss 合作突袭专属 BGM：144 BPM 史诗冒险 Boss 战主题（英雄弦乐琶音 + 燃系铜管主旋律 + 强力定音鼓，32 拍无缝循环）
+    bs_step = 0.2083
+    samples = track(32 * bs_step)
+    bs_chords = [
+        (57, 60, 64), (53, 57, 60), (55, 59, 62), (52, 56, 59),
+        (57, 60, 64), (50, 53, 57), (53, 57, 60), (52, 56, 59),
+    ]
+    add_chords(samples, bs_chords, bs_step, 0.10)
+    bs_bass = [
+        33, 33, 45, 33, 33, 45, 40, 45,
+        29, 29, 41, 29, 31, 31, 43, 31,
+        33, 33, 45, 33, 26, 26, 38, 26,
+        29, 29, 41, 29, 28, 31, 35, 40,
+    ]
+    for idx, n in enumerate(bs_bass):
+        add_tone(
+            samples,
+            idx * bs_step,
+            bs_step * 0.88,
+            440.0 * 2.0 ** ((n - 69) / 12.0),
+            0.22,
+            shape="triangle",
+            attack=0.004,
+            decay=1.4,
+        )
+    bs_lead = [
+        (69, 1.5), (72, 0.5), (76, 1.0), (81, 1.0), (79, 1.0), (76, 1.0), (74, 2.0),
+        (72, 1.5), (76, 0.5), (79, 1.0), (77, 1.0), (76, 1.0), (74, 1.0), (76, 2.0),
+        (81, 1.5), (79, 0.5), (76, 1.0), (81, 1.0), (83, 1.0), (84, 1.0), (81, 2.0),
+        (79, 1.0), (77, 1.0), (76, 1.0), (74, 1.0), (76, 1.5), (74, 0.5), (71, 2.0),
+    ]
+    cursor = 0.0
+    for note, steps in bs_lead:
+        dur = steps * bs_step
+        freq = 440.0 * 2.0 ** ((note - 69) / 12.0)
+        add_tone(samples, cursor, dur * 0.90, freq, 0.17, shape="square", attack=0.006, decay=1.3)
+        add_tone(samples, cursor, dur * 0.92, freq * 0.5, 0.12, shape="triangle", attack=0.008, decay=1.2)
+        cursor += dur
+    add_party_drums(samples, bs_step, 32, 3300)
+    music["boss"] = finish_music(samples)
+
     return music
 
 

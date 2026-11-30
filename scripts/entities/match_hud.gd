@@ -83,10 +83,21 @@ var result_visible: bool = false
 var pause_visible: bool = false
 
 var _player: Player = null
+var _player2: Player = null
 var _actors: Array[Player] = []
 var _gold_rush: GoldRushSystem = null
 var _king_system: KingOfGardenSystem = null
 var _sky_drop: SkyDropSystem = null
+var _boss_raid: BossRaidSystem = null
+var _boss_bar_panel: PanelContainer = null
+var _boss_name_label: Label = null
+var _boss_phase_label: Label = null
+var _boss_hp_label: Label = null
+var _boss_hp_bg: Panel = null
+var _boss_hp_trail: Panel = null
+var _boss_hp_fill: Panel = null
+var _boss_hp_fill_style: StyleBoxFlat = null
+var _boss_trail_ratio: float = 1.0
 var _sky_drop_factions: Array[StringName] = []
 var _player_faction_id: StringName = FALLBACK_CHARACTER_ID
 var _result_layer: CanvasLayer = null
@@ -143,6 +154,7 @@ func _ready() -> void:
 	_build_result_layer()
 	_build_pause_layer()
 	_build_sudden_death_banner()
+	_build_boss_hp_bar()
 	_build_event_status_pill()
 	_build_countdown_overlay()
 	_build_damage_vignette()
@@ -756,6 +768,164 @@ func rebind_active_player(new_player: Player) -> void:
 	_refresh_player_state(1.0)
 
 
+func set_player2(p2: Player) -> void:
+	_player2 = p2
+	if _player2 != null and actor_cards.size() >= 2:
+		var card2: Panel = actor_cards[1]
+		var badge2: Label = card2.get_node_or_null("Player2Tag") as Label
+		if badge2 == null:
+			badge2 = Label.new()
+			badge2.name = "Player2Tag"
+			badge2.text = "2P"
+			badge2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge2.position = Vector2(158.0, 8.0)
+			badge2.size = Vector2(34.0, 20.0)
+			badge2.add_theme_font_override("font", FONT_BOLD)
+			badge2.add_theme_font_size_override("font_size", 12)
+			badge2.add_theme_color_override("font_color", Color(1.0, 0.99, 0.95, 1.0))
+			var b2_st := StyleBoxFlat.new()
+			b2_st.bg_color = Color(0.18, 0.56, 0.90, 0.96)
+			b2_st.set_corner_radius_all(8)
+			badge2.add_theme_stylebox_override("normal", b2_st)
+			card2.add_child(badge2)
+		badge2.visible = true
+		if _controls_hint_label != null:
+			_controls_hint_label.text = (
+				"1P: WASD+空格  |  2P: 方向键+回车"
+				if _sky_drop != null
+				else "1P: WASD+E/Q  |  2P: 方向键+回车+O/P"
+			)
+	_refresh_player_state(1.0)
+
+
+func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
+	_boss_raid = boss_sys
+	_boss_trail_ratio = 1.0
+	if _boss_bar_panel != null:
+		_boss_bar_panel.visible = _boss_raid != null and _boss_raid.is_active()
+	_sync_ranking_heading()
+	_refresh_boss_hp_bar(0.0)
+	_refresh_player_state(1.0)
+
+
+func _build_boss_hp_bar() -> void:
+	_boss_bar_panel = PanelContainer.new()
+	_boss_bar_panel.name = "BossHpBarPanel"
+	_boss_bar_panel.visible = false
+	_boss_bar_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_bar_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_boss_bar_panel.offset_left = 258.0
+	_boss_bar_panel.offset_right = -396.0
+	_boss_bar_panel.offset_top = 10.0
+	_boss_bar_panel.offset_bottom = 66.0
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.99, 0.975, 0.93, 0.96)
+	st.border_color = Color(0.84, 0.26, 0.24, 0.96)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(16)
+	st.shadow_color = Color(0.24, 0.10, 0.08, 0.22)
+	st.shadow_size = 10
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 6
+	st.content_margin_bottom = 7
+	_boss_bar_panel.add_theme_stylebox_override("panel", st)
+	add_child(_boss_bar_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 4)
+	_boss_bar_panel.add_child(vbox)
+
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(top_row)
+
+	_boss_name_label = Label.new()
+	_boss_name_label.name = "BossNameLabel"
+	_boss_name_label.text = "BOSS"
+	_boss_name_label.add_theme_font_override("font", FONT_BOLD)
+	_boss_name_label.add_theme_font_size_override("font_size", 15)
+	_boss_name_label.add_theme_color_override("font_color", Color(0.56, 0.12, 0.12, 1.0))
+	top_row.add_child(_boss_name_label)
+
+	_boss_phase_label = Label.new()
+	_boss_phase_label.name = "BossPhaseLabel"
+	_boss_phase_label.text = "第一阶段"
+	_boss_phase_label.add_theme_font_override("font", FONT_BOLD)
+	_boss_phase_label.add_theme_font_size_override("font_size", 12)
+	_boss_phase_label.add_theme_color_override("font_color", Color(0.82, 0.36, 0.12, 1.0))
+	top_row.add_child(_boss_phase_label)
+
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(sp)
+
+	_boss_hp_label = Label.new()
+	_boss_hp_label.name = "BossHpLabel"
+	_boss_hp_label.text = "3600 / 3600"
+	_boss_hp_label.add_theme_font_override("font", FONT_BOLD)
+	_boss_hp_label.add_theme_font_size_override("font_size", 14)
+	_boss_hp_label.add_theme_color_override("font_color", Color(0.24, 0.16, 0.12, 1.0))
+	top_row.add_child(_boss_hp_label)
+
+	_boss_hp_bg = Panel.new()
+	_boss_hp_bg.name = "BossHpBarBg"
+	_boss_hp_bg.custom_minimum_size = Vector2(200.0, 14.0)
+	_boss_hp_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boss_hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg_st := StyleBoxFlat.new()
+	bg_st.bg_color = Color(0.24, 0.14, 0.14, 0.88)
+	bg_st.set_corner_radius_all(7)
+	_boss_hp_bg.add_theme_stylebox_override("panel", bg_st)
+	vbox.add_child(_boss_hp_bg)
+
+	_boss_hp_trail = Panel.new()
+	_boss_hp_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_hp_trail.add_theme_stylebox_override("panel", _make_style(Color(1.0, 0.86, 0.42, 0.92), 7))
+	_boss_hp_bg.add_child(_boss_hp_trail)
+
+	_boss_hp_fill = Panel.new()
+	_boss_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_hp_fill_style = _make_style(Color(0.92, 0.26, 0.24, 1.0), 7)
+	_boss_hp_fill.add_theme_stylebox_override("panel", _boss_hp_fill_style)
+	_boss_hp_bg.add_child(_boss_hp_fill)
+
+
+func _refresh_boss_hp_bar(delta: float) -> void:
+	if _boss_bar_panel == null or _boss_raid == null or not _boss_raid.is_active():
+		if _boss_bar_panel != null:
+			_boss_bar_panel.visible = false
+		return
+	_boss_bar_panel.visible = true
+	var ratio: float = _boss_raid.get_hp_ratio()
+	if delta > 0.0:
+		_boss_trail_ratio = lerpf(_boss_trail_ratio, ratio, clampf(delta * 4.5, 0.0, 1.0))
+		if _boss_trail_ratio < ratio:
+			_boss_trail_ratio = ratio
+	else:
+		_boss_trail_ratio = ratio
+	if _boss_name_label != null:
+		_boss_name_label.text = "★ " + _boss_raid.boss_name
+	if _boss_phase_label != null:
+		_boss_phase_label.text = _boss_raid.get_phase_label()
+	if _boss_hp_label != null:
+		_boss_hp_label.text = "%d / %d" % [_boss_raid.current_hp, _boss_raid.max_hp]
+	if _boss_hp_bg != null and _boss_hp_fill != null and _boss_hp_trail != null:
+		var bw: float = _boss_hp_bg.size.x
+		var bh: float = _boss_hp_bg.size.y
+		_boss_hp_trail.size = Vector2(bw * _boss_trail_ratio, bh)
+		_boss_hp_fill.size = Vector2(bw * ratio, bh)
+		if _boss_hp_fill_style != null:
+			_boss_hp_fill_style.bg_color = (
+				Color(0.92, 0.26, 0.24, 1.0)
+				if _boss_raid.phase == 1
+				else (Color(0.96, 0.48, 0.16, 1.0) if _boss_raid.phase == 2 else Color(0.84, 0.16, 0.42, 1.0))
+			)
+
+
 func set_sky_drop_system(
 	sky_drop: SkyDropSystem,
 	factions: Array[StringName] = [],
@@ -791,6 +961,8 @@ func _sync_ranking_heading() -> void:
 	if heading != null:
 		if _sky_drop != null:
 			heading.text = "阵营存活  /  FACTIONS"
+		elif _boss_raid != null:
+			heading.text = "讨伐小队  /  RAID SQUAD"
 		elif _gold_rush != null or _king_system != null:
 			heading.text = "实时排行  /  RANKING"
 		else:
@@ -831,14 +1003,16 @@ func set_map_info(info: Dictionary) -> void:
 	if english_name.is_empty() or display_name.is_empty():
 		return
 	arena_label.text = english_name.to_upper()
-	if _gold_rush != null:
+	if _boss_raid != null:
+		mode_label.text = "%s · Boss突袭" % display_name
+	elif _gold_rush != null:
 		mode_label.text = "%s · 淘金战" % display_name
 	elif _king_system != null:
 		mode_label.text = "%s · 王座战" % display_name
 	elif _sky_drop != null:
 		mode_label.text = "%s · 落板求生" % display_name
 	else:
-		mode_label.text = display_name
+		mode_label.text = "%s · 双人2P" % display_name if _player2 != null else display_name
 	var bar_val: Variant = info.get("hud_bar_color")
 	var trim_val: Variant = info.get("hud_trim_color")
 	if bar_val is Color and trim_val is Color:
@@ -877,7 +1051,7 @@ func show_event_banner(text: String, bg_color: Color = Color(0.96, 0.56, 0.42, 0
 	var banner_label: Label = _sudden_death_banner.get_node_or_null("Margin/BannerLabel") as Label
 	if banner_label != null:
 		banner_label.text = text
-	var top_y: float = 64.0 if _sky_drop != null else 18.0
+	var top_y: float = 72.0 if (_sky_drop != null or _boss_raid != null) else 18.0
 	_sudden_death_banner.offset_top = top_y
 	_sudden_death_banner.offset_bottom = top_y + 44.0
 	_sudden_death_banner.offset_left = -90.0 if _sky_drop != null else -80.0
@@ -1092,7 +1266,7 @@ func _populate_result_leaderboard() -> void:
 		return
 	for child: Node in _result_leaderboard.get_children():
 		child.queue_free()
-	var score_sys: Node = _gold_rush if _gold_rush != null else _king_system
+	var score_sys: Node = _gold_rush if _gold_rush != null else (_king_system if _king_system != null else _boss_raid)
 	if score_sys == null:
 		_result_leaderboard.visible = false
 		if _result_portrait != null:
@@ -1103,13 +1277,21 @@ func _populate_result_leaderboard() -> void:
 	if _result_portrait != null:
 		_result_portrait.custom_minimum_size = Vector2(116.0, 116.0)
 
-	var ranked: Array[Player] = _gold_rush.get_ranked_actors() if _gold_rush != null else _king_system.get_ranked_actors()
+	var ranked: Array[Player] = (
+		_boss_raid.get_ranked_heroes()
+		if _boss_raid != null
+		else (_gold_rush.get_ranked_actors() if _gold_rush != null else _king_system.get_ranked_actors())
+	)
 	for rank_idx: int in range(ranked.size()):
 		var actor: Player = ranked[rank_idx]
 		var info: Dictionary = CharacterCatalog.get_info(actor.character_id)
 		var display_name: String = str(info.get("display_name", String(actor.character_id)))
-		var is_player_row: bool = actor == _player
-		var score_val: int = _gold_rush.get_score(actor) if _gold_rush != null else _king_system.get_score(actor)
+		var is_player_row: bool = actor == _player or actor == _player2
+		var score_val: int = (
+			_boss_raid.get_damage_for(actor)
+			if _boss_raid != null
+			else (_gold_rush.get_score(actor) if _gold_rush != null else _king_system.get_score(actor))
+		)
 		var badge_col: Color = RANK_BADGE_COLORS[mini(rank_idx, RANK_BADGE_COLORS.size() - 1)]
 
 		var row_card := PanelContainer.new()
@@ -1155,7 +1337,11 @@ func _populate_result_leaderboard() -> void:
 		hbox.add_child(portrait)
 
 		var name_lbl := Label.new()
-		name_lbl.text = "%s（你）" % display_name if is_player_row else display_name
+		var tag_suffix: String = (
+			"（1P）" if (actor == _player and _player2 != null)
+			else ("（2P）" if (actor == _player2 and _player2 != null) else ("（你）" if actor == _player else ""))
+		)
+		name_lbl.text = display_name + tag_suffix
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		name_lbl.add_theme_font_override("font", FONT_BOLD)
@@ -1175,7 +1361,11 @@ func _populate_result_leaderboard() -> void:
 		score_style.content_margin_bottom = 4
 		score_pill.add_theme_stylebox_override("panel", score_style)
 		var score_lbl := Label.new()
-		score_lbl.text = "%d 分" % score_val
+		if _boss_raid != null:
+			var r_cnt: int = _boss_raid.get_rescues_for(actor)
+			score_lbl.text = "%d 伤害%s" % [score_val, " · 救%d" % r_cnt if r_cnt > 0 else ""]
+		else:
+			score_lbl.text = "%d 分" % score_val
 		score_lbl.add_theme_font_override("font", FONT_BOLD)
 		score_lbl.add_theme_font_size_override("font_size", 16)
 		score_lbl.add_theme_color_override("font_color", Color(0.16, 0.24, 0.14, 1.0))
@@ -1200,6 +1390,7 @@ func _process(delta: float) -> void:
 		_result_focus_delay = maxf(_result_focus_delay - delta, 0.0)
 		if _result_focus_delay == 0.0 and _restart_button != null:
 			_restart_button.grab_focus()
+	_refresh_boss_hp_bar(delta)
 	_refresh_player_state(delta)
 
 
@@ -1381,10 +1572,23 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 			else:
 				var lead_icon: String = "👑 " if _king_system.get_leader() == actor else "王座 "
 				actor_statuses[index].text = "%s%d 分%s" % [lead_icon, kpts, kmult]
+		elif _boss_raid != null:
+			var dmg_val: int = _boss_raid.get_damage_for(actor)
+			if _boss_raid.is_actor_downed(actor):
+				var down_s: float = _boss_raid.get_downed_remaining(actor)
+				actor_statuses[index].text = "倒地待救 %.1fs" % down_s
+			elif actor == _player2:
+				actor_statuses[index].text = "2P 队友 · %d 伤害" % dmg_val
+			elif index == 0:
+				actor_statuses[index].text = "1P 队长 · %d 伤害" % dmg_val if _player2 != null else "合作讨伐 · %d 伤害" % dmg_val
+			else:
+				actor_statuses[index].text = "AI 队友 · %d 伤害" % dmg_val
 		elif not actor.alive:
 			actor_statuses[index].text = "幽灵复仇中" if actor.is_ghost else "已淘汰"
 		elif index == 0:
-			actor_statuses[index].text = "无敌保护中" if actor.invincible_remaining > 0.0 else "已加入对局"
+			actor_statuses[index].text = ("1P 无敌保护中" if actor.invincible_remaining > 0.0 else "1P 对战中") if _player2 != null else ("无敌保护中" if actor.invincible_remaining > 0.0 else "已加入对局")
+		elif actor == _player2:
+			actor_statuses[index].text = "2P 无敌保护中" if actor.invincible_remaining > 0.0 else "2P 玩家对局中"
 		else:
 			actor_statuses[index].text = "AI（%s）· 对局中" % Session.get_bot_difficulty_label()
 		var hearts: Array = actor_hearts[index]

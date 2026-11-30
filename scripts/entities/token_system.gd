@@ -22,6 +22,7 @@ const DIRECTIONS: Array[Vector2i] = [
 var _board: Board = null
 var _actors: Array = []
 var _pickups: PickupSystem = null
+var _boss_raid: BossRaidSystem = null
 var _extra_danger_provider: Callable = Callable()
 var _tokens: Array[Token] = []
 var _token_cells: Dictionary = {}
@@ -73,6 +74,19 @@ func set_pickup_system(pickups: PickupSystem) -> void:
 
 func set_extra_danger_provider(provider: Callable) -> void:
 	_extra_danger_provider = provider
+
+
+func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
+	_boss_raid = boss_sys
+
+
+func has_boss_at(cell: Vector2i) -> bool:
+	return _boss_raid != null and _boss_raid.is_boss_cell(cell)
+
+
+func notify_boss_weapon_hit(shooter: Node2D, weapon_kind: StringName, hit_pos: Vector2) -> void:
+	if _boss_raid != null and _boss_raid.is_active():
+		_boss_raid.apply_weapon_hit(shooter, weapon_kind, hit_pos)
 
 
 func destroy_token_at(cell: Vector2i) -> void:
@@ -277,6 +291,10 @@ func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bo
 		if not _board.grid.is_inside(cell):
 			break
 		var cell_type: int = _board.grid.get_cell(cell)
+		if _boss_raid != null and _boss_raid.is_boss_cell(cell):
+			end_cell = cell
+			_boss_raid.apply_weapon_hit(shooter, &"laser", _board.grid_to_global(cell))
+			break
 		if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cell):
 			break
 		hit_cells.append(cell)
@@ -332,6 +350,10 @@ func fire_freeze_ray(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) 
 		if not _board.grid.is_inside(cell):
 			break
 		var cell_type: int = _board.grid.get_cell(cell)
+		if _boss_raid != null and _boss_raid.is_boss_cell(cell):
+			end_cell = cell
+			_boss_raid.apply_weapon_hit(shooter, &"freeze", _board.grid_to_global(cell))
+			break
 		if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cell):
 			break
 		hit_cells.append(cell)
@@ -681,6 +703,11 @@ func _advance_sliding_token(token: Token, delta: float) -> void:
 	var remaining_dist: float = Constants.TOKEN_SLIDE_SPEED * delta
 	while remaining_dist > 0.0 and token.is_sliding() and not token.exploded:
 		var next_cell: Vector2i = token.cell + token.slide_direction
+		if _boss_raid != null and _boss_raid.is_boss_cell(next_cell):
+			token.was_kicked_into_boss = true
+			token.stop_slide(_board)
+			_enqueue_token(token)
+			return
 		var merge_target: Token = _token_cells.get(next_cell) as Token
 		if merge_target != null and merge_target != token and not merge_target.exploded:
 			_merge_tokens(token, merge_target, token.placed_by)
@@ -696,8 +723,13 @@ func _advance_sliding_token(token: Token, delta: float) -> void:
 			if not sync_token_cell(token, next_cell):
 				token.stop_slide(_board)
 				return
-			# 抵达新格中心后立即预检下一格：撞上另一颗炸弹则触发踢弹合体！
+			# 抵达新格中心后立即预检下一格：撞上 Boss 立刻触发踢弹/巨弹破甲瞬爆；撞上炸弹触发合体！
 			var ahead_cell: Vector2i = token.cell + token.slide_direction
+			if _boss_raid != null and _boss_raid.is_boss_cell(ahead_cell):
+				token.was_kicked_into_boss = true
+				token.stop_slide(_board)
+				_enqueue_token(token)
+				return
 			var ahead_token: Token = _token_cells.get(ahead_cell) as Token
 			if ahead_token != null and ahead_token != token and not ahead_token.exploded:
 				_merge_tokens(token, ahead_token, token.placed_by)
@@ -823,11 +855,18 @@ func _detonate_token(token: Token) -> void:
 	_owner_counts[token.owner_id] = maxi(int(_owner_counts.get(token.owner_id, 0)) - 1, 0)
 
 	var blast_cells: Array[Vector2i] = [token.cell]
+	var hit_boss: bool = false
+	var boss_hit_pos: Vector2 = Vector2.ZERO
 	_spawn_explosion(token.cell, Explosion.Piece.CENTER, Vector2i.ZERO)
 	var arm_length: int = floori(float(token.blast_range - 1) / 2.0)
 	for direction in DIRECTIONS:
 		for distance in range(1, arm_length + 1):
 			var blast_cell: Vector2i = token.cell + direction * distance
+			if _boss_raid != null and _boss_raid.is_boss_cell(blast_cell):
+				hit_boss = true
+				boss_hit_pos = _board.grid_to_global(blast_cell)
+				_spawn_explosion(blast_cell, Explosion.Piece.END, direction)
+				break
 			var cell_type: int = _board.grid.get_cell(blast_cell)
 			if cell_type == Grid.CellType.HARD_WALL or cell_type == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(blast_cell):
 				break
@@ -851,6 +890,8 @@ func _detonate_token(token: Token) -> void:
 			if chained_token != null:
 				_enqueue_token(chained_token)
 
+	if hit_boss and _boss_raid != null:
+		_boss_raid.apply_explosion_hit(token.placed_by, token.is_mega, token.was_kicked_into_boss, boss_hit_pos)
 	for actor_value: Variant in _actors:
 		var actor: Player = actor_value as Player
 		if actor != null and is_instance_valid(actor) and actor.alive and blast_cells.has(actor.grid_position):

@@ -1696,3 +1696,23 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化回归与实机目检（tests/bnb_audit_and_feel_test.gd、docs/DESIGN.md、README.md）：
     - 新增 17 项自动化断言（全量 230/230 PASS，0 FAIL，0 ERROR，0 LEAKS）；
     - 实机 1280×800 OpenGL 3.3 GPU 截屏目检，及时发现并修复了双提示同时开启时的横向间距（±20px -> ±32px 零重叠）及落板求生「你」标签置顶清晰度，复拍与复测均全绿通过。
+
+
+---
+[2026-11-30 18:01 +0800] 新增本地双人同屏（1P/2P）与「Boss 合作突袭模式（4 人 PVE 打大 Boss）」
+
+- 本轮目标：
+  响应用户要求“增加双人模式”与“Boss 合作突袭模式（4 人打大 Boss）：玩家与 AI（或 2P 好友）联手对抗地图中央巨型 Boss（失控算力巨兽 / 愤怒雪人王），躲避全屏弹幕与激光扫射，用炸弹、踢弹合体与大招共同削减 Boss 血条”，从 PVP 全面拓展至双人同屏与 PVE 团队讨伐。
+
+- 完成项：
+  - 原创双 Boss 美术与 Boss 主题配乐（tools/generate_boss_sprites.py、art/bosses/boss_{compute_behemoth,snowman_king}.png、tools/generate_audio.py、assets/audio/music_boss.{wav,ogg}）：
+    - 4× 超采样绘制绘本风「失控算力巨兽」与「愤怒雪人王」256×256 透明 PNG 精灵图，并合成 144 BPM 史诗循环 Boss 战主题 BGM。
+  - 本地双人同屏 2P 全模式适配（project.godot、session.gd、player.gd、mode_select_screen.gd、character_select_screen.gd、map_select_screen.gd、match_controller.gd、match_hud.gd）：
+    - 新增零冲突 `p1_move_*` 与 `p2_*` 输入动作（1P: WASD+Space+Shift+E/Q；2P: 方向键+Enter/KP_0/M + / + O/P），单人模式完全向后兼容；
+    - 模式选择页升级为 3+2 平衡五模式布局并配顶部「单人 1P / ★ 双人同屏 2P」开关；选人页支持 1P/2P 防重双选与双人键盘同步挑人；局内 1P（暖金薄荷）与 2P（晴空樱粉）光环、徽标与 `[E]/[Q]` vs `[O]/[P]` 头顶提示清晰区分；`落板求生` 支持双人双阵营独立接管。
+  - Boss 合作突袭模式核心系统与协作 AI（scripts/entities/boss_raid_system.gd、token.gd、token_system.gd、fireball_projectile.gd、bot.gd、match_controller.gd、match_hud.gd）：
+    - 实现 3600 HP 三阶段巨型 Boss（全屏放射星弹幕、多行列激光扫射、追踪天降轰击、5×5 核心震荡环）、零友伤机制、火球穿友直击、踢弹暴击（180）/ 巨弹破甲眩晕（340 + 1.25s 眩晕）、寒冰缓速、队友倒地瞬救光环、顶部阶段动态血条与结算 4 人 Boss 伤害 MVP 排行榜；
+    - 为 `Bot` 新增 `_decide_boss_raid()` 协作大脑，可自主躲避激光弹幕、抢救倒地队友、拾补给并集火 Boss。
+  - 自动化验证与实机 GPU 目检（tests/bnb_audit_and_feel_test.gd、README.md、docs/screenshots/）：
+    - 新增 14 项双人与 Boss 突袭专项断言，全量 **244 / 244 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 实机 1280×800 GPU 截屏逐张目检 5 个界面与实战画面，第一时间发现并修复了 2P 选人页长提示文本横向撑宽以及顶部 Boss 血条与右上胶囊微碰问题，复拍全部无遮挡并同步刷新 `docs/screenshots/02_mode_select.png` 与新增 `docs/screenshots/07_boss_raid_2p_battle.png` 写入 `README.md`。

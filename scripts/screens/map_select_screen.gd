@@ -125,6 +125,9 @@ func _apply_random_layout_hint() -> void:
 		if Session.is_sky_drop_mode():
 			crumb.text = "✦  TOKEN 花园  /  步骤 3/3 选择场地主题  ·  落板求生 16人4大阵营全开阔浮板  ✦"
 			crumb.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0))
+		elif Session.is_boss_raid_mode():
+			crumb.text = "✦  TOKEN 花园  /  步骤 3/3 Boss 突袭场地  ·  圣诞雪镇对战「愤怒雪人王」· 其余场地对战「失控算力巨兽」  ✦"
+			crumb.add_theme_color_override("font_color", Color(0.76, 0.20, 0.24, 1.0))
 		else:
 			crumb.text = "✦  TOKEN 花园  /  步骤 3/3 战场部署  ·  对称花园布局，每局木箱随机变化  ✦"
 			crumb.add_theme_color_override("font_color", Color(0.64, 0.34, 0.22, 1.0))
@@ -310,7 +313,13 @@ func _refresh_character() -> void:
 		push_error("地图选择界面缺少出战角色信息：%s" % String(character_id))
 		return
 
-	_character_name.text = String(info.get("display_name", String(character_id)))
+	var p1_label: String = String(info.get("display_name", String(character_id)))
+	if Session.two_player_enabled:
+		var p2_info: Dictionary = CharacterCatalog.get_info(Session.selected_p2_character_id)
+		var p2_label: String = String(p2_info.get("display_name", String(Session.selected_p2_character_id)))
+		_character_name.text = "%s & %s (2P)" % [p1_label, p2_label]
+	else:
+		_character_name.text = p1_label
 
 	var accent: Color = GRASS
 	var accent_value: Variant = info.get("accent_color")

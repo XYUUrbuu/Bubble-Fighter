@@ -51,10 +51,12 @@ func _physics_process(delta: float) -> void:
 	global_position += _velocity * delta
 	queue_redraw()
 
-	# 1) 检查是否命中任意其他存活角色
+	# 1) 检查是否命中任意其他存活角色（合作模式跳过同队队友，直接穿友命中 Boss）
 	for actor_value: Variant in _actors:
 		var actor: Player = actor_value as Player
 		if actor == null or not is_instance_valid(actor) or not actor.alive or actor == _shooter:
+			continue
+		if actor.co_op_ally_team and _shooter is Player and (_shooter as Player).co_op_ally_team:
 			continue
 		if global_position.distance_to(actor.global_position) <= HIT_RADIUS_PX:
 			actor.set_pending_attacker(_shooter, false)
@@ -62,9 +64,13 @@ func _physics_process(delta: float) -> void:
 			_start_burst()
 			return
 
-	# 2) 检查当前格子地形与炸弹
+	# 2) 检查当前格子地形与炸弹（若命中 Boss 合作突袭本体则造成炎爆伤害）
 	var cell: Vector2i = _board.global_to_grid(global_position)
 	if not _board.grid.is_inside(cell):
+		_start_burst()
+		return
+	if _tokens != null and _tokens.has_boss_at(cell):
+		_tokens.notify_boss_weapon_hit(_shooter, &"fireball", global_position)
 		_start_burst()
 		return
 	var cell_type: int = _board.grid.get_cell(cell)

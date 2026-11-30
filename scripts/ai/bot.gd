@@ -26,6 +26,7 @@ var _market_stalls: MarketStallSystem = null
 var _newyear_system: NewYearFirecrackerSystem = null
 var _christmas_system: ChristmasTownSystem = null
 var _sky_drop: SkyDropSystem = null
+var _boss_raid: BossRaidSystem = null
 var _configured: bool = false
 var _decision_remaining: float = 0.0
 var _decision_interval: float = Constants.BOT_NORMAL_DECISION_SECONDS
@@ -91,6 +92,10 @@ func set_christmas_town_system(christmas_sys: ChristmasTownSystem) -> void:
 
 func set_sky_drop_system(sky_drop: SkyDropSystem) -> void:
 	_sky_drop = sky_drop
+
+
+func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
+	_boss_raid = boss_sys
 
 
 func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void:
@@ -160,18 +165,155 @@ func _physics_process(delta: float) -> void:
 	# 步进中不重新决策，路径只在到达格中心后消费。
 	if not grid_step_active:
 		var danger: Dictionary = _tokens.get_danger_cells()
-		if _try_use_skills(danger):
-			danger = _tokens.get_danger_cells()
+		if _boss_raid == null or not _boss_raid.is_active():
+			if _try_use_skills(danger):
+				danger = _tokens.get_danger_cells()
 		if _decision_remaining <= 0.0 or _path_is_invalid(danger):
 			_decide(danger)
 		_try_use_dash(danger)
 	_move_along_path(delta)
 
 
+func _decide_boss_raid(danger: Dictionary) -> void:
+	_path.clear()
+	# 1) 躲避 Boss 激光、落雷、弹幕、震荡环等一切危险区！
+	if danger.has(grid_position):
+		state = State.ESCAPE
+		_path = _find_escape_path(danger)
+		if _path.is_empty():
+			_choose_wander(danger)
+		return
+
+	# 2) 若有己方遥控炸弹位于 Boss 旁，立刻遥控引爆！
+	if remote_charges > 0 and _tokens.get_active_token_count(self) > 0:
+		for tok: Token in _tokens.get_active_tokens():
+			if is_instance_valid(tok) and not tok.exploded and tok.owner_id == get_instance_id():
+				if _boss_raid.get_perimeter_cells().has(tok.cell):
+					if try_remote_detonate():
+						return
+
+	# 3) 面向 Boss 发射激光 / 寒冰 / 炎爆 / 终极技 / 踢弹暴击！
+	var boss_dir: Vector2i = _find_line_direction_to_boss()
+	if boss_dir != Vector2i.ZERO:
+		facing_direction = boss_dir
+		if is_ultimate_ready() and _bot_skill_cooldown <= 0.0:
+			if try_cast_ultimate():
+				_bot_skill_cooldown = 0.6
+				return
+		if _laser_cooldown_remaining <= 0.0:
+			if laser_charges > 0 and _tokens.fire_laser(self, grid_position, boss_dir):
+				laser_charges -= 1
+				_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+				return
+			if freeze_charges > 0 and _tokens.fire_freeze_ray(self, grid_position, boss_dir):
+				freeze_charges -= 1
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				return
+			if fireball_charges > 0 and _tokens.fire_fireball_spread(self, global_position, boss_dir):
+				fireball_charges -= 1
+				_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+				return
+		if can_kick and _bot_kick_cooldown <= 0.0:
+			var adj: Vector2i = grid_position + boss_dir
+			var tok: Token = _tokens.get_token_at(adj)
+			if tok != null and not tok.exploded and not tok.is_sliding():
+				if _tokens.try_kick_token(self, grid_position, boss_dir):
+					_bot_kick_cooldown = Constants.BOT_KICK_COOLDOWN_SECONDS
+					return
+
+	# 4) 优先救援倒地队友！
+	var downed_list: Array[Player] = _boss_raid.get_downed_actors()
+	if not downed_list.is_empty():
+		var rescue_goals: Dictionary = {}
+		for d_hero: Player in downed_list:
+			var d_cell: Vector2i = _board.global_to_grid(d_hero.global_position)
+			if _can_enter(d_cell, danger):
+				rescue_goals[d_cell] = true
+			for dir: Vector2i in DIRECTIONS:
+				var nb: Vector2i = d_cell + dir
+				if _can_enter(nb, danger):
+					rescue_goals[nb] = true
+		if not rescue_goals.is_empty():
+			var r_path: Array[Vector2i] = _find_path(grid_position, rescue_goals, danger)
+			if not r_path.is_empty():
+				state = State.COLLECT
+				_path = r_path
+				return
+
+	# 5) 拾取附近实用道具与回血花蜜
+	if _pickups != null:
+		var pk_goals: Dictionary = {}
+		for p_cell: Vector2i in _pickups.get_pickup_cells():
+			if _can_enter(p_cell, danger) and _pickups.can_actor_collect_cell(self, p_cell):
+				pk_goals[p_cell] = true
+		if not pk_goals.is_empty():
+			var pk_path: Array[Vector2i] = _find_path(grid_position, pk_goals, danger)
+			if not pk_path.is_empty() and pk_path.size() <= 7:
+				state = State.COLLECT
+				_path = pk_path
+				return
+
+	# 6) 若正站在 Boss 攻击位且安全，放下炸弹轰炸 Boss！
+	var boss_goals: Dictionary = {}
+	var arm_reach: int = maxi(1, floori(float(blast_range - 1) / 2.0))
+	for b_cell: Vector2i in _boss_raid.get_boss_cells():
+		for dir: Vector2i in DIRECTIONS:
+			for dist: int in range(1, arm_reach + 1):
+				var candidate: Vector2i = b_cell + dir * dist
+				if not _board.grid.is_walkable(candidate):
+					break
+				if _can_enter(candidate, danger):
+					boss_goals[candidate] = true
+	if boss_goals.has(grid_position):
+		if _try_place_token_with_escape(danger):
+			return
+
+	# 7) 寻路前往 Boss 周围安全攻击位，或先清箱开路并攒大招
+	if not boss_goals.is_empty():
+		var atk_path: Array[Vector2i] = _find_path(grid_position, boss_goals, danger)
+		if not atk_path.is_empty():
+			state = State.HUNT
+			_path = atk_path
+			return
+
+	var crate_goals: Dictionary = _make_crate_goals(danger)
+	if crate_goals.has(grid_position):
+		if _try_place_token_with_escape(danger):
+			return
+	if not crate_goals.is_empty():
+		var c_path: Array[Vector2i] = _find_path(grid_position, crate_goals, danger)
+		if not c_path.is_empty():
+			state = State.CLEAR_CRATE
+			_path = c_path
+			return
+
+	_choose_wander(danger)
+
+
+func _find_line_direction_to_boss() -> Vector2i:
+	if _boss_raid == null or _board == null or _board.grid == null:
+		return Vector2i.ZERO
+	for dir: Vector2i in DIRECTIONS:
+		var cursor: Vector2i = grid_position + dir
+		for _step: int in range(1, 9):
+			if not _board.grid.is_inside(cursor):
+				break
+			if _boss_raid.is_boss_cell(cursor):
+				return dir
+			var ct: int = _board.grid.get_cell(cursor)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or ct == Grid.CellType.CRATE or _board.grid.is_gate_closed(cursor):
+				break
+			cursor += dir
+	return Vector2i.ZERO
+
+
 func _decide(danger: Dictionary) -> void:
 	_decision_remaining = _decision_interval
 	if _sky_drop != null and _sky_drop.is_active():
 		_decide_sky_drop(danger)
+		return
+	if _boss_raid != null and _boss_raid.is_active():
+		_decide_boss_raid(danger)
 		return
 	if _try_use_skills(danger):
 		return

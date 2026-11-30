@@ -21,6 +21,7 @@ var wind_direction: Vector2i = Vector2i.ZERO
 var wind_steps_remaining: int = 0
 var is_mega: bool = false
 var is_ghost_bomb: bool = false
+var was_kicked_into_boss: bool = false
 
 var _elapsed: float = 0.0
 var _spark_timer: float = 0.0

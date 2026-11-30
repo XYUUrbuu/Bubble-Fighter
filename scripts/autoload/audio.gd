@@ -47,11 +47,12 @@ const MUSIC_CUES: Array[StringName] = [
 	&"newyear",
 	&"christmas",
 	&"sky_drop",
+	&"boss",
 	&"final_30",
 	&"victory",
 	&"draw",
 ]
-const LOOPING_MUSIC: Array[StringName] = [&"menu", &"match", &"newyear", &"christmas", &"sky_drop", &"final_30"]
+const LOOPING_MUSIC: Array[StringName] = [&"menu", &"match", &"newyear", &"christmas", &"sky_drop", &"boss", &"final_30"]
 
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _ui_players: Array[AudioStreamPlayer] = []
@@ -122,7 +123,9 @@ func reset_sfx_combos() -> void:
 	last_sfx_pitch = 1.0
 
 
-func resolve_match_music(map_id: StringName, sky_drop_mode: bool = false) -> StringName:
+func resolve_match_music(map_id: StringName, sky_drop_mode: bool = false, boss_raid_mode: bool = false) -> StringName:
+	if boss_raid_mode:
+		return &"boss"
 	if sky_drop_mode:
 		return &"sky_drop"
 	if map_id == &"newyear_fair":

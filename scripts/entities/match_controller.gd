@@ -43,10 +43,15 @@ var christmas_town_system: ChristmasTownSystem = null
 var gold_rush_system: GoldRushSystem = null
 var king_of_garden_system: KingOfGardenSystem = null
 var sky_drop_system: SkyDropSystem = null
+var boss_raid_system: BossRaidSystem = null
+var player2: Player = null
+var two_player_mode: bool = false
 var gold_rush_mode: bool = false
 var king_of_garden_mode: bool = false
 var sky_drop_mode: bool = false
+var boss_raid_mode: bool = false
 var player_faction_id: StringName = FALLBACK_CHARACTER_ID
+var player2_faction_id: StringName = &""
 var faction_order: Array[StringName] = []
 var sky_drop_takeover_count: int = 0
 var _announced_eliminated_factions: Dictionary = {}
@@ -69,9 +74,11 @@ var _hit_stop_remaining: float = 0.0
 
 func _ready() -> void:
 	_takeover_rng.randomize()
+	two_player_mode = Session.two_player_enabled
 	gold_rush_mode = Session.is_gold_rush_mode()
 	king_of_garden_mode = Session.is_king_of_garden_mode()
 	sky_drop_mode = Session.is_sky_drop_mode()
+	boss_raid_mode = Session.is_boss_raid_mode()
 	_apply_lineup()
 	token_system.setup(board)
 	actors.assign([player, bot_gpt, bot_grok, bot_deepseek])
@@ -126,6 +133,25 @@ func _ready() -> void:
 		sky_drop_system.setup(board, actors)
 		sky_drop_system.tiles_collapsed.connect(_on_sky_drop_collapsed)
 		sky_drop_system.actor_fell.connect(_on_sky_drop_actor_fell)
+	elif boss_raid_mode:
+		_remaining_time = Constants.BOSS_RAID_DURATION_SECONDS
+		time_limit_enabled = true
+		ghost_revenge_enabled = false
+		sudden_death_system.stop()
+		ghost_revenge_system.stop()
+		garden_event_system.stop()
+		center_landmark_system.stop()
+		center_landmark_system.visible = false
+		market_stall_system.stop()
+		boss_raid_system = BossRaidSystem.new()
+		boss_raid_system.name = "BossRaidSystem"
+		add_child(boss_raid_system)
+		boss_raid_system.setup(board, token_system, pickup_system, actors)
+		boss_raid_system.boss_defeated.connect(_on_boss_defeated)
+		boss_raid_system.all_heroes_down.connect(_on_boss_all_heroes_down)
+		boss_raid_system.boss_phase_changed.connect(_on_boss_phase_changed)
+		boss_raid_system.boss_damaged.connect(_on_boss_damaged)
+		token_system.set_boss_raid_system(boss_raid_system)
 	elif gold_rush_mode:
 		_remaining_time = Constants.GOLD_RUSH_DURATION_SECONDS
 		time_limit_enabled = true
@@ -148,7 +174,7 @@ func _ready() -> void:
 	christmas_town_system = ChristmasTownSystem.new()
 	christmas_town_system.name = "ChristmasTownSystem"
 	add_child(christmas_town_system)
-	if not sky_drop_mode:
+	if not sky_drop_mode and not boss_raid_mode:
 		newyear_firecracker_system.setup(board, token_system, pickup_system, actors, gold_rush_system, king_of_garden_system)
 		newyear_firecracker_system.salvo_started.connect(_on_newyear_salvo_started)
 		newyear_firecracker_system.salvo_wave_detonated.connect(_on_newyear_salvo_wave)
@@ -170,6 +196,10 @@ func _ready() -> void:
 			actor.set_sky_drop_mode(true)
 			actor.set_sky_drop_system_ref(sky_drop_system)
 			actor.configure_max_health(Constants.SKY_DROP_HEALTH)
+	elif boss_raid_mode:
+		for actor: Player in actors:
+			actor.co_op_ally_team = true
+			actor.configure_max_health(Constants.BOSS_RAID_HERO_HEALTH)
 	elif gold_rush_mode:
 		for actor: Player in actors:
 			actor.configure_max_health(Constants.GOLD_RUSH_HEALTH)
@@ -179,7 +209,7 @@ func _ready() -> void:
 	var seed_rng := RandomNumberGenerator.new()
 	seed_rng.randomize()
 	for actor: Player in actors:
-		if not (actor is Bot):
+		if not (actor is Bot) or actor.is_human_controlled:
 			continue
 		var bot_unit: Bot = actor as Bot
 		bot_unit.configure_ai(actors, pickup_system, seed_rng.randi())
@@ -192,17 +222,24 @@ func _ready() -> void:
 			bot_unit.set_king_of_garden_system(king_of_garden_system)
 		if sky_drop_system != null:
 			bot_unit.set_sky_drop_system(sky_drop_system)
+		if boss_raid_system != null:
+			bot_unit.set_boss_raid_system(boss_raid_system)
 		bot_unit.apply_difficulty(Session.bot_difficulty)
 	match_hud.setup(player, actors)
+	match_hud.set_player2(player2)
 	match_hud.set_gold_rush_system(gold_rush_system)
 	if king_of_garden_system != null:
 		match_hud.set_king_of_garden_system(king_of_garden_system)
 	if sky_drop_system != null:
 		match_hud.set_sky_drop_system(sky_drop_system, faction_order, player_faction_id)
+	if boss_raid_system != null:
+		match_hud.set_boss_raid_system(boss_raid_system)
 	match_hud.set_map_info(board.map_info)
 	for actor: Player in actors:
 		actor.eliminated.connect(_on_actor_eliminated.bind(actor))
 	player.damaged.connect(_on_player_damaged)
+	if player2 != null:
+		player2.damaged.connect(_on_player_damaged)
 	token_system.laser_fired.connect(_on_laser_fired)
 	token_system.token_merged.connect(_on_token_merged)
 	token_system.ultimate_cast.connect(_on_ultimate_cast)
@@ -223,7 +260,7 @@ func _ready() -> void:
 	else:
 		match_hud.set_elapsed_time(elapsed_time, false)
 	Audio.reset_sfx_combos()
-	Audio.play_music(Audio.resolve_match_music(board.map_id, sky_drop_mode))
+	Audio.play_music(Audio.resolve_match_music(board.map_id, sky_drop_mode, boss_raid_mode))
 	_begin_start_countdown()
 
 
@@ -235,6 +272,8 @@ func _begin_start_countdown() -> void:
 		actor.controls_enabled = false
 	token_system.set_physics_process(false)
 	gimmick_system.set_physics_process(false)
+	if boss_raid_system != null:
+		boss_raid_system.set_physics_process(false)
 	_update_countdown_display()
 
 
@@ -248,6 +287,8 @@ func skip_start_countdown() -> void:
 			actor.controls_enabled = true
 	token_system.set_physics_process(true)
 	gimmick_system.set_physics_process(true)
+	if boss_raid_system != null:
+		boss_raid_system.set_physics_process(true)
 	match_hud.hide_countdown()
 
 
@@ -261,9 +302,22 @@ func _apply_lineup() -> void:
 
 	var bots: Array[Bot] = [bot_gpt, bot_grok, bot_deepseek]
 	var remaining_ids: Array[StringName] = []
-	for character_id: StringName in CharacterCatalog.get_ids():
-		if character_id != selected_id:
-			remaining_ids.append(character_id)
+	if two_player_mode:
+		Session.ensure_distinct_p2_character()
+		var p2_id: StringName = Session.selected_p2_character_id
+		if p2_id == selected_id or not CharacterCatalog.is_valid(p2_id):
+			for cid: StringName in CharacterCatalog.get_ids():
+				if cid != selected_id:
+					p2_id = cid
+					break
+		remaining_ids.append(p2_id)
+		for character_id: StringName in CharacterCatalog.get_ids():
+			if character_id != selected_id and character_id != p2_id:
+				remaining_ids.append(character_id)
+	else:
+		for character_id: StringName in CharacterCatalog.get_ids():
+			if character_id != selected_id:
+				remaining_ids.append(character_id)
 	if remaining_ids.size() < bots.size():
 		push_error(
 			"角色目录不足以组成四人阵容：需 %d 个机器人角色，仅有 %d 个。"
@@ -274,6 +328,8 @@ func _apply_lineup() -> void:
 			push_error("无法为机器人应用角色：%s" % remaining_ids[index])
 
 	player_faction_id = player.character_id
+	player2 = bot_gpt if two_player_mode else null
+	player2_faction_id = player2.character_id if player2 != null else &""
 	faction_order = [
 		player.character_id,
 		bot_gpt.character_id,
@@ -282,11 +338,17 @@ func _apply_lineup() -> void:
 	]
 	player.squad_index = 1
 	player.is_allied_to_player = true
+	player.configure_player_slot(1, two_player_mode)
 	player.set_human_controlled(true, false)
 	for b_unit: Bot in bots:
 		b_unit.squad_index = 1
 		b_unit.is_allied_to_player = (b_unit.character_id == player_faction_id)
-		b_unit.set_human_controlled(false, false)
+		if two_player_mode and b_unit == player2:
+			b_unit.configure_player_slot(2, true)
+			b_unit.set_human_controlled(true, false)
+		else:
+			b_unit.configure_player_slot(0, two_player_mode)
+			b_unit.set_human_controlled(false, false)
 
 
 func _spawn_sky_drop_squad_clones() -> void:
@@ -546,7 +608,40 @@ func _get_extra_danger_cells() -> Dictionary:
 			var t: float = float(sd_warn[k])
 			if not combined.has(k) or t < float(combined[k]):
 				combined[k] = t
+	if boss_raid_system != null and boss_raid_system.is_active():
+		var br_warn: Dictionary = boss_raid_system.get_danger_cells()
+		for k: Variant in br_warn.keys():
+			var t: float = float(br_warn[k])
+			if not combined.has(k) or t < float(combined[k]):
+				combined[k] = t
 	return combined
+
+
+func _on_boss_defeated(_mvp_actor: Player) -> void:
+	if match_over:
+		return
+	_trigger_shake(6.0, 0.35)
+	_trigger_hit_stop(0.06)
+	end_match(MatchHud.Result.VICTORY)
+
+
+func _on_boss_all_heroes_down() -> void:
+	if match_over:
+		return
+	end_match(MatchHud.Result.DEFEAT)
+
+
+func _on_boss_phase_changed(_new_phase: int, banner_text: String) -> void:
+	if match_over:
+		return
+	_trigger_shake(5.0, 0.25)
+	if match_hud != null:
+		match_hud.show_event_banner(banner_text, Color(0.84, 0.22, 0.22, 0.96))
+
+
+func _on_boss_damaged(amount: int, _current_hp: int, _max_hp: int) -> void:
+	if not match_over:
+		_trigger_shake(4.2 if amount >= 180 else 2.2, 0.16 if amount >= 180 else 0.10)
 
 
 func _on_sky_drop_collapsed(_cells: Array[Vector2i]) -> void:
@@ -601,6 +696,8 @@ func _physics_process(delta: float) -> void:
 					actor.controls_enabled = true
 			token_system.set_physics_process(true)
 			gimmick_system.set_physics_process(true)
+			if boss_raid_system != null:
+				boss_raid_system.set_physics_process(true)
 			Audio.play_sfx(&"round_start")
 			match_hud.show_countdown_go()
 		else:
@@ -618,12 +715,20 @@ func _physics_process(delta: float) -> void:
 		if not _final_30_audio_started and _remaining_time <= sd_threshold:
 			_start_sudden_death()
 		if _remaining_time == 0.0:
-			if gold_rush_mode and gold_rush_system != null:
-				end_match(gold_rush_system.evaluate_player_result(player))
+			if boss_raid_mode:
+				end_match(MatchHud.Result.DEFEAT)
+			elif gold_rush_mode and gold_rush_system != null:
+				var gr_res: int = gold_rush_system.evaluate_player_result(player)
+				if two_player_mode and player2 != null and gr_res != MatchHud.Result.VICTORY:
+					gr_res = gold_rush_system.evaluate_player_result(player2)
+				end_match(gr_res)
 			elif king_of_garden_mode and king_of_garden_system != null:
-				end_match(king_of_garden_system.evaluate_player_result(player))
+				var kg_res: int = king_of_garden_system.evaluate_player_result(player)
+				if two_player_mode and player2 != null and kg_res != MatchHud.Result.VICTORY:
+					kg_res = king_of_garden_system.evaluate_player_result(player2)
+				end_match(kg_res)
 			else:
-				var player_is_last_survivor: bool = player.alive and _living_actor_count() == 1
+				var player_is_last_survivor: bool = (player.alive or (two_player_mode and player2 != null and player2.alive)) and _living_actor_count() == 1
 				end_match(MatchHud.Result.VICTORY if player_is_last_survivor else MatchHud.Result.DRAW)
 	else:
 		if not sky_drop_mode and not _final_30_audio_started and elapsed_time >= Constants.SUDDEN_DEATH_ELAPSED_SECONDS:
@@ -663,6 +768,12 @@ func _start_sudden_death() -> void:
 		match_hud.show_event_banner(
 			"最后 20 秒！双倍王座积分 ×2 决胜时刻！",
 			Color(0.68, 0.36, 0.86, 0.96)
+		)
+	elif boss_raid_mode:
+		# Boss 合作突袭最后 30 秒不落石，提醒小队全力收尾！
+		match_hud.show_event_banner(
+			"最后 30 秒！全队全力输出击倒 Boss！",
+			Color(0.88, 0.24, 0.22, 0.96)
 		)
 	else:
 		if sudden_death_system != null:
@@ -705,6 +816,8 @@ func end_match(result: int) -> void:
 		king_of_garden_system.stop()
 	if sky_drop_system != null:
 		sky_drop_system.stop()
+	if boss_raid_system != null:
+		boss_raid_system.set_physics_process(false)
 	Engine.time_scale = 1.0
 	_hit_stop_remaining = 0.0
 	set_physics_process(false)
@@ -717,12 +830,19 @@ func end_match(result: int) -> void:
 		Session.best_win_streak,
 	]
 	var custom_message: String = ""
-	if gold_rush_mode and gold_rush_system != null:
+	if boss_raid_mode and boss_raid_system != null:
+		custom_message = _build_boss_raid_summary(result)
+	elif gold_rush_mode and gold_rush_system != null:
 		custom_message = gold_rush_system.build_leaderboard_summary()
 	elif king_of_garden_mode and king_of_garden_system != null:
 		custom_message = king_of_garden_system.build_leaderboard_summary()
 	elif sky_drop_mode:
 		custom_message = _build_sky_drop_summary(result)
+	elif two_player_mode and result == MatchHud.Result.VICTORY:
+		if player.alive and (player2 == null or not player2.alive):
+			custom_message = "1P（%s）夺得本局胜利！" % _get_faction_display_name(player.character_id)
+		elif player2 != null and player2.alive:
+			custom_message = "2P（%s）夺得本局胜利！" % _get_faction_display_name(player2.character_id)
 	match_hud.show_result(result, stats_line, custom_message)
 	if result == MatchHud.Result.VICTORY:
 		Audio.play_music(&"victory")
@@ -784,6 +904,7 @@ func _attempt_sky_drop_takeover(fallen_player: Player) -> bool:
 
 	var next_host: Player = survivors[_takeover_rng.randi_range(0, survivors.size() - 1)]
 	player = next_host
+	player.configure_player_slot(1, two_player_mode)
 	player.set_human_controlled(true, true)
 	if player is Bot:
 		(player as Bot)._path.clear()
@@ -813,14 +934,67 @@ func _attempt_sky_drop_takeover(fallen_player: Player) -> bool:
 	return true
 
 
+func _build_boss_raid_summary(result: int) -> String:
+	if boss_raid_system == null:
+		return ""
+	var b_name: String = boss_raid_system.boss_name
+	var ranked: Array[Player] = boss_raid_system.get_ranked_heroes()
+	var mvp_name: String = _get_faction_display_name(ranked[0].character_id) if not ranked.is_empty() else "小队"
+	var mvp_dmg: int = boss_raid_system.get_damage_for(ranked[0]) if not ranked.is_empty() else 0
+	if result == MatchHud.Result.VICTORY:
+		return "★ 成功讨伐「%s」！输出 MVP：%s（%d 伤害），全队救援 %d 次！" % [b_name, mvp_name, mvp_dmg, boss_raid_system.total_rescues]
+	return "未能击倒「%s」（剩余 %d / %d HP），本局最高输出：%s（%d 伤害）。" % [
+		b_name, boss_raid_system.current_hp, boss_raid_system.max_hp, mvp_name, mvp_dmg
+	]
+
+
+func _attempt_sky_drop_takeover_for_p2(fallen_p2: Player) -> bool:
+	var old_pos: Vector2 = fallen_p2.global_position
+	if fallen_p2.damaged.is_connected(_on_player_damaged):
+		fallen_p2.damaged.disconnect(_on_player_damaged)
+	fallen_p2.set_human_controlled(false, false)
+	var survivors: Array[Player] = get_faction_alive_actors(player2_faction_id)
+	if survivors.is_empty():
+		return false
+	var next_host: Player = survivors[_takeover_rng.randi_range(0, survivors.size() - 1)]
+	player2 = next_host
+	player2.configure_player_slot(2, true)
+	player2.set_human_controlled(true, true)
+	if player2 is Bot:
+		(player2 as Bot)._path.clear()
+		(player2 as Bot)._decision_remaining = 0.0
+	if not player2.damaged.is_connected(_on_player_damaged):
+		player2.damaged.connect(_on_player_damaged)
+	if match_hud != null:
+		match_hud.set_player2(player2)
+		match_hud.show_event_banner(
+			"2P 阵亡！随机接管 %s #%d（阵营剩余 %d / %d）" % [
+				_get_faction_display_name(player2_faction_id),
+				player2.squad_index,
+				survivors.size(),
+				Constants.SKY_DROP_SQUAD_SIZE,
+			],
+			Color(0.20, 0.56, 0.88, 0.96)
+		)
+	if sky_drop_system != null:
+		sky_drop_system.spawn_takeover_beam(old_pos, player2.global_position, Color(0.32, 0.82, 1.0))
+	Audio.play_sfx(&"portal")
+	return true
+
+
 func _on_actor_eliminated(actor: Player) -> void:
+	if boss_raid_mode and not match_over and boss_raid_system != null:
+		boss_raid_system.handle_hero_downed(actor)
+		return
 	if sky_drop_mode and not match_over:
 		if actor == player:
 			_attempt_sky_drop_takeover(actor)
+		elif two_player_mode and actor == player2:
+			_attempt_sky_drop_takeover_for_p2(actor)
 		var fid: StringName = actor.character_id
 		if get_faction_alive_count(fid) == 0 and not _announced_eliminated_factions.has(fid):
 			_announced_eliminated_factions[fid] = true
-			if fid != player_faction_id:
+			if fid != player_faction_id and (not two_player_mode or fid != player2_faction_id):
 				round_player_eliminations += 1
 				var rem_factions: int = get_alive_faction_ids().size()
 				if match_hud != null and rem_factions > 1:
@@ -832,21 +1006,23 @@ func _on_actor_eliminated(actor: Player) -> void:
 
 
 func _evaluate_eliminations(eliminated_actor: Player = null) -> void:
-	if match_over or gold_rush_mode or king_of_garden_mode:
+	if match_over or gold_rush_mode or king_of_garden_mode or boss_raid_mode:
 		return
 	if sky_drop_mode:
 		var alive_factions: Array[StringName] = get_alive_faction_ids()
-		var player_faction_alive: bool = get_faction_alive_count(player_faction_id) > 0
-		if not player_faction_alive:
+		var p1_alive: bool = get_faction_alive_count(player_faction_id) > 0
+		var p2_alive: bool = two_player_mode and player2_faction_id != &"" and get_faction_alive_count(player2_faction_id) > 0
+		if not p1_alive and not p2_alive:
 			end_match(MatchHud.Result.DRAW if alive_factions.is_empty() else MatchHud.Result.DEFEAT)
-		elif alive_factions.size() == 1 and alive_factions[0] == player_faction_id:
+		elif alive_factions.size() == 1 and (alive_factions[0] == player_faction_id or (two_player_mode and alive_factions[0] == player2_faction_id)):
 			end_match(MatchHud.Result.VICTORY)
 		return
 	var living_count: int = _living_actor_count()
-	if not player.alive:
+	var any_human_alive: bool = player.alive or (two_player_mode and player2 != null and player2.alive)
+	if not any_human_alive:
 		# 只要场上仍有 2 名及以上存活对手，玩家就一直保持复仇幽灵状态直至淘汰对手复活或决出胜者。
 		if ghost_revenge_enabled and ghost_revenge_system != null and living_count >= 2:
-			if not ghost_revenge_system.has_player_ghost():
+			if not player.alive and not ghost_revenge_system.has_player_ghost():
 				ghost_revenge_system.spawn_ghost(player)
 			if (
 				eliminated_actor != null
@@ -862,7 +1038,6 @@ func _evaluate_eliminations(eliminated_actor: Player = null) -> void:
 		ghost_revenge_enabled
 		and ghost_revenge_system != null
 		and eliminated_actor != null
-		and eliminated_actor != player
 		and not eliminated_actor.alive
 		and living_count >= 2
 	):
