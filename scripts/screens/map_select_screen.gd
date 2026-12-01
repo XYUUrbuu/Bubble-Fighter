@@ -65,6 +65,8 @@ var _bot_count_buttons: Dictionary = {}
 var _bot_count_group: HBoxContainer = null
 var _mode_badge_label: Label = null
 var _mode_switch_button: Button = null
+var _llm_config_button: Button = null
+var _llm_modal: LlmConfigModal = null
 var _card_holos: Dictionary = {}
 var _card_previews: Dictionary = {}
 var _backdrop: PastelGardenBackdrop = null
@@ -143,6 +145,8 @@ func _apply_random_layout_hint() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _llm_modal != null and _llm_modal.visible:
+		return
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_back_pressed()
 		get_viewport().set_input_as_handled()
@@ -574,6 +578,27 @@ func _build_mode_badge() -> void:
 	_mode_switch_button.pressed.connect(_on_switch_mode_pressed)
 	group.add_child(_mode_switch_button)
 
+	_llm_config_button = Button.new()
+	_llm_config_button.name = "MapLlmConfigButton"
+	_llm_config_button.text = "🧠 AI 模型"
+	_llm_config_button.custom_minimum_size = Vector2(118.0, 42.0)
+	_llm_config_button.focus_mode = Control.FOCUS_NONE
+	_llm_config_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_llm_config_button.add_theme_font_override("font", FONT_BOLD)
+	_llm_config_button.add_theme_font_size_override("font_size", 14)
+	_llm_config_button.mouse_entered.connect(_play_hover)
+	_llm_config_button.pressed.connect(func() -> void:
+		Audio.play_sfx(&"ui_confirm")
+		if _llm_modal != null:
+			_llm_modal.open_modal(Session.selected_character_id)
+	)
+	group.add_child(_llm_config_button)
+
+	_llm_modal = LlmConfigModal.new()
+	_llm_modal.closed.connect(_refresh_llm_button)
+	add_child(_llm_modal)
+	_refresh_llm_button()
+
 	var right_spacer := Control.new()
 	right_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -613,6 +638,30 @@ func _on_switch_mode_pressed() -> void:
 	_navigating = true
 	Audio.play_sfx(&"ui_confirm")
 	_change_scene(MODE_SELECT_SCENE_PATH)
+
+
+func _refresh_llm_button() -> void:
+	if _llm_config_button == null:
+		return
+	var active_n: int = LlmBrain.get_configured_api_slot_count()
+	var blue := Color(0.18, 0.54, 0.88, 1.0)
+	_llm_config_button.text = "🧠 AI 模型 (%d)" % active_n if active_n > 0 else "🧠 AI 模型"
+	_llm_config_button.add_theme_stylebox_override(
+		"normal",
+		_make_pill_style(blue if active_n > 0 else CARD_CREAM, 12, blue if active_n > 0 else Color(0.46, 0.72, 0.92, 0.90), active_n > 0, blue)
+	)
+	_llm_config_button.add_theme_stylebox_override(
+		"hover",
+		_make_pill_style(blue.lightened(0.08) if active_n > 0 else Color(0.94, 0.98, 1.0, 1.0), 12, blue, true, blue)
+	)
+	_llm_config_button.add_theme_stylebox_override(
+		"pressed",
+		_make_pill_style(blue, 12, blue.lightened(0.18), true, blue)
+	)
+	var fg: Color = INK if active_n > 0 else Color(0.14, 0.42, 0.72, 1.0)
+	_llm_config_button.add_theme_color_override("font_color", fg)
+	_llm_config_button.add_theme_color_override("font_hover_color", INK if active_n > 0 else blue.darkened(0.18))
+	_llm_config_button.add_theme_color_override("font_pressed_color", INK)
 
 
 func _style_buttons() -> void:

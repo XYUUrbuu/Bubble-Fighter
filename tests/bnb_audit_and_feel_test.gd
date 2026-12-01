@@ -70,6 +70,8 @@ func _close_main(main: MatchController) -> void:
 
 
 func _run() -> void:
+	LlmBrain.mock_responder = Callable()
+	LlmBrain.reset_all_to_local(false)
 	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
 	Session.set_bot_difficulty(&"normal")
@@ -108,6 +110,7 @@ func _run() -> void:
 	await _test_polish_halo_themed_audio_prompts_and_random_restart()
 	await _test_two_player_and_boss_raid_mode()
 	await _test_boss_buff_custom_bot_count_and_2p_select_order()
+	await _test_llm_api_brain_decoupled_models_and_runtime()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -3471,6 +3474,190 @@ func _test_boss_buff_custom_bot_count_and_2p_select_order() -> void:
 	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
 	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
+
+
+func _test_llm_api_brain_decoupled_models_and_runtime() -> void:
+	# 1) Cross-character model decoupling (GPT -> DeepSeek, Claude -> Gemini, Grok -> Anthropic, DeepSeek -> Ollama) & persistence
+	LlmBrain.reset_all_to_local(false)
+	LlmBrain.set_slot_config(&"gpt", &"deepseek", "deepseek-chat", "", &"", "sk-test-deepseek-001", false)
+	LlmBrain.set_slot_config(&"claude", &"gemini", "gemini-2.5-flash", "", &"", "AIza-test-gemini-002", false)
+	LlmBrain.set_slot_config(&"grok", &"anthropic", "claude-3-5-haiku-latest", "", &"", "sk-ant-test-003", false)
+	LlmBrain.set_slot_config(&"deepseek", &"ollama", "qwen2.5:7b", "", &"", "", false)
+
+	var tmp_cfg_path: String = "user://_test_llm_brain.cfg"
+	LlmBrain.save_config(tmp_cfg_path)
+	LlmBrain.reset_all_to_local(false)
+	var reset_ok: bool = LlmBrain.get_configured_api_slot_count() == 0
+	LlmBrain.load_config(tmp_cfg_path)
+	var gpt_cfg: Dictionary = LlmBrain.get_slot_config(&"gpt")
+	var claude_cfg: Dictionary = LlmBrain.get_slot_config(&"claude")
+	var grok_cfg: Dictionary = LlmBrain.get_slot_config(&"grok")
+	var ds_cfg: Dictionary = LlmBrain.get_slot_config(&"deepseek")
+	var decoupled_ok: bool = (
+		reset_ok
+		and gpt_cfg["provider"] == &"deepseek" and String(gpt_cfg["model"]) == "deepseek-chat" and LlmBrain.is_slot_api_ready(&"gpt")
+		and claude_cfg["provider"] == &"gemini" and String(claude_cfg["model"]) == "gemini-2.5-flash" and LlmBrain.is_slot_api_ready(&"claude")
+		and grok_cfg["provider"] == &"anthropic" and String(grok_cfg["model"]) == "claude-3-5-haiku-latest" and LlmBrain.is_slot_api_ready(&"grok")
+		and ds_cfg["provider"] == &"ollama" and String(ds_cfg["model"]) == "qwen2.5:7b" and LlmBrain.is_slot_api_ready(&"deepseek")
+		and LlmBrain.get_configured_api_slot_count() == 4
+	)
+	_check(decoupled_ok, "llm-brain-cross-character-model-decoupling-and-persistence")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg_path))
+
+	# 2) HTTP Request Spec Builders for OpenAI/DeepSeek, Anthropic Claude, Google Gemini
+	var ds_spec: Dictionary = LlmBrain.build_http_request_spec(gpt_cfg, "sys", "usr", 100, &"gpt")
+	var an_spec: Dictionary = LlmBrain.build_http_request_spec(grok_cfg, "sys", "usr", 100, &"grok")
+	var gm_spec: Dictionary = LlmBrain.build_http_request_spec(claude_cfg, "sys", "usr", 100, &"claude")
+	var ds_headers_str: String = ",".join(ds_spec["headers"] as PackedStringArray)
+	var an_headers_str: String = ",".join(an_spec["headers"] as PackedStringArray)
+	var specs_ok: bool = (
+		String(ds_spec["url"]) == "https://api.deepseek.com/v1/chat/completions"
+		and ds_headers_str.contains("Authorization: Bearer sk-test-deepseek-001")
+		and String(ds_spec["body"]).contains("\"deepseek-chat\"")
+		and String(an_spec["url"]) == "https://api.anthropic.com/v1/messages"
+		and an_headers_str.contains("x-api-key: sk-ant-test-003")
+		and an_headers_str.contains("anthropic-version: 2023-06-01")
+		and String(gm_spec["url"]).contains("/models/gemini-2.5-flash:generateContent?key=AIza-test-gemini-002")
+		and String(gm_spec["body"]).contains("system_instruction")
+	)
+	_check(specs_ok, "llm-brain-http-request-specs-openai-anthropic-gemini")
+
+	# 3) Response Parser across all 3 protocols + DeepSeek-R1 <think> tag & markdown fence stripping
+	var openai_raw: String = JSON.stringify({
+		"choices": [{
+			"message": {
+				"content": "<think>Claude 只有 1 滴血，应该追击</think>\n```json\n{\"action\":\"hunt\",\"target\":\"claude\",\"bomb\":true,\"dash\":true,\"say\":\"锁定残血Claude!\"}\n```"
+			}
+		}]
+	})
+	var p_openai: Dictionary = LlmBrain.parse_api_response(LlmBrain.PROTOCOL_OPENAI, openai_raw)
+	var anthropic_raw: String = JSON.stringify({
+		"content": [{"type": "text", "text": "{\"action\":\"rescue\",\"target\":\"grok\",\"bomb\":false,\"dash\":true,\"say\":\"冲刺救Grok\"}"}]
+	})
+	var p_anthropic: Dictionary = LlmBrain.parse_api_response(LlmBrain.PROTOCOL_ANTHROPIC, anthropic_raw)
+	var gemini_raw: String = JSON.stringify({
+		"candidates": [{"content": {"parts": [{"text": "{\"action\":\"boss_attack\",\"target\":\"boss\",\"bomb\":true,\"dash\":false,\"say\":\"全力集火Boss\"}"}]}}]
+	})
+	var p_gemini: Dictionary = LlmBrain.parse_api_response(LlmBrain.PROTOCOL_GEMINI, gemini_raw)
+	var p_bad: Dictionary = LlmBrain.parse_api_response(LlmBrain.PROTOCOL_OPENAI, "not-valid-json")
+	var parser_ok: bool = (
+		bool(p_openai["ok"]) and p_openai["action"] == &"hunt" and String(p_openai["target"]) == "claude" and bool(p_openai["bomb"]) and bool(p_openai["dash"]) and String(p_openai["say"]) == "锁定残血Claude!"
+		and bool(p_anthropic["ok"]) and p_anthropic["action"] == &"rescue" and String(p_anthropic["target"]) == "grok"
+		and bool(p_gemini["ok"]) and p_gemini["action"] == &"boss_attack" and String(p_gemini["target"]) == "boss"
+		and not bool(p_bad["ok"])
+	)
+	_check(parser_ok, "llm-brain-response-parser-all-protocols-think-strip-and-fences")
+
+	# 4) LlmConfigModal UI & Entry Points on TitleScreen / CharacterSelectScreen / MapSelectScreen + Live Mock Probe
+	LlmBrain.reset_all_to_local(false)
+	LlmBrain.mock_responder = func(_cfg: Dictionary, _sys: String, _usr: String) -> Dictionary:
+		return {
+			"ok": true,
+			"http_code": 200,
+			"body": JSON.stringify({"choices": [{"message": {"content": "{\"action\":\"hold\",\"say\":\"DeepSeek就绪\"}"}}]}),
+		}
+	var cs_llm: CharacterSelectScreen = CHAR_SELECT_SCENE.instantiate() as CharacterSelectScreen
+	get_tree().root.add_child(cs_llm)
+	await _wait_physics(2)
+	var has_char_modal: bool = cs_llm._llm_config_btn != null and cs_llm._llm_modal != null
+	var probe_ok: bool = false
+	var gpt_badge_ok: bool = false
+	if has_char_modal:
+		cs_llm._llm_modal.open_modal(&"gpt")
+		cs_llm._llm_modal._provider_option.select(LlmBrain.PROVIDER_ORDER.find(&"deepseek"))
+		cs_llm._llm_modal._on_provider_selected(LlmBrain.PROVIDER_ORDER.find(&"deepseek"))
+		cs_llm._llm_modal._api_key_input.text = "sk-ui-deepseek-key"
+		cs_llm._llm_modal._on_test_api_pressed()
+		await _wait_physics(3)
+		probe_ok = cs_llm._llm_modal._status_label.text.contains("连接成功")
+		cs_llm._llm_modal.close_modal()
+		await _wait_physics(2)
+		var gpt_badge: PanelContainer = cs_llm._card_llm_badges.get(&"gpt") as PanelContainer
+		gpt_badge_ok = gpt_badge != null and gpt_badge.visible and (gpt_badge.get_node("BadgeLabel") as Label).text.contains("deepseek-chat")
+	cs_llm.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var ms_llm: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(ms_llm)
+	await _wait_physics(2)
+	var has_map_btn: bool = ms_llm._llm_config_button != null and ms_llm._llm_config_button.text.contains("(1)")
+	ms_llm.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(
+		has_char_modal and probe_ok and gpt_badge_ok and has_map_btn,
+		"llm-config-modal-ui-cross-model-assignment-and-mock-probe",
+		"modal=%s probe=%s badge=%s mapbtn=%s" % [str(has_char_modal), str(probe_ok), str(gpt_badge_ok), str(has_map_btn)]
+	)
+
+	# 5) Live Match Integration: Character GPT executes real-time DeepSeek API brain directives & HUD shows deepseek-chat!
+	LlmBrain.reset_all_to_local(false)
+	LlmBrain.set_slot_config(&"gpt", &"deepseek", "deepseek-chat", "", &"", "sk-live-deepseek-test", false)
+	LlmBrain.set_preferences(1.2, true, false)
+	var observed_provider: Array[StringName] = []
+	var observed_model: Array[String] = []
+	LlmBrain.mock_responder = func(cfg: Dictionary, _sys: String, _usr: String) -> Dictionary:
+		observed_provider.append(StringName(String(cfg.get("provider", ""))))
+		observed_model.append(String(cfg.get("model", "")))
+		return {
+			"ok": true,
+			"http_code": 200,
+			"body": JSON.stringify({
+				"choices": [{
+					"message": {
+						"content": "{\"action\":\"hunt\",\"target\":\"claude\",\"bomb\":true,\"dash\":true,\"say\":\"DeepSeek锁定目标!\"}"
+					}
+				}]
+			}),
+		}
+
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_selected_character(&"claude")
+	Session.set_bot_count(1)
+	var llm_main: MatchController = await _open_main(&"garden_arena", false)
+	var gpt_bot: Bot = llm_main.actors[1] as Bot
+	var init_ok: bool = gpt_bot != null and gpt_bot.character_id == &"gpt" and gpt_bot.llm_active and gpt_bot.llm_model_label == "deepseek-chat"
+	var state_prompt_ok: bool = gpt_bot != null and gpt_bot.build_llm_state_prompt().contains("self=gpt") and gpt_bot.build_llm_state_prompt().contains("claude")
+	# Force immediate initial poll & give enough frames (~1.5s) for bot to finish escaping any initial bomb and execute LLM directive
+	if gpt_bot != null:
+		gpt_bot._llm_poll_cooldown = 0.0
+	await _wait_physics(90)
+	var hud_status_text: String = llm_main.match_hud.actor_statuses[1].text if llm_main.match_hud.actor_statuses.size() > 1 else ""
+	var ran_directive_ok: bool = (
+		gpt_bot != null
+		and gpt_bot.llm_calls_made >= 1
+		and gpt_bot.llm_directives_applied >= 1
+		and gpt_bot.llm_last_action == &"hunt"
+		and gpt_bot.llm_last_thought == "DeepSeek锁定目标!"
+		and not observed_provider.is_empty() and observed_provider[0] == &"deepseek"
+		and not observed_model.is_empty() and observed_model[0] == "deepseek-chat"
+		and hud_status_text.contains("deepseek-chat")
+	)
+	var diag_detail: String = "calls=%d applied=%d act=%s thought=%s pos=%s hud=%s" % [
+		gpt_bot.llm_calls_made if gpt_bot != null else -1,
+		gpt_bot.llm_directives_applied if gpt_bot != null else -1,
+		String(gpt_bot.llm_last_action) if gpt_bot != null else "",
+		gpt_bot.llm_last_thought if gpt_bot != null else "",
+		str(gpt_bot.grid_position) if gpt_bot != null else "",
+		hud_status_text,
+	]
+	await _close_main(llm_main)
+	var clean_requests_ok: bool = LlmBrain.get_active_request_count() == 0
+	_check(
+		init_ok and state_prompt_ok and ran_directive_ok and clean_requests_ok,
+		"llm-live-match-gpt-character-runs-deepseek-api-brain-and-hud-shows-model",
+		"init=%s prompt=%s run=%s clean=%s %s" % [
+			str(init_ok), str(state_prompt_ok), str(ran_directive_ok), str(clean_requests_ok), diag_detail
+		]
+	)
+
+	LlmBrain.mock_responder = Callable()
+	LlmBrain.reset_all_to_local(false)
+	LlmBrain.set_preferences(LlmBrain.DEFAULT_REQUEST_INTERVAL, true, false)
+	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
+	Session.set_game_mode(&"survival")
 
 
 func _test_live_four_maps_no_errors() -> void:

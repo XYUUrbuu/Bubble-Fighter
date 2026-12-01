@@ -277,8 +277,10 @@ func _build_modern_floating_layout() -> void:
 			h_rect.size = Vector2(17.0, 17.0)
 
 		var status_lbl: Label = actor_statuses[i]
-		status_lbl.position = Vector2(74.0, 53.0)
-		status_lbl.size = Vector2(130.0, 18.0)
+		status_lbl.position = Vector2(72.0, 53.0)
+		status_lbl.size = Vector2(134.0, 18.0)
+		status_lbl.clip_text = true
+		status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		status_lbl.add_theme_font_size_override("font_size", 11)
 		status_lbl.add_theme_color_override("font_color", Color(0.42, 0.48, 0.46, 1.0))
 
@@ -1538,6 +1540,8 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 					if (_player != null and _player.invincible_remaining > 0.0)
 					else "你的阵营 · 操控 #%d" % (_player.squad_index if _player != null else 1)
 				)
+			elif LlmBrain.is_slot_api_ready(fid):
+				actor_statuses[index].text = "🧠 " + LlmBrain.get_slot_short_model_label(fid)
 			else:
 				actor_statuses[index].text = "AI 阵营（%s）" % Session.get_bot_difficulty_label()
 			var hearts: Array = actor_hearts[index]
@@ -1599,6 +1603,8 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 				actor_statuses[index].text = "2P 队友 · %d 伤害" % dmg_val
 			elif index == 0:
 				actor_statuses[index].text = "1P 队长 · %d 伤害" % dmg_val if _player2 != null else "合作讨伐 · %d 伤害" % dmg_val
+			elif actor is Bot and (actor as Bot).llm_active:
+				actor_statuses[index].text = "🧠 %s · %d" % [(actor as Bot).llm_model_label, dmg_val]
 			else:
 				actor_statuses[index].text = "AI 队友 · %d 伤害" % dmg_val
 		elif not actor.alive:
@@ -1607,8 +1613,16 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 			actor_statuses[index].text = ("1P 无敌保护中" if actor.invincible_remaining > 0.0 else "1P 对战中") if _player2 != null else ("无敌保护中" if actor.invincible_remaining > 0.0 else "已加入对局")
 		elif actor == _player2:
 			actor_statuses[index].text = "2P 无敌保护中" if actor.invincible_remaining > 0.0 else "2P 玩家对局中"
+		elif actor is Bot and (actor as Bot).llm_active:
+			actor_statuses[index].text = (actor as Bot).get_llm_hud_label()
 		else:
 			actor_statuses[index].text = "AI（%s）· 对局中" % Session.get_bot_difficulty_label()
+		var is_llm_line: bool = actor_statuses[index].text.begins_with("🧠")
+		actor_statuses[index].add_theme_font_size_override("font_size", 10 if is_llm_line else 11)
+		actor_statuses[index].add_theme_color_override(
+			"font_color",
+			Color(0.14, 0.46, 0.76, 1.0) if is_llm_line else Color(0.42, 0.48, 0.46, 1.0)
+		)
 		var hearts: Array = actor_hearts[index]
 		for heart_index: int in range(hearts.size()):
 			var heart: TextureRect = hearts[heart_index] as TextureRect

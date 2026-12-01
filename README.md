@@ -2,7 +2,7 @@
 
 > 放下灵感，炸出一条路。
 
-一款基于 **Godot 4.7.2（Compatibility 渲染器）** 打造的 2D 温馨绘本风派对策略乱斗游戏。支持 **单人 1P 与本地双人同屏 2P**，玩家将与四位 AI 拟人伙伴——**GPT（白龙少女）/ Claude（星芒书使）/ Grok（皇冠战姬）/ DeepSeek（鲸尾女仆）**——在海滨花市启程，体验 **五大截然不同的 PVP / PVE 对战模式**、**六大对称主题机关地图**、**角色专属终极技**、**16 人 4 大阵营落板求生** 以及 **4 人联手 Boss 合作突袭**！
+一款基于 **Godot 4.7.2（Compatibility 渲染器）** 打造的 2D 温馨绘本风派对策略乱斗游戏。支持 **单人 1P 与本地双人同屏 2P**，玩家将与四位 AI 拟人伙伴——**GPT（白龙少女）/ Claude（星芒书使）/ Grok（皇冠战姬）/ DeepSeek（鲸尾女仆）**——在海滨花市启程，体验 **五大截然不同的 PVP / PVE 对战模式**、**六大对称主题机关地图**、**角色专属终极技**、**16 人 4 大阵营落板求生**、**4 人联手 Boss 合作突袭**，并支持**通过 API 为每位 AI 伙伴自由接入真实大语言模型大脑（角色与模型完全解耦）**！
 
 ![海滨花市主界面与悬停灵动立绘](docs/screenshots/01_title_plaza.png)
 
@@ -21,6 +21,23 @@
 | 落板求生 · 16 人 4 阵营倒计时瞬隐与跨空跳跃 | Boss 合作突袭 · 强化多波弹幕与阶段突破实战 |
 | :---: | :---: |
 | ![落板求生 16 人阵营实战](docs/screenshots/05_sky_drop_16_factions.png) | ![Boss 合作突袭 2P 实战](docs/screenshots/07_boss_raid_2p_battle.png) |
+
+### AI 真实大模型 API 配置中心（支持跨角色自由挂载任意模型）
+
+![AI 真实大模型 API 配置界面](docs/screenshots/08_llm_api_brain_config.png)
+
+---
+
+## AI 真实大模型 API 大脑（角色与模型自由解耦）
+
+主界面右上角、选人界面与选图界面均提供 **`🧠 AI 模型`** 一键配置入口，可让场上的 AI 机器人真正接入云端或本地大模型进行实时战术博弈：
+
+- **角色形象 ↔ 模型大脑彻底解耦**：四位伙伴（GPT / Claude / Grok / DeepSeek）拥有各自独立的配置槽位，互不绑定！你可以让 **GPT 白龙少女运行 `deepseek-chat` / `deepseek-reasoner`**、**Grok 皇冠战姬运行 `claude-sonnet-4-5`**、**Claude 运行 `gemini-2.5-flash`**、**DeepSeek 运行本地 `Ollama`**，也可一键同步同款模型给全部角色，或随时恢复为内置离线 AI。
+- **10 大厂商预设 & 3 套原生协议**：内置 **DeepSeek、OpenAI、Anthropic Claude、xAI Grok、Google Gemini、OpenRouter、硅基流动 SiliconFlow、本地 Ollama（免 Key 直连）** 及 **自定义兼容端点**，原生支持 **OpenAI Chat Completions / Anthropic Messages / Gemini generateContent** 三大协议，兼容推理模型（自动清洗 `<think>` 标签与代码块）。
+- **混合双层架构（零卡顿 + 防自爆保命）**：
+  - **战略层（真实 LLM API）**：异步非阻塞 `HTTPRequest`（可自选 `1.5s 极速 / 2.5s 标准 / 4.0s 省流` 频率）读取当前战局态势，自主决定追击特定目标、抢夺道具、炸箱开路、抢占王座、Boss 突袭救人/集火、释放终极技或遥控引爆，并在场内弹出 **`🧠 战术思考气泡`**，左侧 HUD 卡片实时高亮显示当前运行的真实模型名称与战术状态；
+  - **反射层（60Hz 保命引擎）**：遭遇临爆危险或 Boss 激光预警时毫秒级优先避险，网络超时/断连或未配置 Key 时自动无缝降级回内置离线 AI，绝不卡顿掉帧。
+- **连通性测速 & 本地隐私安全**：弹窗内置 **`⚡ 测试当前 API 连通性`** 一键探活测延迟；所有配置与 API Key 仅存储在本机 `user://llm_config.cfg`，不会上传或提交至代码仓库。
 
 ---
 
@@ -99,7 +116,7 @@
 ## 运行与测试
 
 1. 使用 **Godot 4.7.2** 打开项目根目录 [project.godot](project.godot)，按 `F5` 运行主场景 [title_screen.tscn](scenes/screens/title_screen.tscn)。
-2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **252 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
+2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **257 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色解耦与三协议解析及实战运行、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
 3. 导出 Windows 可执行包（需安装 Godot 4.7.2 Export Templates）：
    ```bash
    GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64.exe tools/export_windows.sh

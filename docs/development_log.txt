@@ -1751,3 +1751,25 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
     - 新增 7 项专项回归测试，全量 **252 / 252 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 实机 1280×800 GPU 截屏目检全部 6 张关键界面与实战画面，同步修正了 2P 选人页 `_slot_row` 提示栏折叠与 `InfoBar` 右侧微截断问题并复拍确认零截断，更新 `docs/screenshots/03_map_select_five_maps.png`、`07_boss_raid_2p_battle.png` 及 `README.md`。
+
+
+---
+[2026-12-01 18:28 +0800] 新增 AI 真实大模型 API 大脑接入与角色/模型自由解耦
+
+- 改动目标：
+  响应用户需求“增加 AI 的 API 调用，通过 API 导入真实的模型大脑，模型可自选，比如即使角色为 GPT 但 API 仍可调用 DeepSeek 的”，让游戏中每位 AI 伙伴均可独立绑定任意真实云端/本地大模型进行实时战术决策，同时保持 60Hz 零卡顿手感与离线无缝降级。
+
+- 完成项：
+  - 全局多厂商 API 调度单例（`scripts/autoload/llm_brain.gd`、`project.godot`）：
+    - 注册 `LlmBrain` Autoload，为 `gpt / claude / grok / deepseek` 维护完全独立的模型配置槽位 + 同厂商共享密钥池，支持跨角色任意挂载（如 GPT 跑 `deepseek-chat`、Grok 跑 `claude-sonnet-4-5`、DeepSeek 跑本地 `Ollama`）；
+    - 内置 10 大提供商预设（含本地离线 AI、DeepSeek、OpenAI、Anthropic、xAI、Gemini、OpenRouter、硅基流动、免 Key 本地 Ollama、自定义兼容端点）与 3 套原生协议构造与响应解析器（OpenAI 兼容 / Anthropic / Gemini），自动清洗推理模型 `<think>` 标签与代码围栏并采用静默 JSON 解析零报错；
+    - 全异步非阻塞 `HTTPRequest`（8s 超时保护与离场/对局结束自动取消）、本机 `user://llm_config.cfg` 持久化（绝不提交密钥）、实时连通性探针 `test_connection()` 及测试用 `mock_responder`。
+  - 混合双层 AI 大脑与 HUD 展示（`scripts/ai/bot.gd`、`scripts/entities/match_controller.gd`、`scripts/entities/match_hud.gd`）：
+    - `Bot` 周期构建全模式战局态势 Prompt，异步接收并执行追击（含炸箱破路与冷却期推进）、抢道具、炸箱发育、占王座、Boss 突袭集火/救人、开大、遥控引爆与规避等指令，同时保留 60Hz 危险格优先保命与断网自动回退机制，并支持场内 `🧠` 蓝色思考气泡（顶行防遮挡自适应朝下偏移）；
+    - `MatchHud` 在角色名片栏以天蓝色紧凑徽标实时展示 `🧠 <model>·<战术>`，清晰区分真实大模型与内置离线 AI。
+  - 配置中心弹窗与三端入口（`scripts/screens/llm_config_modal.gd`、`scripts/screens/title_screen.gd`、`scripts/screens/character_select_screen.gd`、`scripts/screens/map_select_screen.gd`）：
+    - 打造绘本风 `LlmConfigModal`（左侧 4 角色独立卡 + 一键同步/重置，右侧厂商/协议/模型芯片/接口地址/掩码 Key/调用频率/思考气泡开关/连通性测速与隐私说明）；
+    - 在标题页、选人页（角色卡片右上角动态展示 `🧠 <model>` 徽标，兼容 1P/2P 顶栏布局）与选图页底部均挂载 `🧠 AI 模型` 快捷入口。
+  - 自动化测试与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/08_llm_api_brain_config.png`）：
+    - 新增 5 项全链路专项回归测试覆盖跨角色解耦持久化、三协议 HTTP 请求与响应解析、配置弹窗测活与选人徽标、实战中 GPT 角色调用 DeepSeek API 驱动决策与 HUD 展示，全量 **257 / 257 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 实机 1280×800 GPU 截屏逐张目检 6 个界面与实战画面，发现并即时修复了 `CheckBox` 选中态白色文字低对比度、`OptionButton` 暗灰默认皮肤违和以及左栏 HUD 超长模型名省略问题，复拍全部通透无遮挡，并将最新配置界面实机图沉淀为 `docs/screenshots/08_llm_api_brain_config.png` 同步更新至 `README.md`。

@@ -852,6 +852,7 @@ func end_match(result: int) -> void:
 		sky_drop_system.stop()
 	if boss_raid_system != null:
 		boss_raid_system.set_physics_process(false)
+	LlmBrain.cancel_all_match_requests()
 	Engine.time_scale = 1.0
 	_hit_stop_remaining = 0.0
 	set_physics_process(false)

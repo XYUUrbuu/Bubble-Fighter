@@ -41,6 +41,10 @@ var _p2_toggle_btn: Button = null
 var _slot_p1_btn: Button = null
 var _slot_p2_btn: Button = null
 var _slot_row: HBoxContainer = null
+var _solo_bar_spacer: Control = null
+var _llm_config_btn: Button = null
+var _llm_modal: LlmConfigModal = null
+var _card_llm_badges: Dictionary = {}
 var _two_player_keys_hint: Label = null
 var _card_holos: Dictionary = {}
 var _card_portraits: Dictionary = {}
@@ -314,6 +318,29 @@ func _build_two_player_bar() -> void:
 	_two_player_keys_hint.add_theme_color_override("font_color", Color(0.20, 0.44, 0.68, 1.0))
 	_slot_row.add_child(_two_player_keys_hint)
 
+	_solo_bar_spacer = Control.new()
+	_solo_bar_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solo_bar_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(_solo_bar_spacer)
+
+	_llm_config_btn = Button.new()
+	_llm_config_btn.name = "CharLlmConfigButton"
+	_llm_config_btn.text = "🧠 配置 AI 模型 API"
+	_llm_config_btn.custom_minimum_size = Vector2(154.0, 32.0)
+	_llm_config_btn.focus_mode = Control.FOCUS_NONE
+	_llm_config_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_llm_config_btn.mouse_entered.connect(_play_hover)
+	_llm_config_btn.pressed.connect(func() -> void:
+		Audio.play_sfx(&"ui_confirm")
+		if _llm_modal != null:
+			_llm_modal.open_modal(_selected_id)
+	)
+	bar.add_child(_llm_config_btn)
+
+	_llm_modal = LlmConfigModal.new()
+	_llm_modal.closed.connect(_refresh_llm_ui)
+	add_child(_llm_modal)
+
 
 func _next_distinct_id(exclude_id: StringName) -> StringName:
 	var order: Array[StringName] = CharacterCatalog.get_ids()
@@ -360,6 +387,8 @@ func _refresh_two_player_bar() -> void:
 		_style_pill_button(_p2_toggle_btn, is_2p, Color(0.18, 0.56, 0.88, 1.0))
 	if _slot_row != null:
 		_slot_row.visible = is_2p
+	if _solo_bar_spacer != null:
+		_solo_bar_spacer.visible = not is_2p
 	var p1_name: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
 	var p2_name: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
 	if _slot_p1_btn != null:
@@ -378,10 +407,28 @@ func _refresh_two_player_bar() -> void:
 		_style_pill_button(_slot_p2_btn, _active_slot == 2, Color(0.18, 0.54, 0.88, 1.0))
 	if _two_player_keys_hint != null:
 		if _active_slot == 1:
-			_two_player_keys_hint.text = "步骤 1/2：点击卡片选 1P（或 A/D+空格） · 2P 也可直接用 ←/→"
+			_two_player_keys_hint.text = "步 1/2：点卡选 1P（A/D+空格）· 2P 可按 ←/→"
 		else:
-			_two_player_keys_hint.text = "步骤 2/2：点击卡片选 2P（或 ←/→+回车） · 不会误改 1P"
+			_two_player_keys_hint.text = "步 2/2：点卡选 2P（←/→+回车）· 不误改 1P"
+	_refresh_llm_ui()
 	_update_confirm_button_text()
+
+
+func _refresh_llm_ui() -> void:
+	var active_n: int = LlmBrain.get_configured_api_slot_count()
+	if _llm_config_btn != null:
+		_llm_config_btn.text = "🧠 AI 模型 (%d)" % active_n if active_n > 0 else "🧠 配置 AI 模型"
+		_style_pill_button(_llm_config_btn, active_n > 0, Color(0.18, 0.52, 0.86, 1.0))
+	for cid: StringName in CharacterCatalog.get_ids():
+		var badge_panel: PanelContainer = _card_llm_badges.get(cid) as PanelContainer
+		if badge_panel == null:
+			continue
+		var has_api: bool = LlmBrain.is_slot_api_ready(cid)
+		badge_panel.visible = has_api
+		if has_api:
+			var blbl: Label = badge_panel.get_node_or_null("BadgeLabel") as Label
+			if blbl != null:
+				blbl.text = "🧠 " + LlmBrain.get_slot_short_model_label(cid)
 
 
 func _update_confirm_button_text() -> void:
@@ -483,7 +530,7 @@ func _build_stat_bars_strip() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _navigating:
+	if _navigating or (_llm_modal != null and _llm_modal.visible):
 		return
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_back_pressed()
@@ -740,6 +787,36 @@ func _apply_card_portrait(
 	pose_vfx.bind_portrait(portrait)
 	holder.add_child(pose_vfx)
 	_card_pose_vfx[id] = pose_vfx
+
+	# 右上角真实大模型绑定角标（仅当该角色配置了真实 API 模型时显现，如 GPT 角色运行 deepseek-chat！）
+	var llm_pill := PanelContainer.new()
+	llm_pill.name = "LlmBrainBadge"
+	llm_pill.visible = false
+	llm_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	llm_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	llm_pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	llm_pill.offset_top = 6.0
+	llm_pill.offset_right = -6.0
+	var lps := StyleBoxFlat.new()
+	lps.bg_color = Color(0.12, 0.42, 0.74, 0.92)
+	lps.border_color = Color(0.82, 0.94, 1.0, 0.95)
+	lps.set_border_width_all(1)
+	lps.set_corner_radius_all(9)
+	lps.content_margin_left = 7
+	lps.content_margin_right = 7
+	lps.content_margin_top = 2
+	lps.content_margin_bottom = 2
+	llm_pill.add_theme_stylebox_override("panel", lps)
+	var lpl := Label.new()
+	lpl.name = "BadgeLabel"
+	lpl.text = ""
+	lpl.add_theme_font_override("font", FONT_BOLD)
+	lpl.add_theme_font_size_override("font_size", 11)
+	lpl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.95, 1.0))
+	lpl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	llm_pill.add_child(lpl)
+	holder.add_child(llm_pill)
+	_card_llm_badges[id] = llm_pill
 	fallback.add_theme_color_override("font_color", accent.darkened(0.25))
 	var bg_st := StyleBoxFlat.new()
 	bg_st.bg_color = Color(0.99, 0.975, 0.94, 0.95).lerp(accent, 0.14)

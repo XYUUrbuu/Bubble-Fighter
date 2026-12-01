@@ -17,6 +17,13 @@ var state: int = State.IDLE
 var difficulty: StringName = &"normal"
 var total_distance: float = 0.0
 var tokens_placed: int = 0
+var llm_active: bool = false
+var llm_model_label: String = ""
+var llm_status: String = ""
+var llm_last_action: StringName = &""
+var llm_last_thought: String = ""
+var llm_calls_made: int = 0
+var llm_directives_applied: int = 0
 
 var _actors: Array = []
 var _pickups: PickupSystem = null
@@ -35,6 +42,12 @@ var _path: Array[Vector2i] = []
 var _rng := RandomNumberGenerator.new()
 var _bot_kick_cooldown: float = 0.0
 var _bot_skill_cooldown: float = 0.0
+var _llm_directive: Dictionary = {}
+var _llm_directive_ttl: float = 0.0
+var _llm_poll_cooldown: float = 0.0
+var _llm_in_flight: bool = false
+var _llm_request_id: int = 0
+var _llm_bubble_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -108,6 +121,39 @@ func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void
 	grid_step_active = false
 	step_target_cell = grid_position
 	_configured = true
+	_init_llm_brain()
+
+
+func _exit_tree() -> void:
+	if _llm_request_id > 0:
+		LlmBrain.cancel_request(_llm_request_id)
+		_llm_request_id = 0
+	_llm_in_flight = false
+
+
+func _init_llm_brain() -> void:
+	if _llm_request_id > 0:
+		LlmBrain.cancel_request(_llm_request_id)
+		_llm_request_id = 0
+	_llm_in_flight = false
+	_llm_directive.clear()
+	_llm_directive_ttl = 0.0
+	llm_last_action = &""
+	llm_last_thought = ""
+	llm_calls_made = 0
+	llm_directives_applied = 0
+	_llm_bubble_cooldown = 0.0
+	# 落板求生 16 人局仅让阵营队长（squad_index == 1）调用 API，避免 15 个分身同时刷爆接口限额
+	var allowed_by_mode: bool = (not sky_drop_mode) or (squad_index <= 1)
+	llm_active = (not is_human_controlled) and allowed_by_mode and LlmBrain.is_slot_api_ready(character_id)
+	if llm_active:
+		llm_model_label = LlmBrain.get_slot_short_model_label(character_id)
+		llm_status = "待命"
+		_llm_poll_cooldown = 0.30 + _rng.randf_range(0.0, 0.75)
+	else:
+		llm_model_label = ""
+		llm_status = ""
+		_llm_poll_cooldown = 0.0
 
 
 func _physics_process(delta: float) -> void:
@@ -162,6 +208,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_decision_remaining = maxf(_decision_remaining - delta, 0.0)
+	if llm_active:
+		_tick_llm_brain(delta)
 	# 步进中不重新决策，路径只在到达格中心后消费。
 	if not grid_step_active:
 		var danger: Dictionary = _tokens.get_danger_cells()
@@ -309,6 +357,9 @@ func _find_line_direction_to_boss() -> Vector2i:
 
 func _decide(danger: Dictionary) -> void:
 	_decision_remaining = _decision_interval
+	if llm_active and _llm_directive_ttl > 0.0 and not _llm_directive.is_empty():
+		if _apply_llm_directive(danger):
+			return
 	if _sky_drop != null and _sky_drop.is_active():
 		_decide_sky_drop(danger)
 		return
@@ -1221,3 +1272,491 @@ func _count_sky_solid_neighbors(cell: Vector2i, danger: Dictionary) -> int:
 		if _sky_drop.is_cell_safe(nb) and not danger.has(nb):
 			count += 1
 	return count
+
+
+
+func get_llm_hud_label() -> String:
+	if not llm_active:
+		return ""
+	var act_cn: String = ""
+	match llm_last_action:
+		&"hunt":
+			act_cn = "追击"
+		&"farm":
+			act_cn = "发育"
+		&"pickup":
+			act_cn = "抢道具"
+		&"evade":
+			act_cn = "走位"
+		&"boss_attack":
+			act_cn = "集火Boss"
+		&"rescue":
+			act_cn = "救队友"
+		&"capture_zone":
+			act_cn = "抢王座"
+		&"use_ultimate":
+			act_cn = "开大"
+		&"detonate_remote":
+			act_cn = "遥控爆"
+		_:
+			act_cn = llm_status if not llm_status.is_empty() else "在线"
+	if llm_status == "思考中":
+		act_cn = "思考中"
+	elif llm_status == "降级":
+		act_cn = "回退AI"
+	return "🧠 %s·%s" % [llm_model_label, act_cn]
+
+
+func _tick_llm_brain(delta: float) -> void:
+	if _llm_directive_ttl > 0.0:
+		_llm_directive_ttl = maxf(_llm_directive_ttl - delta, 0.0)
+	if _llm_bubble_cooldown > 0.0:
+		_llm_bubble_cooldown = maxf(_llm_bubble_cooldown - delta, 0.0)
+	if _llm_in_flight:
+		return
+	_llm_poll_cooldown = maxf(_llm_poll_cooldown - delta, 0.0)
+	if _llm_poll_cooldown > 0.0:
+		return
+	var prompt: String = build_llm_state_prompt()
+	var req_id: int = LlmBrain.request_tactical_decision(character_id, prompt, _on_llm_decision_received)
+	if req_id > 0:
+		_llm_request_id = req_id
+		_llm_in_flight = true
+		llm_status = "思考中"
+		llm_calls_made += 1
+		_llm_poll_cooldown = LlmBrain.request_interval
+	else:
+		_llm_poll_cooldown = 2.0
+
+
+func _on_llm_decision_received(res: Dictionary) -> void:
+	_llm_in_flight = false
+	_llm_request_id = 0
+	if not is_instance_valid(self) or not alive:
+		return
+	if bool(res.get("ok", false)):
+		_llm_directive = res.duplicate(true)
+		_llm_directive_ttl = maxf(LlmBrain.request_interval * 1.9, 4.2)
+		llm_status = "在线"
+		llm_last_action = res.get("action", &"hold") as StringName
+		llm_last_thought = String(res.get("say", ""))
+		_decision_remaining = 0.0
+		if LlmBrain.show_thought_bubbles and not llm_last_thought.is_empty() and _llm_bubble_cooldown <= 0.0:
+			_llm_bubble_cooldown = 2.8
+			var bubble_offset: Vector2 = Vector2(0.0, 32.0) if grid_position.y <= 2 else Vector2(0.0, -36.0)
+			Events.floating_text_requested.emit(
+				global_position + bubble_offset,
+				"🧠 " + llm_last_thought,
+				Color(0.22, 0.72, 0.98)
+			)
+	else:
+		llm_status = "降级"
+
+
+func build_llm_state_prompt() -> String:
+	var mode_str: String = String(Session.game_mode)
+	var danger: Dictionary = _tokens.get_danger_cells() if _tokens != null else {}
+	var weapons: Array[String] = []
+	if laser_charges > 0:
+		weapons.append("laser:%d" % laser_charges)
+	if freeze_charges > 0:
+		weapons.append("freeze:%d" % freeze_charges)
+	if fireball_charges > 0:
+		weapons.append("fireball:%d" % fireball_charges)
+	if remote_charges > 0:
+		weapons.append("remote:%d" % remote_charges)
+	if can_kick:
+		weapons.append("kick")
+	if has_shield:
+		weapons.append("shield")
+
+	var lines: Array[String] = []
+	lines.append("mode=%s" % mode_str)
+	lines.append(
+		"self=%s pos=(%d,%d) hp=%d/%d cap=%d active_bombs=%d range=%d ult=%d%% in_danger=%s weapons=[%s]"
+		% [
+			String(character_id),
+			grid_position.x,
+			grid_position.y,
+			health,
+			max_health,
+			token_capacity,
+			_tokens.get_active_token_count(self) if _tokens != null else 0,
+			blast_range,
+			roundi(get_ultimate_ratio() * 100.0),
+			str(danger.has(grid_position)),
+			",".join(weapons),
+		]
+	)
+
+	var others_desc: Array[String] = []
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var p := actor as Player
+		if p == null:
+			continue
+		if sky_drop_mode and p.squad_index > 1 and not p.is_human_controlled:
+			continue
+		var dist: int = absi(p.grid_position.x - grid_position.x) + absi(p.grid_position.y - grid_position.y)
+		var role_tag: String = "ally" if co_op_ally_team else ("ally" if (sky_drop_mode and p.character_id == character_id) else "foe")
+		var extra: String = ""
+		if _gold_rush != null:
+			extra = " score=%d" % _gold_rush.get_score(p)
+		elif _king_system != null:
+			extra = " score=%d" % _king_system.get_score(p)
+		var alive_s: String = "alive" if p.alive else "down"
+		others_desc.append("%s(%s,%s,pos=%d,%d,hp=%d,d=%d%s)" % [String(p.character_id), role_tag, alive_s, p.grid_position.x, p.grid_position.y, p.health, dist, extra])
+	if not others_desc.is_empty():
+		lines.append("others: " + "; ".join(others_desc))
+
+	if _boss_raid != null and _boss_raid.is_active():
+		var downed_names: Array[String] = []
+		for dh: Player in _boss_raid.get_downed_actors():
+			downed_names.append(String(dh.character_id))
+		lines.append(
+			"boss=%s hp=%d/%d phase=%d center=(%d,%d) downed_allies=[%s]"
+			% [
+				String(_boss_raid.boss_id),
+				_boss_raid.current_hp,
+				_boss_raid.max_hp,
+				_boss_raid.phase,
+				_boss_raid.center_cell.x,
+				_boss_raid.center_cell.y,
+				",".join(downed_names),
+			]
+		)
+	elif _king_system != null and _king_system.is_active():
+		var zc_arr: Array[Vector2i] = _king_system.get_active_zone_cells()
+		var z_mid: Vector2i = zc_arr[zc_arr.size() / 2] if not zc_arr.is_empty() else Vector2i(8, 7)
+		lines.append("throne_center=(%d,%d) contested=%s in_zone=%s" % [z_mid.x, z_mid.y, str(_king_system.zone_contested), str(zc_arr.has(grid_position))])
+	elif _sky_drop != null and _sky_drop.is_active():
+		lines.append("sky_solid_tiles=%d next_drop=%.1fs solid_neighbors=%d" % [_sky_drop.get_solid_cells().size(), _sky_drop.next_wave_in, _count_sky_solid_neighbors(grid_position, danger)])
+
+	if _pickups != null:
+		var pk_cells: Array[Vector2i] = _pickups.get_pickup_cells()
+		var pk_desc: Array[String] = []
+		for pc: Vector2i in pk_cells:
+			if pk_desc.size() >= 4:
+				break
+			pk_desc.append("(%d,%d)" % [pc.x, pc.y])
+		if not pk_desc.is_empty():
+			lines.append("pickups=" + ",".join(pk_desc))
+
+	return "\n".join(lines)
+
+
+func _apply_llm_directive(danger: Dictionary) -> bool:
+	var action: StringName = _llm_directive.get("action", &"hold") as StringName
+	var target_str: String = String(_llm_directive.get("target", "nearest"))
+	var target_cell: Vector2i = _llm_directive.get("target_cell", Vector2i(-1, -1)) as Vector2i
+	var want_bomb: bool = bool(_llm_directive.get("bomb", false))
+	var want_dash: bool = bool(_llm_directive.get("dash", false))
+
+	# 1) 60Hz 保命反射层：身处即刻引爆危险区时优先避险（仅允许 Claude/DeepSeek 防御型大招脱险）
+	if danger.has(grid_position):
+		if action == &"use_ultimate" and is_ultimate_ready() and (character_id == &"claude" or character_id == &"deepseek"):
+			if _try_use_ultimate(danger):
+				llm_directives_applied += 1
+				_llm_directive["action"] = &"evade"
+				return true
+		return false
+
+	# 2) 落板求生：如大模型指定走位或目标安全格，优先向稳固浮岛靠拢
+	if _sky_drop != null and _sky_drop.is_active():
+		if target_cell != Vector2i(-1, -1) and _can_enter(target_cell, danger):
+			var sd_path: Array[Vector2i] = _find_path(grid_position, {target_cell: true}, danger)
+			if not sd_path.is_empty():
+				state = State.HUNT
+				_path = sd_path
+				llm_directives_applied += 1
+				return true
+		return false
+
+	# 3) 响应真实大模型主动技能指令：开大 / 遥控引爆
+	if action == &"use_ultimate" and is_ultimate_ready():
+		if _boss_raid != null and _boss_raid.is_active():
+			var b_dir: Vector2i = _find_line_direction_to_boss()
+			if b_dir != Vector2i.ZERO:
+				facing_direction = b_dir
+		if try_cast_ultimate():
+			llm_directives_applied += 1
+			_llm_directive["action"] = &"boss_attack" if (_boss_raid != null and _boss_raid.is_active()) else &"hunt"
+			return true
+
+	if action == &"detonate_remote" and remote_charges > 0 and _tokens.get_active_token_count(self) > 0:
+		if _try_use_remote_detonator():
+			llm_directives_applied += 1
+			_llm_directive["action"] = &"hunt"
+			return true
+
+	# 4) Boss 合作突袭专属指令（救队友 / 集火 Boss）
+	if _boss_raid != null and _boss_raid.is_active():
+		if action == &"rescue":
+			var downed_list: Array[Player] = _boss_raid.get_downed_actors()
+			if not downed_list.is_empty():
+				var chosen_down: Player = downed_list[0]
+				for dh: Player in downed_list:
+					if String(dh.character_id) == target_str:
+						chosen_down = dh
+						break
+				var d_cell: Vector2i = _board.global_to_grid(chosen_down.global_position)
+				var r_goals: Dictionary = {}
+				if _can_enter(d_cell, danger):
+					r_goals[d_cell] = true
+				for dir: Vector2i in DIRECTIONS:
+					if _can_enter(d_cell + dir, danger):
+						r_goals[d_cell + dir] = true
+				var r_path: Array[Vector2i] = _find_path(grid_position, r_goals, danger)
+				if not r_path.is_empty():
+					state = State.COLLECT
+					_path = r_path
+					llm_directives_applied += 1
+					if want_dash:
+						_try_llm_dash_along_path(danger)
+					return true
+		if action == &"boss_attack" or action == &"hunt":
+			var b_dir: Vector2i = _find_line_direction_to_boss()
+			if b_dir != Vector2i.ZERO:
+				facing_direction = b_dir
+				if _laser_cooldown_remaining <= 0.0:
+					if laser_charges > 0 and _tokens.fire_laser(self, grid_position, b_dir):
+						laser_charges -= 1
+						_laser_cooldown_remaining = Constants.LASER_COOLDOWN_SECONDS
+						llm_directives_applied += 1
+						return true
+					if freeze_charges > 0 and _tokens.fire_freeze_ray(self, grid_position, b_dir):
+						freeze_charges -= 1
+						_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+						llm_directives_applied += 1
+						return true
+					if fireball_charges > 0 and _tokens.fire_fireball_spread(self, global_position, b_dir):
+						fireball_charges -= 1
+						_laser_cooldown_remaining = Constants.WEAPON_COOLDOWN_SECONDS
+						llm_directives_applied += 1
+						return true
+			var boss_goals: Dictionary = {}
+			var arm_reach: int = maxi(1, floori(float(blast_range - 1) / 2.0))
+			for bc: Vector2i in _boss_raid.get_boss_cells():
+				for dir: Vector2i in DIRECTIONS:
+					for dist: int in range(1, arm_reach + 1):
+						var cand: Vector2i = bc + dir * dist
+						if not _board.grid.is_walkable(cand):
+							break
+						if _can_enter(cand, danger):
+							boss_goals[cand] = true
+			if boss_goals.has(grid_position):
+				if _try_place_token_with_escape(danger):
+					llm_directives_applied += 1
+					return true
+			var b_path: Array[Vector2i] = _find_path(grid_position, boss_goals, danger)
+			if not b_path.is_empty():
+				state = State.HUNT
+				_path = b_path
+				llm_directives_applied += 1
+				if want_dash:
+					_try_llm_dash_along_path(danger)
+				return true
+
+	# 5) 常规 & 限时模式战术指令执行
+	match action:
+		&"capture_zone":
+			if _king_system != null and _king_system.is_active():
+				var z_cells: Array[Vector2i] = _king_system.get_active_zone_cells()
+				if z_cells.has(grid_position):
+					if want_bomb and _king_system.zone_contested:
+						_try_place_token_with_escape(danger)
+					state = State.IDLE
+					llm_directives_applied += 1
+					return true
+				var z_goals: Dictionary = {}
+				for zc: Vector2i in z_cells:
+					if _can_enter(zc, danger):
+						z_goals[zc] = true
+				var z_path: Array[Vector2i] = _find_path(grid_position, z_goals, danger)
+				if not z_path.is_empty():
+					state = State.HUNT
+					_path = z_path
+					llm_directives_applied += 1
+					if want_dash:
+						_try_llm_dash_along_path(danger)
+					return true
+		&"hunt":
+			if _try_fire_laser_at_enemy():
+				llm_directives_applied += 1
+				return true
+			var target_actor: Player = _find_target_actor_by_name(target_str)
+			var h_goals: Dictionary = (
+				_make_specific_hunt_goals(target_actor, danger)
+				if target_actor != null
+				else _make_hunt_goals(danger)
+			)
+			if h_goals.has(grid_position):
+				if _try_place_token_with_escape(danger):
+					llm_directives_applied += 1
+					return true
+			var h_path: Array[Vector2i] = _find_path(grid_position, h_goals, danger)
+			if not h_path.is_empty():
+				state = State.HUNT
+				_path = h_path
+				llm_directives_applied += 1
+				if want_dash:
+					_try_llm_dash_along_path(danger)
+				return true
+			# 若目标被木箱阻隔无法直达，主动向目标方向开路炸箱！
+			var breach_goals: Dictionary = _make_crate_goals(danger)
+			if breach_goals.has(grid_position):
+				if _try_place_token_with_escape(danger):
+					llm_directives_applied += 1
+					return true
+			var breach_path: Array[Vector2i] = _find_path(grid_position, breach_goals, danger)
+			if not breach_path.is_empty():
+				state = State.CLEAR_CRATE
+				_path = breach_path
+				llm_directives_applied += 1
+				return true
+			# 若当前炸弹上限已满且正在等待炸箱开路，朝目标方向移动到最近的安全推进格或原地待机伏击
+			var ref_pos: Vector2i = target_actor.grid_position if target_actor != null else Vector2i(8, 7)
+			var advance_cell: Vector2i = _find_closest_safe_cell_toward(ref_pos, danger)
+			if advance_cell != Vector2i(-1, -1) and advance_cell != grid_position:
+				var adv_path: Array[Vector2i] = _find_path(grid_position, {advance_cell: true}, danger)
+				if not adv_path.is_empty():
+					state = State.HUNT
+					_path = adv_path
+					llm_directives_applied += 1
+					if want_dash:
+						_try_llm_dash_along_path(danger)
+					return true
+			if breach_goals.has(grid_position):
+				state = State.HUNT
+				_path.clear()
+				llm_directives_applied += 1
+				return true
+		&"pickup":
+			var p_goals: Dictionary = {}
+			if _gold_rush != null and _gold_rush.is_active():
+				for c: Vector2i in _gold_rush.get_coin_cells():
+					if _can_enter(c, danger):
+						p_goals[c] = true
+			if _pickups != null:
+				for pc: Vector2i in _pickups.get_pickup_cells():
+					if _pickups.can_actor_collect_cell(self, pc) and _can_enter(pc, danger):
+						p_goals[pc] = true
+			if not p_goals.is_empty():
+				var p_path: Array[Vector2i] = _find_path(grid_position, p_goals, danger)
+				if not p_path.is_empty():
+					state = State.COLLECT
+					_path = p_path
+					llm_directives_applied += 1
+					if want_dash:
+						_try_llm_dash_along_path(danger)
+					return true
+		&"farm":
+			var c_goals: Dictionary = _make_crate_goals(danger)
+			if c_goals.has(grid_position):
+				if _try_place_token_with_escape(danger):
+					llm_directives_applied += 1
+					return true
+			var c_path: Array[Vector2i] = _find_path(grid_position, c_goals, danger)
+			if not c_path.is_empty():
+				state = State.CLEAR_CRATE
+				_path = c_path
+				llm_directives_applied += 1
+				return true
+		&"evade":
+			if target_cell != Vector2i(-1, -1) and _can_enter(target_cell, danger):
+				var ev_path: Array[Vector2i] = _find_path(grid_position, {target_cell: true}, danger)
+				if not ev_path.is_empty():
+					state = State.ESCAPE
+					_path = ev_path
+					llm_directives_applied += 1
+					if want_dash:
+						_try_llm_dash_along_path(danger)
+					return true
+			var best_step: Vector2i = Vector2i(-1, -1)
+			var best_dist: int = _nearest_opponent_distance(grid_position)
+			for dir: Vector2i in DIRECTIONS:
+				var cand: Vector2i = grid_position + dir
+				if _can_enter(cand, danger):
+					var nd: int = _nearest_opponent_distance(cand)
+					if nd >= best_dist:
+						best_dist = nd
+						best_step = cand
+			if best_step != Vector2i(-1, -1):
+				state = State.ESCAPE
+				_path = [best_step]
+				llm_directives_applied += 1
+				if want_dash:
+					_try_llm_dash_along_path(danger)
+				return true
+		&"hold":
+			if want_bomb and _tokens.get_active_token_count(self) < token_capacity:
+				if _try_place_token_with_escape(danger):
+					llm_directives_applied += 1
+					return true
+			state = State.IDLE
+			_path.clear()
+			llm_directives_applied += 1
+			return true
+
+	return false
+
+
+func _try_llm_dash_along_path(danger: Dictionary) -> void:
+	if dash_cooldown_remaining > 0.0 or dash_remaining > 0.0 or _path.is_empty():
+		return
+	var next_c: Vector2i = _path[0]
+	var dir: Vector2i = next_c - grid_position
+	if DIRECTIONS.has(dir) and _can_enter(next_c, danger):
+		try_dash(dir)
+
+
+func _find_target_actor_by_name(target_str: String) -> Player:
+	if target_str.is_empty() or target_str == "nearest" or target_str == "boss":
+		return null
+	for actor: Variant in _actors:
+		if not is_instance_valid(actor) or actor == self:
+			continue
+		var opp := actor as Player
+		if opp != null and opp.alive and String(opp.character_id).to_lower() == target_str:
+			return opp
+	return null
+
+
+func _make_specific_hunt_goals(target_actor: Player, danger: Dictionary) -> Dictionary:
+	var goals: Dictionary = {}
+	if target_actor == null or not is_instance_valid(target_actor) or not target_actor.alive:
+		return goals
+	var max_reach: int = maxi(1, floori(float(blast_range - 1) / 2.0))
+	for direction: Vector2i in DIRECTIONS:
+		for dist: int in range(1, max_reach + 1):
+			var goal: Vector2i = target_actor.grid_position + direction * dist
+			if not _board.grid.is_walkable(goal):
+				break
+			if _can_enter(goal, danger):
+				goals[goal] = true
+	return goals
+
+
+func _find_closest_safe_cell_toward(target_pos: Vector2i, danger: Dictionary) -> Vector2i:
+	var best_cell: Vector2i = grid_position
+	var best_dist: int = absi(grid_position.x - target_pos.x) + absi(grid_position.y - target_pos.y)
+	var frontier: Array[Vector2i] = [grid_position]
+	var visited: Dictionary = {grid_position: true}
+	var head: int = 0
+	var visits: int = 0
+	while head < frontier.size() and visits < 64:
+		var cur: Vector2i = frontier[head]
+		head += 1
+		visits += 1
+		for dir: Vector2i in DIRECTIONS:
+			var nxt: Vector2i = cur + dir
+			if visited.has(nxt) or not _can_enter(nxt, danger):
+				continue
+			visited[nxt] = true
+			frontier.append(nxt)
+			var d: int = absi(nxt.x - target_pos.x) + absi(nxt.y - target_pos.y)
+			if d < best_dist:
+				best_dist = d
+				best_cell = nxt
+	return best_cell

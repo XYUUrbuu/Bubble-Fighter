@@ -29,6 +29,8 @@ var _title_plate: Panel = null
 var _fullscreen_button: Button = null
 var _guide_button: Button = null
 var _guide_overlay: Control = null
+var _llm_button: Button = null
+var _llm_modal: LlmConfigModal = null
 var _footer_bar: Panel = null
 var _token_props: Array[TextureRect] = []
 var _token_prop_bases: Array[Vector2] = []
@@ -244,6 +246,29 @@ func _polish_hero_ui() -> void:
 	add_child(_guide_button)
 	_build_guide_overlay()
 
+	# 真实大模型 API 大脑配置按钮与弹窗
+	_llm_button = Button.new()
+	_llm_button.name = "LlmApiButton"
+	_llm_button.text = "🧠 AI 模型 API"
+	_llm_button.size = Vector2(138.0, 38.0)
+	_llm_button.z_index = 8
+	_llm_button.focus_mode = Control.FOCUS_NONE
+	_llm_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_llm_button.add_theme_font_override("font", BOLD_FONT)
+	_llm_button.add_theme_font_size_override("font_size", 13)
+	_llm_button.add_theme_color_override("font_color", Color(0.14, 0.42, 0.72, 1.0))
+	_llm_button.add_theme_color_override("font_hover_color", INK_FOREST)
+	_llm_button.add_theme_stylebox_override("normal", _make_pill(Color(0.95, 0.98, 1.0, 0.94), Color(0.46, 0.72, 0.92, 0.92), 19, 2, Color(0.18, 0.34, 0.52, 0.14), 6))
+	_llm_button.add_theme_stylebox_override("hover", _make_pill(Color(0.92, 0.97, 1.0, 1.0), Color(0.24, 0.58, 0.88, 0.98), 19, 2, Color(0.18, 0.42, 0.68, 0.20), 8))
+	_llm_button.add_theme_stylebox_override("pressed", _make_pill(Color(0.86, 0.93, 0.98, 0.98), Color(0.24, 0.58, 0.88, 0.98), 19, 2, Color(0.18, 0.34, 0.52, 0.10), 4))
+	_wire_button(_llm_button, _open_llm_modal)
+	add_child(_llm_button)
+
+	_llm_modal = LlmConfigModal.new()
+	_llm_modal.closed.connect(_refresh_llm_button_label)
+	add_child(_llm_modal)
+	_refresh_llm_button_label()
+
 	# 底部柔光奶油操作提示条
 	_footer_bar = Panel.new()
 	_footer_bar.name = "FooterGlassBar"
@@ -279,6 +304,18 @@ func _sync_fullscreen_btn(is_fs: bool) -> void:
 func _toggle_guide_overlay() -> void:
 	if _guide_overlay != null:
 		_guide_overlay.visible = not _guide_overlay.visible
+
+
+func _open_llm_modal() -> void:
+	if _llm_modal != null:
+		_llm_modal.open_modal(Session.selected_character_id)
+
+
+func _refresh_llm_button_label() -> void:
+	if _llm_button == null:
+		return
+	var active_n: int = LlmBrain.get_configured_api_slot_count()
+	_llm_button.text = "🧠 AI 模型 (%d)" % active_n if active_n > 0 else "🧠 AI 模型 API"
 
 
 func _build_guide_overlay() -> void:
@@ -553,6 +590,8 @@ func _update_responsive_layout() -> void:
 		_fullscreen_button.position = Vector2(vw - 146.0, 24.0)
 	if _guide_button != null:
 		_guide_button.position = Vector2(vw - 258.0, 24.0)
+	if _llm_button != null:
+		_llm_button.position = Vector2(vw - 406.0, 24.0)
 
 	# 广场舞台：4 位伙伴错落自然地站立在阳光石板露台中央（占视口宽度 58%，左右留出花盆与花店）
 	_cards_root.position = Vector2.ZERO

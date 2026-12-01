@@ -644,3 +644,15 @@
   - `MatchController` 仅保留出战演员并彻底移除闲置机器人节点，2 人局采用对角出生点（`spawn_points[0]` 与 `spawn_points[3]`）确保公平；`MatchHud` 自动隐藏未出场卡片并显示精准对局标签（如 `双人1v1`、`单挑Boss`）。
 - **双人模式两步式选角顺序重构（`scripts/screens/character_select_screen.gd`）**：
   - 彻底取消点击卡片时 `1P ↔ 2P` 来回横跳与无意静默互换，改为清晰顺畅的 **① 选 1P → ② 选 2P** 两步式引导：进入 2P 页时默认仅高亮 1P（不再在左侧预先盖章 2P），1P 点选后锁定并一次性切入第 2 步选 2P（2P 默认顺延至右侧邻卡），之后 2P 可自由反复换选而不误改 1P，点击 1P 已锁卡给予明确提示而不乱换，点顶部 `✔ 1P（改选）` 随时重选；底部 `BackButton`/`ConfirmButton` 设为 `FOCUS_NONE`，彻底根除 Godot UI 焦点抢夺 2P `←/→` 方向键的问题，同时动态联动 1P/2P 属性条与背景主题色。
+
+### 13.21 AI 真实大模型 API 大脑与跨角色模型解耦（2026-12-01）
+- **核心架构与跨角色解耦（`scripts/autoload/llm_brain.gd`，注册为 `LlmBrain` 单例）**：
+  - 四位伙伴（`gpt` / `claude` / `grok` / `deepseek`）各自维护完全独立的 `slot_configs`（`provider` / `model` / `base_url` / `protocol` / `api_key`），并辅以同厂商共享密钥池 `provider_keys`，彻底解除角色形象与底层模型的绑定——任意角色可挂载任意厂商与任意模型（例如 `gpt` 角色挂载 DeepSeek `deepseek-chat`、`grok` 角色挂载 Anthropic `claude-sonnet-4-5`、`deepseek` 角色挂载本地免 Key `Ollama`）。
+  - 内置 10 项提供商预设（`local` / `deepseek` / `openai` / `anthropic` / `xai` / `gemini` / `openrouter` / `siliconflow` / `ollama` / `custom`）与 3 套原生协议构造/解析器（`openai_compatible` / `anthropic` / `gemini`）；解析器采用静默 `JSON.new().parse()`（零引擎报错），自动剥离推理模型的 `<think>...</think>` 思考段与 Markdown 代码块并容错提取战术 JSON（`action` / `target` / `target_cell` / `bomb` / `dash` / `say`）。
+  - 全链路异步非阻塞 `HTTPRequest`（`8.0s` 超时自动取消回收，`MatchController.end_match()` 与 `Bot._exit_tree()` 兜底清理），所有密钥与偏好持久化于本机 `user://llm_config.cfg`（绝不入库）；开放 `mock_responder: Callable` 用于无网确定性自动化测试。
+- **混合双层实战大脑与 HUD 展示（`scripts/ai/bot.gd`、`scripts/entities/match_hud.gd`）**：
+  - 战略层按配置周期（`1.5s / 2.5s / 4.0s`，默认 `2.5s`）组装紧凑战局态势提示词，接收并执行 `hunt`（含木箱阻隔自动炸箱开路与冷却期近距推进）/ `pickup` / `farm` / `evade` / `capture_zone` / `boss_attack` / `rescue` / `use_ultimate` / `detonate_remote` / `hold` 指令，且支持在场内弹出 `🧠` 蓝色战术思考气泡（顶行自动朝下偏移防被右上胶囊遮挡）；落板求生 16 人模式仅由阵营队长调用 API 以控频省流。
+  - 反射层保留 60Hz 保命逻辑（`danger.has(grid_position)` 时毫秒级优先逃生，仅允许防御型大招脱困），API 失败或超时时无缝降级回内置离线 AI，对局永不卡死。
+  - `MatchHud` 在普通/Boss 突袭/落板求生模式下对启用真实模型的 AI 名片以天蓝色紧凑徽标显示 `🧠 <model>·<战术>`，一目了然区分真实大模型对手与内置 AI。
+- **绘本风配置中心与三端入口（`scripts/screens/llm_config_modal.gd`、`TitleScreen`、`CharacterSelectScreen`、`MapSelectScreen`）**：
+  - 独立 980×640 模态弹窗支持左侧 4 角色独立槽位切换、一键同步全部角色、一键恢复内置 AI，右侧提供厂商/协议下拉、可编辑模型名与快捷模型芯片、接口地址、掩码密钥+显示切换、频率三档、思考气泡开关及 `⚡ 测试当前 API 连通性` 实时测速；标题页、选人页（角色卡片右上角动态展示 `🧠 <model>` 徽标）与选图页底部均配备 `🧠 AI 模型` 快捷入口。
