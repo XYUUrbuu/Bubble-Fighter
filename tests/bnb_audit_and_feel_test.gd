@@ -73,6 +73,7 @@ func _run() -> void:
 	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
 	Session.set_bot_difficulty(&"normal")
+	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
 	await _test_bnb_corner_assist_and_two_key_turn()
 	await _test_bnb_rapid_placement_and_push_cooldown()
 	await _test_token_non_owner_passage_and_urgent_visual()
@@ -106,6 +107,7 @@ func _run() -> void:
 	await _test_sky_drop_mode_full_lifecycle()
 	await _test_polish_halo_themed_audio_prompts_and_random_restart()
 	await _test_two_player_and_boss_raid_mode()
+	await _test_boss_buff_custom_bot_count_and_2p_select_order()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -3255,9 +3257,9 @@ func _test_two_player_and_boss_raid_mode() -> void:
 
 	# 11) Live Co-op Boss Raid AI Bot + Auto-Attack Cycle (Phase 1 & Phase 2 > 3.5s) smoke test
 	var live_br: MatchController = await _open_main(&"garden_arena", false)
-	await _wait_physics(220)
+	await _wait_physics(160)
 	var p1_auto_attacks: int = live_br.boss_raid_system.total_attacks_launched
-	live_br.boss_raid_system.apply_damage(1400, live_br.player, "测试进阶段", false)
+	live_br.boss_raid_system.apply_damage(2700, live_br.player, "测试进阶段", false)
 	live_br.boss_raid_system.trigger_attack_now(&"")
 	await _wait_physics(30)
 	var raid_bots_active: bool = true
@@ -3274,6 +3276,201 @@ func _test_two_player_and_boss_raid_mode() -> void:
 
 	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
+	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
+
+
+func _test_boss_buff_custom_bot_count_and_2p_select_order() -> void:
+	# 1) Session allowed bot counts per mode & 1P/2P (non-16P configurable; sky_drop fixed)
+	_check(
+		Session.is_bot_count_configurable(&"survival")
+		and Session.is_bot_count_configurable(&"gold_rush")
+		and Session.is_bot_count_configurable(&"king_of_garden")
+		and Session.is_bot_count_configurable(&"boss_raid")
+		and not Session.is_bot_count_configurable(&"sky_drop")
+		and Session.get_allowed_bot_counts(&"survival", 0) == [1, 2, 3]
+		and Session.get_allowed_bot_counts(&"survival", 1) == [0, 1, 2]
+		and Session.get_allowed_bot_counts(&"boss_raid", 0) == [0, 1, 2, 3]
+		and Session.get_allowed_bot_counts(&"boss_raid", 1) == [0, 1, 2]
+		and Session.get_allowed_bot_counts(&"sky_drop", 0).is_empty(),
+		"session-bot-count-allowed-ranges-per-mode-and-player-count"
+	)
+
+	# 2) MapSelectScreen renders BotCountSelector for non-16P modes and hides it for sky_drop
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_bot_count(3)
+	var ms_surv: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(ms_surv)
+	await _wait_physics(2)
+	var surv_btns_ok: bool = ms_surv._bot_count_group != null and ms_surv._bot_count_buttons.size() == 3 and ms_surv._bot_count_buttons.has(1)
+	if surv_btns_ok:
+		(ms_surv._bot_count_buttons[1] as Button).pressed.emit()
+	var clicked_1_ok: bool = Session.bot_count == 1
+	ms_surv.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	Session.set_game_mode(&"boss_raid")
+	var ms_boss: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(ms_boss)
+	await _wait_physics(2)
+	var boss_btns_ok: bool = ms_boss._bot_count_group != null and ms_boss._bot_count_buttons.size() == 4 and ms_boss._bot_count_buttons.has(0)
+	ms_boss.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	Session.set_game_mode(&"sky_drop")
+	var ms_sky: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
+	get_tree().root.add_child(ms_sky)
+	await _wait_physics(2)
+	var sky_hidden_ok: bool = ms_sky._bot_count_group == null and ms_sky._bot_count_buttons.is_empty()
+	ms_sky.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(
+		surv_btns_ok and clicked_1_ok and boss_btns_ok and sky_hidden_ok,
+		"map-select-bot-count-ui-shown-for-non-16p-and-hidden-for-sky-drop",
+		"surv=%s c1=%s boss=%s sky=%s" % [str(surv_btns_ok), str(clicked_1_ok), str(boss_btns_ok), str(sky_hidden_ok)]
+	)
+
+	# 3) Custom bot count in live matches: 2P + 0 bots (1v1 duel), 1P + 1 bot, 1P + 0 bots (solo Boss), sky_drop unaffected
+	Session.set_two_player_enabled(true)
+	Session.set_game_mode(&"survival")
+	Session.set_bot_count(0)
+	var duel_main: MatchController = await _open_main(&"garden_arena", true)
+	var duel_cards_ok: bool = (
+		duel_main.match_hud.actor_cards[0].visible
+		and duel_main.match_hud.actor_cards[1].visible
+		and not duel_main.match_hud.actor_cards[2].visible
+		and not duel_main.match_hud.actor_cards[3].visible
+	)
+	var duel_diag_ok: bool = duel_main.actors.size() == 2 and duel_main.player.spawn_cell == duel_main.board.grid.spawn_points[0] and duel_main.player2.spawn_cell == duel_main.board.grid.spawn_points[3]
+	duel_main.player2.invincible_remaining = 0.0
+	duel_main.player2.has_shield = false
+	duel_main.player2.health = 1
+	duel_main.player2.take_damage()
+	await _wait_physics(4)
+	_check(
+		duel_cards_ok and duel_diag_ok and duel_main.match_over and duel_main.match_hud.result_visible,
+		"custom-bot-count-2p-0-bots-1v1-duel-and-hud-cards",
+		"cards=%s diag=%s over=%s" % [str(duel_cards_ok), str(duel_diag_ok), str(duel_main.match_over)]
+	)
+	await _close_main(duel_main)
+
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"boss_raid")
+	Session.set_bot_count(0)
+	var solo_boss: MatchController = await _open_main(&"garden_arena", true)
+	var solo_hp_expected: int = Constants.BOSS_RAID_MAX_HP - 3 * Constants.BOSS_RAID_HP_PER_MISSING_HERO
+	var solo_ok: bool = (
+		solo_boss.actors.size() == 1
+		and solo_boss.boss_raid_system.max_hp == solo_hp_expected
+		and solo_boss.match_hud.actor_cards[0].visible
+		and not solo_boss.match_hud.actor_cards[1].visible
+	)
+	solo_boss.player.invincible_remaining = 0.0
+	solo_boss.player.has_shield = false
+	solo_boss.player.health = 1
+	solo_boss.player.take_damage()
+	await _wait_physics(4)
+	_check(
+		solo_ok and solo_boss.match_over,
+		"custom-bot-count-1p-0-bots-solo-boss-scales-hp-and-wipe",
+		"solo=%s max_hp=%d expect=%d over=%s" % [str(solo_ok), solo_boss.boss_raid_system.max_hp, solo_hp_expected, str(solo_boss.match_over)]
+	)
+	await _close_main(solo_boss)
+
+	Session.set_game_mode(&"sky_drop")
+	Session.set_bot_count(0)
+	var sky_check: MatchController = await _open_main(&"garden_arena", true)
+	_check(sky_check.actors.size() == 16, "sky-drop-always-spawns-16-regardless-of-bot-count", "n=%d" % sky_check.actors.size())
+	await _close_main(sky_check)
+
+	# 4) Boss Raid Buffs: 7200 HP (4 heroes), phase-break burst + armor, stagger immunity, multi-wave barrage, snipe & dual-ring nova
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"boss_raid")
+	Session.set_bot_count(3)
+	var br_buff: MatchController = await _open_main(&"garden_arena", true)
+	var br: BossRaidSystem = br_buff.boss_raid_system
+	var hp_4_ok: bool = br.max_hp == 7200 and br.current_hp == 7200
+	# First stagger succeeds and grants stagger immunity; immediate second stagger is resisted!
+	br.apply_damage(340, br_buff.player, "破甲1", true)
+	var first_stagger_ok: bool = br.boss_state == BossRaidSystem.BossState.STAGGERED and br._stagger_immunity_remaining > 4.0
+	br._stagger_remaining = 0.0
+	br.boss_state = BossRaidSystem.BossState.IDLE
+	br.apply_damage(340, br_buff.player, "破甲2", true)
+	var stagger_immune_ok: bool = br.boss_state != BossRaidSystem.BossState.STAGGERED
+	# Crossing Phase 2 triggers phase-break radial orb burst + phase armor
+	var orbs_before_p2: int = br.get_active_barrage_count()
+	br.apply_damage(2100, br_buff.player, "进P2", false)
+	var p2_burst_ok: bool = br.phase == 2 and br.get_active_barrage_count() >= orbs_before_p2 + 10 and br._phase_armor_remaining > 0.3
+	br._phase_armor_remaining = 0.0
+	# Phase 2 multi-wave barrage + snipe + dual-ring nova all execute cleanly
+	br._barrage_orbs.clear()
+	br.trigger_attack_now(BossRaidSystem.PATTERN_BARRAGE)
+	await _wait_physics(78)
+	var multiwave_barrage_ok: bool = br.get_active_barrage_count() >= 18
+	br._barrage_orbs.clear()
+	br.trigger_attack_now(BossRaidSystem.PATTERN_SNIPE)
+	await _wait_physics(60)
+	var snipe_ok: bool = br.get_active_barrage_count() >= 5
+	br._barrage_orbs.clear()
+	br.trigger_attack_now(BossRaidSystem.PATTERN_NOVA)
+	var dual_nova_armed: bool = br._nova_outer_armed and not br._nova_outer_cells.is_empty()
+	await _wait_physics(90)
+	var dual_nova_fired: bool = br.get_active_barrage_count() >= 6
+	_check(
+		hp_4_ok and first_stagger_ok and stagger_immune_ok and p2_burst_ok and multiwave_barrage_ok and snipe_ok and dual_nova_armed and dual_nova_fired,
+		"boss-raid-buffed-hp-stagger-immunity-phase-burst-multiwave-snipe-dual-nova",
+		"hp4=%s s1=%s imm=%s p2=%s bar=%s snp=%s na=%s nf=%s" % [
+			str(hp_4_ok), str(first_stagger_ok), str(stagger_immune_ok), str(p2_burst_ok),
+			str(multiwave_barrage_ok), str(snipe_ok), str(dual_nova_armed), str(dual_nova_fired)
+		]
+	)
+	await _close_main(br_buff)
+
+	# 5) 2P CharacterSelectScreen: clean sequential 1P -> 2P order, zero ping-pong, zero silent swap, zero focus hijack
+	Session.set_game_mode(&"survival")
+	Session.set_two_player_enabled(true)
+	Session.set_selected_character(&"claude")
+	var cs2: CharacterSelectScreen = CHAR_SELECT_SCENE.instantiate() as CharacterSelectScreen
+	get_tree().root.add_child(cs2)
+	await _wait_physics(2)
+	var focus_none_ok: bool = cs2._back_button.focus_mode == Control.FOCUS_NONE and cs2._confirm_button.focus_mode == Control.FOCUS_NONE
+	var initial_step1_ok: bool = cs2._active_slot == 1 and not cs2._is_p2_shown()
+	var click_ev := InputEventMouseButton.new()
+	click_ev.button_index = MOUSE_BUTTON_LEFT
+	click_ev.pressed = true
+	# Step 1: Click Grok -> locks 1P = Grok, advances ONCE to Step 2 with 2P previewing DeepSeek (card to the right!)
+	cs2._on_card_gui_input(click_ev, &"grok")
+	var after_p1_ok: bool = cs2._selected_id == &"grok" and cs2._p1_confirmed and cs2._active_slot == 2 and cs2._is_p2_shown() and cs2._selected_p2_id == &"deepseek"
+	# Step 2 click #1: Click Claude -> selects 2P = Claude and STAYS in Step 2 (no ping-pong back to 1P!)
+	cs2._on_card_gui_input(click_ev, &"claude")
+	var after_p2_first_ok: bool = cs2._selected_id == &"grok" and cs2._selected_p2_id == &"claude" and cs2._active_slot == 2 and cs2._p2_confirmed
+	# Step 2 click #2: 2P changes mind to GPT -> updates 2P = GPT without touching 1P!
+	cs2._on_card_gui_input(click_ev, &"gpt")
+	var after_p2_change_ok: bool = cs2._selected_id == &"grok" and cs2._selected_p2_id == &"gpt" and cs2._active_slot == 2
+	# Step 2 misclick on 1P's locked card (Grok) -> NO silent swap, shows conflict notice!
+	cs2._on_card_gui_input(click_ev, &"grok")
+	var no_swap_ok: bool = cs2._selected_id == &"grok" and cs2._selected_p2_id == &"gpt" and not cs2._conflict_notice.is_empty()
+	# Clicking Step 1 tab returns to 1P re-pick cleanly
+	cs2._slot_p1_btn.pressed.emit()
+	var repick_p1_ok: bool = cs2._active_slot == 1 and cs2._conflict_notice.is_empty()
+	_check(
+		focus_none_ok and initial_step1_ok and after_p1_ok and after_p2_first_ok and after_p2_change_ok and no_swap_ok and repick_p1_ok,
+		"character-select-2p-sequential-order-no-ping-pong-no-swap-no-focus-hijack",
+		"foc=%s init=%s p1=%s p2a=%s p2b=%s noswap=%s rep1=%s" % [
+			str(focus_none_ok), str(initial_step1_ok), str(after_p1_ok), str(after_p2_first_ok),
+			str(after_p2_change_ok), str(no_swap_ok), str(repick_p1_ok)
+		]
+	)
+	cs2.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
 
 
 func _test_live_four_maps_no_errors() -> void:

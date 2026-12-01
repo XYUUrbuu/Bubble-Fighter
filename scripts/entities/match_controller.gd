@@ -81,7 +81,6 @@ func _ready() -> void:
 	boss_raid_mode = Session.is_boss_raid_mode()
 	_apply_lineup()
 	token_system.setup(board)
-	actors.assign([player, bot_gpt, bot_grok, bot_deepseek])
 	if sky_drop_mode:
 		_spawn_sky_drop_squad_clones()
 	for actor: Player in actors:
@@ -188,9 +187,16 @@ func _ready() -> void:
 	elif board.grid == null or board.grid.spawn_points.size() < 4:
 		push_error("MatchController requires at least four spawn points.")
 	else:
-		for index: int in range(actors.size()):
-			actors[index].spawn_cell = board.grid.spawn_points[index]
-			actors[index].teleport_to(board.grid.spawn_points[index])
+		var chosen_spawns: Array[Vector2i] = []
+		if actors.size() == 2:
+			# 2 人对局（双人1v1或1P+1AI）对角出生更公平！
+			chosen_spawns = [board.grid.spawn_points[0], board.grid.spawn_points[3]]
+		else:
+			for sp_i: int in range(mini(actors.size(), board.grid.spawn_points.size())):
+				chosen_spawns.append(board.grid.spawn_points[sp_i])
+		for index: int in range(mini(actors.size(), chosen_spawns.size())):
+			actors[index].spawn_cell = chosen_spawns[index]
+			actors[index].teleport_to(chosen_spawns[index])
 	if sky_drop_mode:
 		for actor: Player in actors:
 			actor.set_sky_drop_mode(true)
@@ -300,7 +306,33 @@ func _apply_lineup() -> void:
 	if not player.apply_character(selected_id):
 		push_error("无法为玩家应用角色：%s" % selected_id)
 
-	var bots: Array[Bot] = [bot_gpt, bot_grok, bot_deepseek]
+	var all_scene_bots: Array[Bot] = [bot_gpt, bot_grok, bot_deepseek]
+	var active_bots: Array[Bot] = []
+	if sky_drop_mode:
+		active_bots.assign(all_scene_bots)
+	else:
+		var desired_ai_bots: int = Session.get_effective_bot_count()
+		if two_player_mode:
+			active_bots.append(bot_gpt)
+			var ai_pool: Array[Bot] = [bot_grok, bot_deepseek]
+			for i: int in range(mini(desired_ai_bots, ai_pool.size())):
+				active_bots.append(ai_pool[i])
+		else:
+			for i: int in range(mini(desired_ai_bots, all_scene_bots.size())):
+				active_bots.append(all_scene_bots[i])
+
+	# 彻底移除未出战的占位机器人节点，避免碰撞与空循环占用
+	for scene_bot: Bot in all_scene_bots:
+		if not active_bots.has(scene_bot):
+			scene_bot.visible = false
+			scene_bot.alive = false
+			scene_bot.controls_enabled = false
+			scene_bot.set_physics_process(false)
+			scene_bot.set_process(false)
+			if scene_bot.get_parent() != null:
+				scene_bot.get_parent().remove_child(scene_bot)
+			scene_bot.queue_free()
+
 	var remaining_ids: Array[StringName] = []
 	if two_player_mode:
 		Session.ensure_distinct_p2_character()
@@ -318,29 +350,31 @@ func _apply_lineup() -> void:
 		for character_id: StringName in CharacterCatalog.get_ids():
 			if character_id != selected_id:
 				remaining_ids.append(character_id)
-	if remaining_ids.size() < bots.size():
+	if remaining_ids.size() < active_bots.size():
 		push_error(
-			"角色目录不足以组成四人阵容：需 %d 个机器人角色，仅有 %d 个。"
-			% [bots.size(), remaining_ids.size()]
+			"角色目录不足以组成出战阵容：需 %d 个角色，仅有 %d 个。"
+			% [active_bots.size(), remaining_ids.size()]
 		)
-	for index: int in range(mini(remaining_ids.size(), bots.size())):
-		if not bots[index].apply_character(remaining_ids[index]):
+	for index: int in range(mini(remaining_ids.size(), active_bots.size())):
+		if not active_bots[index].apply_character(remaining_ids[index]):
 			push_error("无法为机器人应用角色：%s" % remaining_ids[index])
 
+	actors.clear()
+	actors.append(player)
+	for ab: Bot in active_bots:
+		actors.append(ab)
+
 	player_faction_id = player.character_id
-	player2 = bot_gpt if two_player_mode else null
+	player2 = bot_gpt if (two_player_mode and active_bots.has(bot_gpt)) else null
 	player2_faction_id = player2.character_id if player2 != null else &""
-	faction_order = [
-		player.character_id,
-		bot_gpt.character_id,
-		bot_grok.character_id,
-		bot_deepseek.character_id,
-	]
+	faction_order.clear()
+	for actor: Player in actors:
+		faction_order.append(actor.character_id)
 	player.squad_index = 1
 	player.is_allied_to_player = true
 	player.configure_player_slot(1, two_player_mode)
 	player.set_human_controlled(true, false)
-	for b_unit: Bot in bots:
+	for b_unit: Bot in active_bots:
 		b_unit.squad_index = 1
 		b_unit.is_allied_to_player = (b_unit.character_id == player_faction_id)
 		if two_player_mode and b_unit == player2:

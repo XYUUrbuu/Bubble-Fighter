@@ -60,6 +60,10 @@ const MAP_THEME_COLORS: Dictionary = {
 var _selected_id: StringName = &""
 var _navigating: bool = false
 var _difficulty_buttons: Dictionary = {}
+var _difficulty_group: HBoxContainer = null
+var _bot_count_buttons: Dictionary = {}
+var _bot_count_group: HBoxContainer = null
+var _mode_badge_label: Label = null
 var _mode_switch_button: Button = null
 var _card_holos: Dictionary = {}
 var _card_previews: Dictionary = {}
@@ -73,6 +77,7 @@ func _ready() -> void:
 	_selected_id = _initial_selection()
 	_refresh_cards(false)
 	_refresh_character()
+	_build_bot_count_selector()
 	_build_difficulty_selector()
 	_build_mode_badge()
 	_apply_random_layout_hint()
@@ -108,14 +113,16 @@ func _mount_backdrop() -> void:
 
 	var title: Label = get_node_or_null("Margin/Layout/Header/HeaderRow/TitleLabel") as Label
 	if title != null:
+		title.add_theme_font_size_override("font_size", 34)
 		title.add_theme_color_override("font_color", Color(0.11, 0.31, 0.21, 1.0))
 		title.add_theme_color_override("font_shadow_color", Color(1.0, 0.99, 0.94, 0.85))
 		title.add_theme_constant_override("shadow_offset_y", 2)
 
 	var role_caption: Label = get_node_or_null("Margin/Layout/Header/HeaderRow/CharacterBlock/RoleCaption") as Label
 	if role_caption != null:
-		role_caption.text = "✦ 所属阵营 (4人)" if Session.is_sky_drop_mode() else "✦ 出战伙伴"
+		role_caption.text = "✦ 所属阵营" if Session.is_sky_drop_mode() else "✦ 出战"
 		role_caption.add_theme_font_override("font", FONT_BOLD)
+		role_caption.add_theme_font_size_override("font_size", 14)
 		role_caption.add_theme_color_override("font_color", TEXT_MUTED)
 
 
@@ -317,9 +324,11 @@ func _refresh_character() -> void:
 	if Session.two_player_enabled:
 		var p2_info: Dictionary = CharacterCatalog.get_info(Session.selected_p2_character_id)
 		var p2_label: String = String(p2_info.get("display_name", String(Session.selected_p2_character_id)))
-		_character_name.text = "%s & %s (2P)" % [p1_label, p2_label]
+		_character_name.text = "%s & %s" % [p1_label, p2_label]
+		_character_name.add_theme_font_size_override("font_size", 20)
 	else:
 		_character_name.text = p1_label
+		_character_name.add_theme_font_size_override("font_size", 24)
 
 	var accent: Color = GRASS
 	var accent_value: Variant = info.get("accent_color")
@@ -338,26 +347,106 @@ func _refresh_character() -> void:
 		_character_portrait.texture = null
 
 
+func _build_bot_count_selector() -> void:
+	_bot_count_buttons.clear()
+	_bot_count_group = null
+	if not Session.is_bot_count_configurable():
+		return
+	var header_row: HBoxContainer = get_node_or_null("Margin/Layout/Header/HeaderRow") as HBoxContainer
+	var char_block: Node = get_node_or_null("Margin/Layout/Header/HeaderRow/CharacterBlock")
+	if header_row == null or char_block == null:
+		return
+	var group := HBoxContainer.new()
+	group.name = "BotCountSelector"
+	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	group.add_theme_constant_override("separation", 6)
+	header_row.add_child(group)
+	header_row.move_child(group, char_block.get_index())
+	_bot_count_group = group
+
+	var caption := Label.new()
+	caption.text = "机器人数量"
+	caption.add_theme_font_override("font", FONT_BOLD)
+	caption.add_theme_font_size_override("font_size", 14)
+	caption.add_theme_color_override("font_color", TEXT_MUTED)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	group.add_child(caption)
+
+	for count_val: int in Session.get_allowed_bot_counts():
+		var btn := Button.new()
+		btn.name = "BotCountButton_%d" % count_val
+		btn.text = "%d" % count_val
+		btn.custom_minimum_size = Vector2(38.0, 34.0)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.mouse_entered.connect(_play_hover)
+		btn.pressed.connect(_on_bot_count_selected.bind(count_val))
+		group.add_child(btn)
+		_bot_count_buttons[count_val] = btn
+	_refresh_bot_count_buttons()
+
+
+func _on_bot_count_selected(count_val: int) -> void:
+	if _navigating:
+		return
+	var prev: int = Session.get_effective_bot_count()
+	if prev == count_val:
+		return
+	Session.set_bot_count(count_val)
+	Audio.play_sfx(&"ui_confirm")
+	_refresh_bot_count_buttons()
+	_refresh_difficulty_buttons()
+	_refresh_mode_badge_text()
+
+
+func _refresh_bot_count_buttons() -> void:
+	var effective: int = Session.get_effective_bot_count()
+	for count_key: Variant in _bot_count_buttons.keys():
+		var count_val: int = int(count_key)
+		var btn: Button = _bot_count_buttons[count_val] as Button
+		if btn == null:
+			continue
+		var active: bool = count_val == effective
+		var active_col: Color = Color(0.20, 0.56, 0.88, 1.0) if count_val == 0 else GRASS
+		var bg: Color = active_col if active else CARD_CREAM
+		var hover_bg: Color = active_col.lightened(0.10) if active else Color(0.99, 0.96, 0.90, 1.0)
+		var fg: Color = INK if active else TEXT_BRIGHT
+		btn.add_theme_font_override("font", FONT_BOLD)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.add_theme_stylebox_override(
+			"normal",
+			_make_pill_style(bg, 10, active_col.lightened(0.26) if active else CARD_BORDER_IDLE, active, active_col),
+		)
+		btn.add_theme_stylebox_override(
+			"hover",
+			_make_pill_style(hover_bg, 10, active_col.lightened(0.18), true, active_col),
+		)
+		btn.add_theme_stylebox_override(
+			"pressed",
+			_make_pill_style(active_col.darkened(0.10), 10, active_col.lightened(0.20), true, active_col),
+		)
+		btn.add_theme_color_override("font_color", fg)
+		btn.add_theme_color_override("font_hover_color", INK if active else TEXT_BRIGHT)
+		btn.add_theme_color_override("font_pressed_color", INK)
+
+
 func _build_difficulty_selector() -> void:
 	var header_row: HBoxContainer = get_node_or_null("Margin/Layout/Header/HeaderRow") as HBoxContainer
-	if header_row == null:
+	var char_block: Node = get_node_or_null("Margin/Layout/Header/HeaderRow/CharacterBlock")
+	if header_row == null or char_block == null:
 		return
 	var group := HBoxContainer.new()
 	group.name = "DifficultySelector"
 	group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	group.add_theme_constant_override("separation", 8)
+	group.add_theme_constant_override("separation", 6)
 	header_row.add_child(group)
-	header_row.move_child(group, 2)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(20.0, 0.0)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_row.add_child(gap)
-	header_row.move_child(gap, 3)
+	header_row.move_child(group, char_block.get_index())
+	_difficulty_group = group
 
 	var caption := Label.new()
-	caption.text = "机器人难度"
+	caption.text = "AI难度"
 	caption.add_theme_font_override("font", FONT_BOLD)
-	caption.add_theme_font_size_override("font_size", 15)
+	caption.add_theme_font_size_override("font_size", 14)
 	caption.add_theme_color_override("font_color", TEXT_MUTED)
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	group.add_child(caption)
@@ -366,7 +455,7 @@ func _build_difficulty_selector() -> void:
 		var btn := Button.new()
 		btn.name = "DifficultyButton_" + String(diff_id)
 		btn.text = Session.get_bot_difficulty_label(diff_id)
-		btn.custom_minimum_size = Vector2(70.0, 36.0)
+		btn.custom_minimum_size = Vector2(58.0, 34.0)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.mouse_entered.connect(_play_hover)
@@ -385,6 +474,9 @@ func _on_difficulty_selected(difficulty_id: StringName) -> void:
 
 
 func _refresh_difficulty_buttons() -> void:
+	var has_bots: bool = (not Session.is_bot_count_configurable()) or Session.get_effective_bot_count() > 0
+	if _difficulty_group != null:
+		_difficulty_group.modulate.a = 1.0 if has_bots else 0.48
 	for diff_id: StringName in _difficulty_buttons.keys():
 		var btn: Button = _difficulty_buttons[diff_id] as Button
 		if btn == null:
@@ -395,7 +487,7 @@ func _refresh_difficulty_buttons() -> void:
 		var hover_bg: Color = active_col.lightened(0.10) if active else Color(0.99, 0.96, 0.90, 1.0)
 		var fg: Color = INK if active else TEXT_BRIGHT
 		btn.add_theme_font_override("font", FONT_BOLD)
-		btn.add_theme_font_size_override("font_size", 15)
+		btn.add_theme_font_size_override("font_size", 14)
 		btn.add_theme_stylebox_override(
 			"normal",
 			_make_pill_style(bg, 10, active_col.lightened(0.26) if active else CARD_BORDER_IDLE, active, active_col),
@@ -430,6 +522,8 @@ func _build_mode_badge() -> void:
 		accent = Color(0.58, 0.34, 0.78)
 	elif mode_id == &"sky_drop":
 		accent = Color(0.20, 0.56, 0.88)
+	elif mode_id == &"boss_raid":
+		accent = Color(0.82, 0.24, 0.28)
 
 	var badge := PanelContainer.new()
 	badge.name = "CurrentModeBadge"
@@ -445,13 +539,12 @@ func _build_mode_badge() -> void:
 	bs.content_margin_bottom = 8
 	badge.add_theme_stylebox_override("panel", bs)
 
-	var badge_lbl := Label.new()
-	var suffix: String = " · 16人4大阵营" if mode_id == &"sky_drop" else ""
-	badge_lbl.text = "✦ 当前模式：%s%s" % [Session.get_game_mode_label(mode_id), suffix]
-	badge_lbl.add_theme_font_override("font", FONT_BOLD)
-	badge_lbl.add_theme_font_size_override("font_size", 15)
-	badge_lbl.add_theme_color_override("font_color", accent.darkened(0.26))
-	badge.add_child(badge_lbl)
+	_mode_badge_label = Label.new()
+	_mode_badge_label.add_theme_font_override("font", FONT_BOLD)
+	_mode_badge_label.add_theme_font_size_override("font_size", 15)
+	_mode_badge_label.add_theme_color_override("font_color", accent.darkened(0.26))
+	badge.add_child(_mode_badge_label)
+	_refresh_mode_badge_text()
 	group.add_child(badge)
 
 	_mode_switch_button = Button.new()
@@ -489,6 +582,29 @@ func _build_mode_badge() -> void:
 	var start_idx: int = _start_button.get_index()
 	actions.move_child(group, start_idx)
 	actions.move_child(right_spacer, start_idx + 1)
+
+
+func _refresh_mode_badge_text() -> void:
+	if _mode_badge_label == null:
+		return
+	var mode_id: StringName = Session.game_mode
+	var label_name: String = Session.get_game_mode_label(mode_id)
+	if mode_id == &"sky_drop":
+		var p_tag: String = "双人2P" if Session.two_player_enabled else "单人1P"
+		_mode_badge_label.text = "✦ %s · 16人4大阵营（%s）" % [label_name, p_tag]
+		return
+	var bots: int = Session.get_effective_bot_count()
+	if Session.two_player_enabled:
+		if bots == 0:
+			var duo_tag: String = "双人合作 (0 AI)" if mode_id == &"boss_raid" else "双人1v1单挑 (0 AI)"
+			_mode_badge_label.text = "✦ %s · %s" % [label_name, duo_tag]
+		else:
+			_mode_badge_label.text = "✦ %s · 2P+%dAI（共%d人）" % [label_name, bots, 2 + bots]
+	else:
+		if bots == 0:
+			_mode_badge_label.text = "✦ %s · 单人硬核单挑 (0 AI)" % label_name
+		else:
+			_mode_badge_label.text = "✦ %s · 1P+%dAI（共%d人）" % [label_name, bots, 1 + bots]
 
 
 func _on_switch_mode_pressed() -> void:

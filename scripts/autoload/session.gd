@@ -7,6 +7,7 @@ const DEFAULT_CHARACTER_ID: StringName = &"claude"
 const DEFAULT_P2_CHARACTER_ID: StringName = &"gpt"
 const DEFAULT_MAP_ID: StringName = &"garden_arena"
 const DEFAULT_BOT_DIFFICULTY: StringName = &"normal"
+const DEFAULT_BOT_COUNT: int = 3
 const DEFAULT_GAME_MODE: StringName = &"survival"
 const DEFAULT_VOLUME: float = 1.0
 const VALID_MAP_IDS: Array[StringName] = [
@@ -47,6 +48,7 @@ var selected_p2_character_id: StringName = DEFAULT_P2_CHARACTER_ID
 var two_player_enabled: bool = false
 var selected_map_id: StringName = DEFAULT_MAP_ID
 var bot_difficulty: StringName = DEFAULT_BOT_DIFFICULTY
+var bot_count: int = DEFAULT_BOT_COUNT
 var game_mode: StringName = DEFAULT_GAME_MODE
 var master: float = DEFAULT_VOLUME
 var music: float = DEFAULT_VOLUME
@@ -153,6 +155,10 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		if diff_id in VALID_BOT_DIFFICULTIES:
 			bot_difficulty = diff_id
 
+	var bot_count_value: Variant = config.get_value("selection", "bot_count", DEFAULT_BOT_COUNT)
+	if typeof(bot_count_value) == TYPE_INT:
+		bot_count = clampi(int(bot_count_value), 0, 3)
+
 	var mode_value: Variant = config.get_value("selection", "game_mode", DEFAULT_GAME_MODE)
 	if typeof(mode_value) in [TYPE_STRING, TYPE_STRING_NAME]:
 		var mode_id := StringName(String(mode_value))
@@ -187,6 +193,7 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 	config.set_value("selection", "two_player_enabled", two_player_enabled)
 	config.set_value("selection", "map_id", String(selected_map_id))
 	config.set_value("selection", "bot_difficulty", String(bot_difficulty))
+	config.set_value("selection", "bot_count", bot_count)
 	config.set_value("selection", "game_mode", String(game_mode))
 	config.set_value("stats", "matches_played", matches_played)
 	config.set_value("stats", "wins", wins)
@@ -286,6 +293,41 @@ func get_bot_difficulty_label(difficulty_id: StringName = &"") -> String:
 	return String(BOT_DIFFICULTY_LABELS.get(resolved, "普通"))
 
 
+func is_bot_count_configurable(mode_id: StringName = &"") -> bool:
+	var resolved: StringName = game_mode if mode_id == &"" else mode_id
+	return resolved != &"sky_drop"
+
+
+func get_allowed_bot_counts(mode_id: StringName = &"", is_two_player: int = -1) -> Array[int]:
+	var resolved: StringName = game_mode if mode_id == &"" else mode_id
+	if resolved == &"sky_drop":
+		return []
+	var is_2p: bool = two_player_enabled if is_two_player < 0 else (is_two_player > 0)
+	if is_2p:
+		return [0, 1, 2]
+	if resolved == &"boss_raid":
+		return [0, 1, 2, 3]
+	return [1, 2, 3]
+
+
+func get_effective_bot_count(mode_id: StringName = &"", is_two_player: int = -1) -> int:
+	var allowed: Array[int] = get_allowed_bot_counts(mode_id, is_two_player)
+	if allowed.is_empty():
+		var is_2p: bool = two_player_enabled if is_two_player < 0 else (is_two_player > 0)
+		return 14 if is_2p else 15
+	return clampi(bot_count, allowed[0], allowed[allowed.size() - 1])
+
+
+func set_bot_count(count: int) -> int:
+	var allowed: Array[int] = get_allowed_bot_counts()
+	if allowed.is_empty():
+		bot_count = clampi(count, 0, 3)
+	else:
+		bot_count = clampi(count, allowed[0], allowed[allowed.size() - 1])
+	save_settings()
+	return bot_count
+
+
 func is_valid_game_mode(mode_id: StringName) -> bool:
 	return mode_id in VALID_GAME_MODES
 
@@ -336,6 +378,7 @@ func _reset_defaults() -> void:
 	two_player_enabled = false
 	selected_map_id = DEFAULT_MAP_ID
 	bot_difficulty = DEFAULT_BOT_DIFFICULTY
+	bot_count = DEFAULT_BOT_COUNT
 	game_mode = DEFAULT_GAME_MODE
 	master = DEFAULT_VOLUME
 	music = DEFAULT_VOLUME

@@ -699,6 +699,8 @@ func setup(player: Player, actors: Array = []) -> void:
 func _refresh_actor_identities() -> void:
 	if _player == null:
 		return
+	for index: int in range(actor_cards.size()):
+		actor_cards[index].visible = index < _actors.size()
 	for index: int in range(mini(_actors.size(), actor_cards.size())):
 		var info: Dictionary = CharacterCatalog.get_info(_actors[index].character_id)
 		if info.is_empty():
@@ -865,7 +867,7 @@ func _build_boss_hp_bar() -> void:
 
 	_boss_hp_label = Label.new()
 	_boss_hp_label.name = "BossHpLabel"
-	_boss_hp_label.text = "3600 / 3600"
+	_boss_hp_label.text = "%d / %d" % [Constants.BOSS_RAID_MAX_HP, Constants.BOSS_RAID_MAX_HP]
 	_boss_hp_label.add_theme_font_override("font", FONT_BOLD)
 	_boss_hp_label.add_theme_font_size_override("font_size", 14)
 	_boss_hp_label.add_theme_color_override("font_color", Color(0.24, 0.16, 0.12, 1.0))
@@ -1004,15 +1006,27 @@ func set_map_info(info: Dictionary) -> void:
 		return
 	arena_label.text = english_name.to_upper()
 	if _boss_raid != null:
-		mode_label.text = "%s · Boss突袭" % display_name
+		if _actors.size() == 1:
+			mode_label.text = "%s · 单挑Boss" % display_name
+		elif _actors.size() < 4:
+			mode_label.text = "%s · %d人Boss" % [display_name, _actors.size()]
+		else:
+			mode_label.text = "%s · Boss突袭" % display_name
 	elif _gold_rush != null:
-		mode_label.text = "%s · 淘金战" % display_name
+		mode_label.text = "%s · 双人淘金" % display_name if (_player2 != null and _actors.size() == 2) else "%s · 淘金战" % display_name
 	elif _king_system != null:
-		mode_label.text = "%s · 王座战" % display_name
+		mode_label.text = "%s · 双人王座" % display_name if (_player2 != null and _actors.size() == 2) else "%s · 王座战" % display_name
 	elif _sky_drop != null:
 		mode_label.text = "%s · 落板求生" % display_name
 	else:
-		mode_label.text = "%s · 双人2P" % display_name if _player2 != null else display_name
+		if _player2 != null and _actors.size() == 2:
+			mode_label.text = "%s · 双人1v1" % display_name
+		elif _player2 != null:
+			mode_label.text = "%s · 双人%d人战" % [display_name, _actors.size()]
+		elif _actors.size() < 4:
+			mode_label.text = "%s · %d人战" % [display_name, _actors.size()]
+		else:
+			mode_label.text = display_name
 	var bar_val: Variant = info.get("hud_bar_color")
 	var trim_val: Variant = info.get("hud_trim_color")
 	if bar_val is Color and trim_val is Color:
@@ -1503,6 +1517,8 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 func _refresh_actor_cards(delta: float = 0.0) -> void:
 	if _sky_drop != null and not _sky_drop_factions.is_empty():
 		var f_count: int = mini(_sky_drop_factions.size(), actor_cards.size())
+		for c_i: int in range(actor_cards.size()):
+			actor_cards[c_i].visible = c_i < f_count
 		var squad_sz: int = Constants.SKY_DROP_SQUAD_SIZE
 		for index: int in range(f_count):
 			var fid: StringName = _sky_drop_factions[index]
@@ -1547,6 +1563,8 @@ func _refresh_actor_cards(delta: float = 0.0) -> void:
 	elif _king_system != null:
 		ranked_order = _king_system.get_ranked_actors()
 	var card_count: int = mini(_actors.size(), actor_cards.size())
+	for c_i: int in range(actor_cards.size()):
+		actor_cards[c_i].visible = c_i < card_count
 	for index: int in range(card_count):
 		var actor: Player = _actors[index]
 		if not actor.alive:

@@ -69,14 +69,14 @@ const MODE_DEFS: Array[Dictionary] = [
 	},
 	{
 		"id": &"boss_raid",
-		"title": "Boss 合作突袭 · 4人PVE",
-		"badge": "4人联手讨伐巨型 Boss",
-		"tags": ["无友伤可救援", "躲弹幕与激光扫射", "踢弹合体与大招破甲"],
-		"description": "玩家与 AI（或 2P 好友）联手对抗地图中央巨型 Boss（失控算力巨兽 / 愤怒雪人王）！闪避全屏弹幕与激光扫射，齐心削空 Boss 血条！",
+		"title": "Boss 合作突袭 · 强化PVE",
+		"badge": "1~4人自选阵容 · 高压讨伐巨型 Boss",
+		"tags": ["无友伤可救援", "多波弹幕与狙击矩阵", "踢弹合体与大招破甲"],
+		"description": "单人硬核或联手好友/AI（可自选机器人数量）对抗地图中央强化巨型 Boss（失控算力巨兽 / 愤怒雪人王）！躲避连环螺旋弹幕、狙击扇射与双环震荡，齐心破甲通关！",
 		"accent": Color(0.82, 0.24, 0.28, 1.0),
 		"accent_secondary": Color(0.98, 0.62, 0.22, 1.0),
 		"cta_hint": "下一步：组建讨伐小队  →",
-		"highlight_tag": "★ 全新 PVE",
+		"highlight_tag": "★ 高压 PVE",
 	},
 ]
 

@@ -1729,3 +1729,25 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - `scripts/entities/boss_raid_system.gd`：新增强类型常量 `PHASE1_CYCLE: Array[StringName]` 与 `ENRAGED_CYCLE: Array[StringName]`，彻底根除三元数组类型不匹配报错；
   - `project.godot`：更正 `move_down` / `p2_move_down` 为 `4194322 (KEY_DOWN)`、`move_right` / `p2_move_right` 为 `4194321 (KEY_RIGHT)`；
   - `tests/bnb_audit_and_feel_test.gd`：新增 `p1-and-p2-arrow-keycodes-exact-no-swap` 与超过 3.5 秒的 `boss-raid-live-coop-ai-bots-and-auto-attack-cycle` 回归断言，全量 **245 / 245 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+
+
+---
+[2026-12-01 15:02 +0800] Boss 突袭全面强化、非 16 人模式自定义机器人数量 & 双人两步式选角顺序优化
+
+- 改动目标：
+  1) 解决 Boss 合作突袭偏弱的问题，大幅提升三阶段压迫感、多波弹幕节奏与协作救援含金量；
+  2) 除 16 人落板求生外，全部非 16 人模式支持在选图页自由选择机器人数量（含双人 1v1 零 AI、单人单挑 Boss）；
+  3) 修复双人模式选角时 2P 预先排在 1P 左侧、点击卡片 1P↔2P 横跳、误点静默互换以及按钮焦点抢夺 2P `←/→` 方向键的问题。
+
+- 完成项：
+  - Boss 突袭强化（`scripts/core/constants.gd`、`scripts/entities/boss_raid_system.gd`、`scripts/screens/mode_select_screen.gd`）：
+    - 4 人 Boss 血量提升至 7200 HP（限时 180s），随讨伐人数缩放（4200~7200 HP）；新增 6.0s 霸体抗连控、阶段突破反击弹环与 50% 短时减伤霸体、环绕能量晶核视觉升级；
+    - 攻击升级为 5 套高压模式（多波螺旋+追踪星弹幕、锁定英雄交错激光矩阵、预判连锁天降陨爆、5×5+7×7 双环震荡与尖刺弹环、二/三阶段新增「狙击准线扇形连射」），自动复活延长至 12s 且残血 1 HP，强化队友瞬救（2 HP）策略价值。
+  - 非 16 人模式机器人数量自定义（`scripts/autoload/session.gd`、`scripts/screens/map_select_screen.gd`、`scripts/entities/match_controller.gd`、`scripts/entities/match_hud.gd`）：
+    - 新增 `Session.bot_count` 与模式/人数合法范围校验（1P PVP `1~3`、1P Boss `0~3`、2P 非 16 人 `0~2`、`sky_drop` 锁定 16 人隐藏按钮）；
+    - `MapSelectScreen` 顶部新增「机器人数量」选择栏与底部实时阵容摘要；`MatchController` 按实际人数精简演员并对角布置 2 人局出生点；`MatchHud` 自动隐藏未出场名片并显示精准模式标签。
+  - 双人选角流程重构（`scripts/screens/character_select_screen.gd`）：
+    - 改为 ① 选 1P → ② 选 2P 两步式引导，第 1 步隐藏冗余 2P 预选章、选完 1P 后顺延至右侧邻卡进入第 2 步并停留在 2P 绝不回跳，误点 1P 锁定卡只提示不互换，按钮设置 `FOCUS_NONE` 彻底放行 2P `←/→` 方向键，属性条/配置栏随当前挑选槽位动态切换。
+  - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
+    - 新增 7 项专项回归测试，全量 **252 / 252 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 实机 1280×800 GPU 截屏目检全部 6 张关键界面与实战画面，同步修正了 2P 选人页 `_slot_row` 提示栏折叠与 `InfoBar` 右侧微截断问题并复拍确认零截断，更新 `docs/screenshots/03_map_select_five_maps.png`、`07_boss_raid_2p_battle.png` 及 `README.md`。

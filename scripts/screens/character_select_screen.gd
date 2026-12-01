@@ -30,6 +30,9 @@ const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 var _selected_id: StringName = &""
 var _selected_p2_id: StringName = Session.DEFAULT_P2_CHARACTER_ID
 var _active_slot: int = 1
+var _p1_confirmed: bool = false
+var _p2_confirmed: bool = false
+var _conflict_notice: String = ""
 var _hovered_id: StringName = &""
 var _navigating: bool = false
 var _backdrop: PastelGardenBackdrop = null
@@ -38,6 +41,7 @@ var _p2_toggle_btn: Button = null
 var _slot_p1_btn: Button = null
 var _slot_p2_btn: Button = null
 var _slot_row: HBoxContainer = null
+var _two_player_keys_hint: Label = null
 var _card_holos: Dictionary = {}
 var _card_portraits: Dictionary = {}
 var _card_shadows: Dictionary = {}
@@ -61,15 +65,18 @@ func _ready() -> void:
 	_build_stat_bars_strip()
 	_build_cards()
 	_selected_id = _initial_selection()
-	_selected_p2_id = Session.selected_p2_character_id if CharacterCatalog.is_valid(Session.selected_p2_character_id) else Session.DEFAULT_P2_CHARACTER_ID
+	_selected_p2_id = Session.selected_p2_character_id if CharacterCatalog.is_valid(Session.selected_p2_character_id) else _next_distinct_id(_selected_id)
 	if _selected_p2_id == _selected_id:
-		for cid: StringName in CharacterCatalog.get_ids():
-			if cid != _selected_id:
-				_selected_p2_id = cid
-				break
+		_selected_p2_id = _next_distinct_id(_selected_id)
+	_active_slot = 1
+	_p1_confirmed = false
+	_p2_confirmed = false
+	_conflict_notice = ""
 	_refresh_cards(false)
 	call_deferred("_play_character_pose", _selected_id)
 	_style_buttons()
+	_back_button.focus_mode = Control.FOCUS_NONE
+	_confirm_button.focus_mode = Control.FOCUS_NONE
 	_back_button.pressed.connect(_on_back_pressed)
 	_confirm_button.pressed.connect(_on_confirm_pressed)
 	_back_button.mouse_entered.connect(_play_hover)
@@ -78,7 +85,6 @@ func _ready() -> void:
 		_play_hover()
 	)
 	_confirm_button.mouse_exited.connect(func() -> void: _confirm_hovered = false)
-	_confirm_button.grab_focus()
 
 
 func _process(delta: float) -> void:
@@ -94,7 +100,7 @@ func _process(delta: float) -> void:
 		if card == null or not card.visible:
 			continue
 		card.pivot_offset = card.size * 0.5
-		var is_sel: bool = id == _selected_id or (Session.two_player_enabled and id == _selected_p2_id)
+		var is_sel: bool = id == _selected_id or (_is_p2_shown() and id == _selected_p2_id)
 		var is_hov: bool = id == _hovered_id
 		var target_scale: Vector2 = Vector2(1.032, 1.032) if is_sel else (Vector2(1.018, 1.018) if is_hov else Vector2.ONE)
 		card.scale = card.scale.lerp(target_scale, lerp_t)
@@ -195,7 +201,7 @@ func _polish_header_and_info_bar() -> void:
 			"四大 AI 形象各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡后自动随机接管同形象存活队友，整支阵营全灭才算失败。"
 			if is_sky_drop
 			else (
-				"4 人并肩讨伐地图中央巨型 Boss！支持 1P+3AI 或 2P同屏+2AI，无友伤协作救援、躲弹幕破甲通关。"
+				"1~4 人自选阵容讨伐强化巨型 Boss！支持单人/双人同屏与自定义 AI 队友，无友伤协作救援、躲弹幕破甲通关。"
 				if Session.is_boss_raid_mode()
 				else "选择你的出战伙伴，每位角色都拥有专属开局天赋与欢呼动作。"
 			)
@@ -208,9 +214,15 @@ func _polish_header_and_info_bar() -> void:
 		fair_label.text = "✦ 阵营规则" if is_sky_drop else ("✦ 讨伐规则" if Session.is_boss_raid_mode() else "✦ 战力配置")
 		fair_label.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0) if is_sky_drop else Color(0.64, 0.34, 0.22, 1.0))
 
+	var info_spacer: Control = get_node_or_null("Margin/Layout/InfoBar/InfoMargin/InfoRow/Spacer") as Control
+	if info_spacer != null:
+		info_spacer.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		info_spacer.custom_minimum_size = Vector2(20.0, 0.0)
+
 	var detail_label: Label = get_node_or_null("%DetailLabel") as Label
 	if detail_label != null:
 		detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		detail_label.clip_text = true
 		detail_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		detail_label.add_theme_font_override("font", FONT_BOLD)
@@ -255,43 +267,74 @@ func _build_two_player_bar() -> void:
 
 	_slot_row = HBoxContainer.new()
 	_slot_row.name = "PlayerSlotSelector"
+	_slot_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_slot_row.add_theme_constant_override("separation", 8)
 	bar.add_child(_slot_row)
 
 	_slot_p1_btn = Button.new()
 	_slot_p1_btn.name = "PickP1SlotButton"
-	_slot_p1_btn.text = "正在挑选：1P (WASD)"
-	_slot_p1_btn.custom_minimum_size = Vector2(174.0, 32.0)
+	_slot_p1_btn.text = "① 1P 选角"
+	_slot_p1_btn.custom_minimum_size = Vector2(182.0, 32.0)
 	_slot_p1_btn.focus_mode = Control.FOCUS_NONE
 	_slot_p1_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_slot_p1_btn.pressed.connect(func() -> void:
-		_active_slot = 1
-		Audio.play_sfx(&"ui_hover")
-		_refresh_two_player_bar()
+		_set_active_slot(1)
 	)
 	_slot_row.add_child(_slot_p1_btn)
 
+	var step_arrow := Label.new()
+	step_arrow.text = "→"
+	step_arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	step_arrow.add_theme_font_override("font", FONT_BOLD)
+	step_arrow.add_theme_font_size_override("font_size", 15)
+	step_arrow.add_theme_color_override("font_color", TEXT_MUTED)
+	_slot_row.add_child(step_arrow)
+
 	_slot_p2_btn = Button.new()
 	_slot_p2_btn.name = "PickP2SlotButton"
-	_slot_p2_btn.text = "挑选：2P (方向键)"
-	_slot_p2_btn.custom_minimum_size = Vector2(166.0, 32.0)
+	_slot_p2_btn.text = "② 2P 选角"
+	_slot_p2_btn.custom_minimum_size = Vector2(182.0, 32.0)
 	_slot_p2_btn.focus_mode = Control.FOCUS_NONE
 	_slot_p2_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_slot_p2_btn.pressed.connect(func() -> void:
-		_active_slot = 2
-		Audio.play_sfx(&"ui_hover")
-		_refresh_two_player_bar()
+		_p1_confirmed = true
+		_set_active_slot(2)
 	)
 	_slot_row.add_child(_slot_p2_btn)
 
-	var keys_hint := Label.new()
-	keys_hint.name = "TwoPlayerKeysHint"
-	keys_hint.text = "1P: WASD+空格+Shift+E/Q   |   2P: 方向键+回车+ / +O/P"
-	keys_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	keys_hint.add_theme_font_override("font", FONT_BOLD)
-	keys_hint.add_theme_font_size_override("font_size", 13)
-	keys_hint.add_theme_color_override("font_color", Color(0.20, 0.44, 0.68, 1.0))
-	_slot_row.add_child(keys_hint)
+	_two_player_keys_hint = Label.new()
+	_two_player_keys_hint.name = "TwoPlayerKeysHint"
+	_two_player_keys_hint.text = "1P: A/D+空格  |  2P: ←/→+回车  ·  按顺序先选 1P 再选 2P"
+	_two_player_keys_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_two_player_keys_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_two_player_keys_hint.clip_text = true
+	_two_player_keys_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_two_player_keys_hint.add_theme_font_override("font", FONT_BOLD)
+	_two_player_keys_hint.add_theme_font_size_override("font_size", 13)
+	_two_player_keys_hint.add_theme_color_override("font_color", Color(0.20, 0.44, 0.68, 1.0))
+	_slot_row.add_child(_two_player_keys_hint)
+
+
+func _next_distinct_id(exclude_id: StringName) -> StringName:
+	var order: Array[StringName] = CharacterCatalog.get_ids()
+	var idx: int = order.find(exclude_id)
+	if idx < 0:
+		idx = 0
+	return order[(idx + 1) % order.size()]
+
+
+func _is_p2_shown() -> bool:
+	return Session.two_player_enabled and (_active_slot == 2 or _p1_confirmed or _p2_confirmed)
+
+
+func _set_active_slot(slot: int) -> void:
+	var clamped: int = 2 if slot == 2 else 1
+	if clamped == 2 and _selected_p2_id == _selected_id:
+		_selected_p2_id = _next_distinct_id(_selected_id)
+	_active_slot = clamped
+	_conflict_notice = ""
+	Audio.play_sfx(&"ui_hover")
+	_refresh_cards(false)
 
 
 func _set_two_player_mode(enabled: bool) -> void:
@@ -300,12 +343,12 @@ func _set_two_player_mode(enabled: bool) -> void:
 	if Session.two_player_enabled != enabled:
 		Audio.play_sfx(&"ui_confirm")
 	Session.set_two_player_enabled(enabled)
-	if enabled and _selected_p2_id == _selected_id:
-		for cid: StringName in CharacterCatalog.get_ids():
-			if cid != _selected_id:
-				_selected_p2_id = cid
-				break
+	if enabled:
+		_selected_p2_id = _next_distinct_id(_selected_id)
 	_active_slot = 1
+	_p1_confirmed = false
+	_p2_confirmed = false
+	_conflict_notice = ""
 	_refresh_cards(false)
 
 
@@ -317,12 +360,40 @@ func _refresh_two_player_bar() -> void:
 		_style_pill_button(_p2_toggle_btn, is_2p, Color(0.18, 0.56, 0.88, 1.0))
 	if _slot_row != null:
 		_slot_row.visible = is_2p
+	var p1_name: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
+	var p2_name: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
 	if _slot_p1_btn != null:
-		_slot_p1_btn.text = "▶ 正在挑选 1P" if _active_slot == 1 else "点此改选 1P"
-		_style_pill_button(_slot_p1_btn, _active_slot == 1, Color(0.24, 0.66, 0.40, 1.0))
+		if _active_slot == 1:
+			_slot_p1_btn.text = "① 正在选 1P：%s" % p1_name
+		else:
+			_slot_p1_btn.text = "✔ 1P：%s (改选)" % p1_name
+		_style_pill_button(_slot_p1_btn, _active_slot == 1, Color(0.22, 0.64, 0.38, 1.0))
 	if _slot_p2_btn != null:
-		_slot_p2_btn.text = "▶ 正在挑选 2P" if _active_slot == 2 else "点此改选 2P"
-		_style_pill_button(_slot_p2_btn, _active_slot == 2, Color(0.20, 0.54, 0.88, 1.0))
+		if _active_slot == 2:
+			_slot_p2_btn.text = "② 正在选 2P：%s" % p2_name
+		elif _p2_confirmed:
+			_slot_p2_btn.text = "✔ 2P：%s (改选)" % p2_name
+		else:
+			_slot_p2_btn.text = "② 2P 选角（待选）"
+		_style_pill_button(_slot_p2_btn, _active_slot == 2, Color(0.18, 0.54, 0.88, 1.0))
+	if _two_player_keys_hint != null:
+		if _active_slot == 1:
+			_two_player_keys_hint.text = "步骤 1/2：点击卡片选 1P（或 A/D+空格） · 2P 也可直接用 ←/→"
+		else:
+			_two_player_keys_hint.text = "步骤 2/2：点击卡片选 2P（或 ←/→+回车） · 不会误改 1P"
+	_update_confirm_button_text()
+
+
+func _update_confirm_button_text() -> void:
+	if _confirm_button == null:
+		return
+	if Session.two_player_enabled:
+		if _active_slot == 1 and not _p1_confirmed and not _p2_confirmed:
+			_confirm_button.text = "确认 1P · 去选 2P  →"
+		else:
+			_confirm_button.text = "选定双阵营 · 选地图  →" if Session.is_sky_drop_mode() else "选定双方 · 选地图  →"
+	else:
+		_confirm_button.text = "选定阵营 · 选地图  →" if Session.is_sky_drop_mode() else "选择地图  →"
 
 
 func _style_pill_button(btn: Button, active: bool, accent: Color) -> void:
@@ -412,22 +483,43 @@ func _build_stat_bars_strip() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _navigating:
+		return
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_back_pressed()
 		get_viewport().set_input_as_handled()
 		return
 	if Session.two_player_enabled:
 		if event.is_action_pressed(&"p1_move_left"):
+			_conflict_notice = ""
 			_cycle_selection(-1, 1)
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed(&"p1_move_right"):
+			_conflict_notice = ""
 			_cycle_selection(1, 1)
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed(&"p2_move_left"):
+			_conflict_notice = ""
 			_cycle_selection(-1, 2)
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed(&"p2_move_right"):
+			_conflict_notice = ""
 			_cycle_selection(1, 2)
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"place_token"):
+			if _active_slot == 1:
+				_p1_confirmed = true
+				_active_slot = 2
+				if _selected_p2_id == _selected_id:
+					_selected_p2_id = _next_distinct_id(_selected_id)
+				_conflict_notice = ""
+				Audio.play_sfx(&"ui_confirm")
+				_refresh_cards(true)
+			elif _p2_confirmed:
+				_on_confirm_pressed()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"p2_place_token") or event.is_action_pressed(&"ui_accept"):
+			_on_confirm_pressed()
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"move_left") or event.is_action_pressed(&"ui_left"):
@@ -436,23 +528,41 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_right") or event.is_action_pressed(&"ui_right"):
 		_cycle_selection(1, 1)
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_accept"):
+		_on_confirm_pressed()
+		get_viewport().set_input_as_handled()
 
 
 func _cycle_selection(step: int, slot: int = 1) -> void:
-	var order: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek"]
-	var cur: StringName = _selected_id if slot == 1 else _selected_p2_id
-	var idx: int = order.find(cur)
-	if idx < 0:
-		idx = 0
-	var next_idx: int = posmod(idx + step, order.size())
+	var order: Array[StringName] = CharacterCatalog.get_ids()
 	if slot == 2:
-		if order[next_idx] == _selected_id:
-			next_idx = posmod(next_idx + step, order.size())
-		_select_p2_character(order[next_idx])
+		if not _is_p2_shown():
+			# 2P 首次用方向键选角时，从 1P 邻近的可用卡自然起步
+			_selected_p2_id = _next_distinct_id(_selected_id)
+			_p1_confirmed = true
+			_p2_confirmed = true
+			_active_slot = 2
+			Audio.play_sfx(&"ui_confirm")
+			_refresh_cards(true)
+			_play_character_pose(_selected_p2_id)
+			return
+		var idx2: int = order.find(_selected_p2_id)
+		if idx2 < 0:
+			idx2 = 0
+		var next_idx2: int = posmod(idx2 + step, order.size())
+		if order[next_idx2] == _selected_id:
+			next_idx2 = posmod(next_idx2 + step, order.size())
+		_p1_confirmed = true
+		_active_slot = 2
+		_select_p2_character(order[next_idx2])
 	else:
-		if Session.two_player_enabled and order[next_idx] == _selected_p2_id:
-			next_idx = posmod(next_idx + step, order.size())
-		_select_character(order[next_idx])
+		var idx1: int = order.find(_selected_id)
+		if idx1 < 0:
+			idx1 = 0
+		var next_idx1: int = posmod(idx1 + step, order.size())
+		if Session.two_player_enabled and _p2_confirmed and order[next_idx1] == _selected_p2_id:
+			next_idx1 = posmod(next_idx1 + step, order.size())
+		_select_character(order[next_idx1])
 
 
 func _build_cards() -> void:
@@ -528,7 +638,8 @@ func _on_card_hover(id: StringName, entered: bool) -> void:
 func _sync_backdrop_to_selected() -> void:
 	if _backdrop == null:
 		return
-	var info: Dictionary = CharacterCatalog.get_info(_selected_id)
+	var focus_id: StringName = _selected_p2_id if (Session.two_player_enabled and _active_slot == 2) else _selected_id
+	var info: Dictionary = CharacterCatalog.get_info(focus_id)
 	var accent_value: Variant = info.get("accent_color")
 	if accent_value is Color:
 		_backdrop.set_theme_accent(accent_value as Color)
@@ -644,8 +755,8 @@ func _draw_portrait_shadow(shadow_ctrl: Control, portrait: TextureRect, id: Stri
 	var lift: float = maxf(0.0, -portrait.position.y) if is_instance_valid(portrait) else 0.0
 	var shrink: float = clampf(1.0 - lift * 0.017, 0.50, 1.0)
 	var foot_center := Vector2(shadow_ctrl.size.x * 0.5, shadow_ctrl.size.y - 11.0)
-	if id == _selected_id or (Session.two_player_enabled and id == _selected_p2_id):
-		var halo_c: Color = Color(0.20, 0.58, 0.94) if (Session.two_player_enabled and id == _selected_p2_id) else accent
+	if id == _selected_id or (_is_p2_shown() and id == _selected_p2_id):
+		var halo_c: Color = Color(0.20, 0.58, 0.94) if (_is_p2_shown() and id == _selected_p2_id) else accent
 		shadow_ctrl.draw_set_transform(foot_center, 0.0, Vector2(1.08, 0.25))
 		shadow_ctrl.draw_circle(Vector2.ZERO, 58.0, Color(halo_c.r, halo_c.g, halo_c.b, 0.18 + 0.06 * shrink))
 		shadow_ctrl.draw_arc(Vector2.ZERO, 54.0, 0.0, TAU, 32, Color(halo_c.r, halo_c.g, halo_c.b, 0.44 * shrink), 2.2, true)
@@ -675,18 +786,22 @@ func _refresh_cards(emit_pulse: bool = true) -> void:
 			accent = accent_value
 
 		var is_p1: bool = id == _selected_id
-		var is_p2: bool = Session.two_player_enabled and id == _selected_p2_id
+		var is_p2: bool = _is_p2_shown() and id == _selected_p2_id
 		var selected: bool = is_p1 or is_p2
 		var card_accent: Color = Color(0.20, 0.56, 0.92) if is_p2 else accent
-		if is_p1:
-			selected_accent = accent
+		if (Session.two_player_enabled and _active_slot == 2 and is_p2) or (not (Session.two_player_enabled and _active_slot == 2) and is_p1):
+			selected_accent = card_accent
 		card.add_theme_stylebox_override("panel", _make_card_style(card_accent, selected))
 		var selected_label: Label = card.get_node("Margin/Column/Footer/Selected")
 		if is_p1:
-			selected_label.text = "✦ 1P 出战" if Session.two_player_enabled else "✦ 已出战"
-			selected_label.add_theme_color_override("font_color", Color(0.16, 0.54, 0.30) if Session.two_player_enabled else accent.darkened(0.32))
+			if Session.two_player_enabled:
+				selected_label.text = "✔ 1P 已选" if _p1_confirmed else "✦ 1P 选择"
+				selected_label.add_theme_color_override("font_color", Color(0.14, 0.52, 0.28))
+			else:
+				selected_label.text = "✦ 已出战"
+				selected_label.add_theme_color_override("font_color", accent.darkened(0.32))
 		elif is_p2:
-			selected_label.text = "✦ 2P 出战"
+			selected_label.text = "✔ 2P 已选" if _p2_confirmed else "✦ 2P 预览"
 			selected_label.add_theme_color_override("font_color", Color(0.16, 0.46, 0.82))
 		else:
 			selected_label.text = ""
@@ -710,7 +825,7 @@ func _refresh_cards(emit_pulse: bool = true) -> void:
 			var rest_tex: Texture2D = t_frames[0] as Texture2D if not t_frames.is_empty() else _select_textures.get(id) as Texture2D
 			if p_node != null and rest_tex != null:
 				p_node.texture = rest_tex
-		elif not emit_pulse:
+		elif not emit_pulse and not is_pose_playing(id):
 			var p_node: TextureRect = _card_portraits.get(id) as TextureRect
 			var vic_tex: Texture2D = _victory_textures.get(id) as Texture2D
 			if p_node != null and vic_tex != null:
@@ -742,11 +857,22 @@ func _refresh_info_bar_style(accent: Color) -> void:
 
 func _apply_static_text() -> void:
 	var detail: Label = %DetailLabel
+	var inspect_id: StringName = _selected_p2_id if (Session.two_player_enabled and _active_slot == 2) else _selected_id
+	var fair_label: Label = get_node_or_null("Margin/Layout/InfoBar/InfoMargin/InfoRow/FairLabel") as Label
+	if fair_label != null:
+		if Session.two_player_enabled:
+			var is_p2_inspect: bool = _active_slot == 2
+			fair_label.text = "✦ 2P 战力配置" if is_p2_inspect else "✦ 1P 战力配置"
+			fair_label.add_theme_color_override("font_color", Color(0.16, 0.46, 0.82, 1.0) if is_p2_inspect else Color(0.16, 0.54, 0.30, 1.0))
+		else:
+			fair_label.text = "✦ 阵营规则" if Session.is_sky_drop_mode() else ("✦ 讨伐规则" if Session.is_boss_raid_mode() else "✦ 战力配置")
+			fair_label.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0) if Session.is_sky_drop_mode() else Color(0.64, 0.34, 0.22, 1.0))
+
 	var start_range: int = Constants.INITIAL_BLAST_RANGE
 	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
 	var perk_text: String = ""
 	_stat_targets = {"power": 58.0, "speed": 62.0, "defense": 62.0, "tactic": 55.0}
-	match _selected_id:
+	match inspect_id:
 		&"claude":
 			perk_text = "  /  开局护盾 ×1"
 			_stat_targets = {"power": 60.0, "speed": 62.0, "defense": 96.0, "tactic": 66.0}
@@ -761,26 +887,41 @@ func _apply_static_text() -> void:
 			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
 			perk_text = "  /  移速 %d" % start_speed
 			_stat_targets = {"power": 60.0, "speed": 96.0, "defense": 62.0, "tactic": 74.0}
+	var hint: Label = %HintLabel
+	if not _conflict_notice.is_empty():
+		hint.text = _conflict_notice
+		hint.add_theme_color_override("font_color", Color(0.78, 0.24, 0.18, 1.0))
+	else:
+		hint.add_theme_color_override("font_color", TEXT_MUTED)
 	if Session.is_sky_drop_mode():
 		detail.text = "阵营 4 人（全场 16 人）  /  每人 1 命  /  每波倒计时瞬隐现存 1/3 地板  /  无路按空格跨空跳跃"
-		var hint_sd: Label = %HintLabel
-		hint_sd.text = (
-			"★ 双人双阵营：1P 率 %s 阵营（WASD+空格）  vs  2P 率 %s 阵营（方向键+回车）！"
-			% [String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P")), String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))]
-			if Session.two_player_enabled
-			else "★ 阵亡接管：你操控的成员阵亡后，自动随机接管同形象存活队友；该阵营 4 人全灭才出局！"
-		)
+		if _conflict_notice.is_empty():
+			var p1_sd: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
+			var p2_sd: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
+			hint.text = (
+				"★ 1P %s vs 2P %s 阵营（1P: WASD+空格  |  2P: 方向键+回车）" % [p1_sd, p2_sd]
+				if _is_p2_shown()
+				else (
+					"★ 请先点击卡片确定 1P 阵营，再为 2P 挑选对手阵营！"
+					if Session.two_player_enabled
+					else "★ 阵亡接管：你操控的成员阵亡后，自动随机接管同形象存活队友；该阵营 4 人全灭才出局！"
+				)
+			)
 		return
 	if Session.is_boss_raid_mode():
 		detail.text = "Boss 突袭 · 3 命无友伤 / 爆炸范围 %d 格 / 靠近可瞬救队友%s" % [start_range, perk_text]
-		var hint_br: Label = %HintLabel
-		var p1_name: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
-		var p2_name: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
-		hint_br.text = (
-			"★ 1P %s + 2P %s + 2 AI 联手讨伐中央巨型 Boss！（1P: WASD+空格  |  2P: 方向键+回车）" % [p1_name, p2_name]
-			if Session.two_player_enabled
-			else "★ 4 人 PVE 突袭：用炸弹、踢弹合体与大招 [E] 削空中央 Boss 血条！"
-		)
+		if _conflict_notice.is_empty():
+			var p1_name: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
+			var p2_name: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
+			hint.text = (
+				"★ 1P %s + 2P %s 讨伐强化 Boss（地图页可自选 AI 数量）" % [p1_name, p2_name]
+				if _is_p2_shown()
+				else (
+					"★ 请先点击卡片确定 1P 英雄，随后为 2P 挑选搭档！"
+					if Session.two_player_enabled
+					else "★ 强化 Boss 突袭：用炸弹、踢弹与大招 [E] 破甲讨伐（地图页可自选 AI 数量）"
+				)
+			)
 		return
 	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆%s" % [
 		Constants.INITIAL_HEALTH,
@@ -789,16 +930,19 @@ func _apply_static_text() -> void:
 		int(Constants.TOKEN_FUSE_SECONDS),
 		perk_text,
 	]
-	var hint: Label = %HintLabel
-	var sel_info: Dictionary = CharacterCatalog.get_info(_selected_id)
-	var ult_name: String = String(sel_info.get("ultimate_name", "花园终极技"))
-	var ult_desc: String = String(sel_info.get("ultimate_desc", ""))
-	if Session.two_player_enabled:
-		var p1_n: String = String(sel_info.get("display_name", "1P"))
-		var p2_n: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
-		hint.text = "★ 1P %s vs 2P %s  ·  1P 终极技 [E]：%s  |  2P 终极技 [O] / 遥控 [P]" % [p1_n, p2_n, ult_name]
-	else:
-		hint.text = "★ 终极技 [E]：%s — %s" % [ult_name, ult_desc]
+	if _conflict_notice.is_empty():
+		var sel_info: Dictionary = CharacterCatalog.get_info(inspect_id)
+		var ult_name: String = String(sel_info.get("ultimate_name", "花园终极技"))
+		var ult_desc: String = String(sel_info.get("ultimate_desc", ""))
+		if Session.two_player_enabled:
+			var p1_n: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
+			var p2_n: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
+			if _is_p2_shown():
+				hint.text = "★ 1P %s vs 2P %s  ·  当前预览大招：%s（%s）" % [p1_n, p2_n, ult_name, ult_desc]
+			else:
+				hint.text = "★ 请先点击角色卡确定 1P，再挑选 2P · 1P 终极技 [E]：%s" % ult_name
+		else:
+			hint.text = "★ 终极技 [E]：%s — %s" % [ult_name, ult_desc]
 
 
 func _style_buttons() -> void:
@@ -821,7 +965,7 @@ func _style_buttons() -> void:
 	_back_button.add_theme_color_override("font_hover_color", CTA_BURGUNDY)
 	_back_button.add_theme_color_override("font_pressed_color", CTA_BURGUNDY)
 
-	_confirm_button.text = "选定阵营 · 选地图  →" if Session.is_sky_drop_mode() else "选择地图  →"
+	_update_confirm_button_text()
 	_confirm_button.add_theme_font_override("font", FONT_BOLD)
 	_confirm_button.add_theme_font_size_override("font_size", 22)
 	_confirm_button.add_theme_stylebox_override(
@@ -886,13 +1030,25 @@ func _on_card_gui_input(event: InputEvent, id: StringName) -> void:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
 			if Session.two_player_enabled:
-				if _active_slot == 2:
-					_select_p2_character(id)
-					_active_slot = 1
-				else:
+				if _active_slot == 1:
+					_conflict_notice = ""
+					_p1_confirmed = true
 					_select_character(id)
+					# 仅在 1P 选完后自然进入第 2 步选 2P，之后停留在 2P 绝不来回横跳！
 					_active_slot = 2
-				_refresh_two_player_bar()
+					if _selected_p2_id == _selected_id:
+						_selected_p2_id = _next_distinct_id(_selected_id)
+					_refresh_cards(false)
+				else:
+					if id == _selected_id:
+						var p1_n: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
+						_conflict_notice = "⚠ %s 已由 1P 选定，请为 2P 挑选其他伙伴（或点上方「1P」改选）" % p1_n
+						Audio.play_sfx(&"ui_hover")
+						_apply_static_text()
+					else:
+						_conflict_notice = ""
+						_p2_confirmed = true
+						_select_p2_character(id)
 			else:
 				if id == _selected_id and not _navigating:
 					Audio.play_sfx(&"ui_confirm")
@@ -906,11 +1062,13 @@ func _select_character(id: StringName) -> void:
 		return
 	if id == _selected_id:
 		Audio.play_sfx(&"ui_confirm")
+		_refresh_cards(false)
 		_play_character_pose(id)
 		return
-	if Session.two_player_enabled and id == _selected_p2_id:
-		_selected_p2_id = _selected_id
 	_selected_id = id
+	if Session.two_player_enabled and _selected_p2_id == _selected_id:
+		_selected_p2_id = _next_distinct_id(_selected_id)
+		_p2_confirmed = false
 	Audio.play_sfx(&"ui_confirm")
 	_refresh_cards(true)
 	_play_character_pose(id)
@@ -919,12 +1077,14 @@ func _select_character(id: StringName) -> void:
 func _select_p2_character(id: StringName) -> void:
 	if _navigating or not CharacterCatalog.is_valid(id):
 		return
+	_p2_confirmed = true
 	if id == _selected_p2_id:
 		Audio.play_sfx(&"ui_confirm")
+		_refresh_cards(false)
 		_play_character_pose(id)
 		return
 	if id == _selected_id:
-		_selected_id = _selected_p2_id
+		_selected_id = _next_distinct_id(id)
 	_selected_p2_id = id
 	Audio.play_sfx(&"ui_confirm")
 	_refresh_cards(true)
@@ -1070,6 +1230,16 @@ func _on_back_pressed() -> void:
 
 func _on_confirm_pressed() -> void:
 	if _navigating or not CharacterCatalog.is_valid(_selected_id):
+		return
+	if Session.two_player_enabled and _active_slot == 1 and not _p1_confirmed and not _p2_confirmed:
+		_p1_confirmed = true
+		_active_slot = 2
+		if _selected_p2_id == _selected_id:
+			_selected_p2_id = _next_distinct_id(_selected_id)
+		_conflict_notice = ""
+		Audio.play_sfx(&"ui_confirm")
+		_refresh_cards(true)
+		_play_character_pose(_selected_p2_id)
 		return
 	_navigating = true
 	Audio.play_sfx(&"ui_confirm")
