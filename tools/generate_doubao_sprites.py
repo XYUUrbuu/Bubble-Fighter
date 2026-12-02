@@ -8,55 +8,46 @@ import numpy as np
 from PIL import Image
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "art" / "characters" / "doubao"
+USER_REF = Path(r"C:\Users\俞波\.gemini\antigravity\brain\47cdf024-e950-41fa-ba94-2072f9a47f15\.user_uploaded\media_1796180758168_743f8dff.jpg")
 PORTRAIT_CANVAS = 1024
 SPRITE_CANVAS = 512
 PORTRAIT_SIZE = 256
 SPRITE_SIZE = 80
 
-# Warm anime storybook palette harmonized with GPT / Claude / Grok / DeepSeek
-INK = (58, 34, 44, 255)          # Crisp warm cocoa-plum ink
-INK_SOFT = (104, 64, 72, 255)    # Delicate interior detail lines
-SKIN_BASE = (255, 240, 228)
-SKIN_SHADE = (244, 206, 186)
-SKIN_HI = (255, 250, 245)
-BLUSH = (248, 146, 138)
+# Exact palette sampled & harmonized from user reference image (media_1796180758168_743f8dff.jpg)
+INK = (54, 34, 24, 255)             # Warm espresso-brown storybook outline
+INK_SOFT = (118, 76, 44, 255)       # Soft inner contour
 
-# Warm honey-caramel chestnut hair (rich anime gradient)
-HAIR_DEEP = (96, 54, 38)
-HAIR_DARK = (128, 74, 48)
-HAIR_BASE = (176, 110, 72)
-HAIR_LIGHT = (218, 152, 106)
-HAIR_HI = (255, 228, 192)
+# Iconic sunny Nailong-yellow skin & body
+YEL_DEEP = (206, 134, 18)
+YEL_SHADE = (234, 170, 26)
+YEL_BASE = (254, 210, 56)
+YEL_LIGHT = (255, 232, 114)
+YEL_HI = (255, 248, 182)
 
-# Fresh spring mint-jade & cream storybook palette
-MINT_DEEP = (34, 118, 86)
-MINT_DARK = (52, 154, 116)
-MINT_BASE = (92, 204, 158)
-MINT_LIGHT = (154, 238, 200)
-MINT_PALE = (216, 252, 235)
+# Plump cream-ivory oval belly patch
+BELLY_SHADE = (224, 206, 174)
+BELLY_BASE = (246, 234, 208)
+BELLY_HI = (255, 250, 238)
 
-SPROUT_DARK = (38, 146, 76)
-SPROUT_BASE = (78, 212, 120)
-SPROUT_HI = (176, 250, 192)
+# Glossy dark chocolate asymmetrical side-part bob hair
+HAIR_DEEP = (46, 29, 18)
+HAIR_DARK = (68, 44, 28)
+HAIR_BASE = (92, 62, 40)
+HAIR_LIGHT = (126, 88, 58)
+HAIR_HI = (176, 138, 102)
 
-CREAM_SHADE = (224, 216, 204)
-CREAM_MID = (244, 238, 228)
-CREAM_BASE = (255, 252, 245)
-CREAM_HI = (255, 255, 254)
+# Smooth dark-brown gradient dipped hands & feet
+PAW_DARK = (74, 52, 36)
+PAW_MID = (128, 92, 54)
 
-GOLD_DARK = (182, 124, 38)
-GOLD_BASE = (248, 198, 78)
-GOLD_HI = (255, 242, 178)
-
-SHOE_DARK = (66, 42, 38)
-SHOE_BASE = (102, 66, 56)
-SHOE_HI = (154, 108, 92)
-
-EYE_RIM = (22, 76, 56)
-EYE_TOP = (32, 118, 86)
-EYE_MID = (64, 186, 136)
-EYE_GLOW = (154, 250, 204)
-EYE_PUPIL = (18, 48, 40)
+# Expressive dark espresso eyes, warm coral blush & peach lips
+EYE_DARK = (38, 22, 16)
+EYE_IRIS = (74, 42, 28)
+EYE_GLOW = (132, 82, 52)
+BLUSH = (246, 142, 92)
+LIP_BASE = (244, 152, 52)
+LIP_SHADE = (206, 104, 34)
 
 
 def cubic_bezier(
@@ -107,7 +98,7 @@ def ellipse_poly(cx: float, cy: float, rx: float, ry: float, deg: float = 0.0, n
 
 
 class Painter:
-    """Coordinate-normalized 1024-space painter that renders cleanly at any resolution (1024 or 512)."""
+    """Fast ROI-accelerated 1024-space volumetric cel-painter."""
 
     def __init__(self, size: int) -> None:
         self.size = size
@@ -121,6 +112,15 @@ class Painter:
     def _w(self, w: float) -> int:
         return max(1, int(round(w * self.s)))
 
+    def _bbox(self, ip: np.ndarray, pad: int) -> tuple[int, int, int, int] | None:
+        x0 = max(0, int(ip[:, 0].min()) - pad)
+        y0 = max(0, int(ip[:, 1].min()) - pad)
+        x1 = min(self.size, int(ip[:, 0].max()) + pad + 1)
+        y1 = min(self.size, int(ip[:, 1].max()) + pad + 1)
+        if x1 <= x0 or y1 <= y0:
+            return None
+        return (x0, y0, x1, y1)
+
     def composite(self, src: np.ndarray, x0: int = 0, y0: int = 0) -> None:
         h, w = src.shape[:2]
         dst = self.buf[y0:y0 + h, x0:x0 + w]
@@ -132,15 +132,6 @@ class Painter:
         dst[:, :, :3] = np.clip(out_rgb, 0, 255).astype(np.uint8)
         dst[:, :, 3:4] = np.clip(out_a * 255.0, 0, 255).astype(np.uint8)
 
-    def _bbox(self, ip: np.ndarray, pad: int) -> tuple[int, int, int, int] | None:
-        x0 = max(0, int(ip[:, 0].min()) - pad)
-        y0 = max(0, int(ip[:, 1].min()) - pad)
-        x1 = min(self.size, int(ip[:, 0].max()) + pad + 1)
-        y1 = min(self.size, int(ip[:, 1].max()) + pad + 1)
-        if x1 <= x0 or y1 <= y0:
-            return None
-        return (x0, y0, x1, y1)
-
     def fill_poly(
         self,
         pts: list[tuple[float, float]],
@@ -149,8 +140,7 @@ class Painter:
         ow: float = 0.0,
     ) -> None:
         ip = self._ipts(pts)
-        pad = self._w(ow) + 4
-        bb = self._bbox(ip, pad)
+        bb = self._bbox(ip, self._w(ow) + 4)
         if bb is None:
             return
         x0, y0, x1, y1 = bb
@@ -181,21 +171,24 @@ class Painter:
         cv2.polylines(layer, [loc], closed, color, wpx, lineType=cv2.LINE_AA)
         self.composite(layer, x0, y0)
 
-    def cel(
+    def soft_shaded(
         self,
         pts: list[tuple[float, float]],
         base: tuple[int, int, int],
         shade: tuple[int, int, int],
         hi: tuple[int, int, int] | None = None,
         outline: tuple[int, int, int, int] | None = INK,
-        ow: float = 7.5,
-        shade_off: tuple[float, float] = (0.0, 22.0),
-        hi_off: tuple[float, float] = (-14.0, -18.0),
-        hi_alpha: int = 135,
-        grad: bool = True,
+        ow: float = 6.5,
+        light_pos: tuple[float, float] = (0.45, 0.28),
+        hi_strength: float = 0.45,
+        rim_strength: float = 0.55,
+        grad_end_col: tuple[int, int, int] | None = None,
+        grad_end_pt: tuple[float, float] | None = None,
+        grad_radius: float = 90.0,
     ) -> None:
+        """Draws a plush 3D-toy-like volumetric shaded shape with optional dipped gradient (for brown hands/feet!)."""
         ip = self._ipts(pts)
-        pad = max(self._w(ow), int(abs(shade_off[0]) * self.s), int(abs(shade_off[1]) * self.s)) + 6
+        pad = self._w(ow) + 6
         bb = self._bbox(ip, pad)
         if bb is None:
             return
@@ -209,62 +202,56 @@ class Painter:
             return
         my0, my1 = int(ys.min()), int(ys.max())
         mx0, mx1 = int(xs.min()), int(xs.max())
+        bw = max(mx1 - mx0, 1)
         bh = max(my1 - my0, 1)
 
+        # Normalized 2D radial lighting inside bbox (gives plush vinyl 3D roundness matching the reference!)
+        gy, gx = np.mgrid[0:lh, 0:lw].astype(np.float32)
+        nx = (gx - (mx0 + bw * light_pos[0])) / (bw * 0.62)
+        ny = (gy - (my0 + bh * light_pos[1])) / (bh * 0.62)
+        dist = np.sqrt(nx * nx + ny * ny)
+
+        shade_t = np.clip((dist - 0.52) / 0.78, 0.0, 1.0) ** 1.35 * rim_strength
+        b_c = np.array(base, dtype=np.float32)
+        sh_c = np.array(shade, dtype=np.float32)
+        rgb = b_c[None, None, :] * (1.0 - shade_t[:, :, None]) + sh_c[None, None, :] * shade_t[:, :, None]
+
+        if hi is not None and hi_strength > 0.0:
+            hi_t = np.clip(1.0 - dist / 0.78, 0.0, 1.0) ** 2.2 * hi_strength
+            hi_c = np.array(hi, dtype=np.float32)
+            rgb = rgb * (1.0 - hi_t[:, :, None]) + hi_c[None, None, :] * hi_t[:, :, None]
+
+        # Optional smooth brown-dipped gradient at extremity (for hands & feet matching reference!)
+        if grad_end_col is not None and grad_end_pt is not None:
+            px = grad_end_pt[0] * self.s - x0
+            py = grad_end_pt[1] * self.s - y0
+            rad_px = max(grad_radius * self.s, 4.0)
+            pd = np.sqrt((gx - px) ** 2 + (gy - py) ** 2)
+            pt = np.clip(1.0 - pd / rad_px, 0.0, 1.0) ** 1.25
+            gc = np.array(grad_end_col, dtype=np.float32)
+            rgb = rgb * (1.0 - pt[:, :, None]) + gc[None, None, :] * pt[:, :, None]
+
         layer = np.zeros((lh, lw, 4), dtype=np.uint8)
-        if grad:
-            t = np.linspace(0.0, 1.0, bh + 1, dtype=np.float32)[:, None]
-            mix = np.clip((t - 0.45) / 0.55, 0.0, 1.0) ** 1.3
-            b_c = np.array(base, dtype=np.float32)
-            sh_c = np.array(shade, dtype=np.float32)
-            row = b_c[None, :] * (1.0 - mix) + sh_c[None, :] * mix
-            layer[my0:my1 + 1, mx0:mx1 + 1, :3] = np.clip(row[:, None, :], 0, 255).astype(np.uint8)
-        else:
-            layer[my0:my1 + 1, mx0:mx1 + 1, :3] = np.array(base, dtype=np.uint8)
+        layer[:, :, :3] = np.clip(rgb, 0, 255).astype(np.uint8)
         layer[:, :, 3] = mask
-
-        if shade_off != (0.0, 0.0):
-            sx, sy = shade_off
-            sh_loc = self._ipts([(x - sx, y - sy) for x, y in pts]) - np.array([x0, y0], dtype=np.int32)
-            lit = np.zeros((lh, lw), dtype=np.uint8)
-            cv2.fillPoly(lit, [sh_loc], 255, lineType=cv2.LINE_AA)
-            rim = cv2.subtract(mask, lit)
-            rf = (rim.astype(np.float32) * (1.0 / 255.0)) * 0.65
-            sh_arr = np.array(shade, dtype=np.float32)
-            layer[:, :, :3] = np.clip(
-                layer[:, :, :3].astype(np.float32) * (1.0 - rf[:, :, None]) + sh_arr[None, None, :] * rf[:, :, None],
-                0,
-                255,
-            ).astype(np.uint8)
-
-        if hi is not None and hi_alpha > 0:
-            hx, hy = hi_off[0] * self.s, hi_off[1] * self.s
-            hi_l = np.zeros((lh, lw, 4), dtype=np.uint8)
-            cx = int((mx0 + mx1) * 0.5 + hx)
-            cy = int(my0 + bh * 0.26 + hy * 0.32)
-            rx = max(int((mx1 - mx0) * 0.27), 3)
-            ry = max(int(bh * 0.13), 3)
-            cv2.ellipse(hi_l, (cx, cy), (rx, ry), -10, 0, 360, (*hi, hi_alpha), -1, lineType=cv2.LINE_AA)
-            hi_l[:, :, 3] = np.minimum(hi_l[:, :, 3], mask)
-            sa = hi_l[:, :, 3:4].astype(np.float32) * (1.0 / 255.0)
-            layer[:, :, :3] = np.clip(
-                hi_l[:, :, :3].astype(np.float32) * sa + layer[:, :, :3].astype(np.float32) * (1.0 - sa),
-                0,
-                255,
-            ).astype(np.uint8)
-
         self.composite(layer, x0, y0)
         if outline is not None and ow > 0:
             self.stroke(pts, outline, width=ow, closed=True)
 
-    def blur_ellipse(self, cx: float, cy: float, rx: float, ry: float, color: tuple[int, int, int, int], ksize: int = 25) -> None:
-        layer = np.zeros_like(self.buf)
-        cv2.ellipse(layer, (int(cx * self.s), int(cy * self.s)), (max(int(rx * self.s), 2), max(int(ry * self.s), 2)), 0, 0, 360, color, -1, lineType=cv2.LINE_AA)
+    def blur_ellipse(self, cx: float, cy: float, rx: float, ry: float, color: tuple[int, int, int, int], ksize: int = 27) -> None:
+        rad = max(int(max(rx, ry) * self.s) + int(ksize * self.s) + 4, 8)
+        icx, icy = int(cx * self.s), int(cy * self.s)
+        x0, y0 = max(0, icx - rad), max(0, icy - rad)
+        x1, y1 = min(self.size, icx + rad), min(self.size, icy + rad)
+        if x1 <= x0 or y1 <= y0:
+            return
+        layer = np.zeros((y1 - y0, x1 - x0, 4), dtype=np.uint8)
+        cv2.ellipse(layer, (icx - x0, icy - y0), (max(int(rx * self.s), 2), max(int(ry * self.s), 2)), 0, 0, 360, color, -1, lineType=cv2.LINE_AA)
         k = max(3, int(round(ksize * self.s)) | 1)
-        layer = cv2.GaussianBlur(layer, (k, k), k * 0.3)
-        self.composite(layer)
+        layer = cv2.GaussianBlur(layer, (k, k), k * 0.32)
+        self.composite(layer, x0, y0)
 
-    def to_image(self, outer_px: float = 3.5) -> Image.Image:
+    def to_image(self, outer_px: float = 3.2) -> Image.Image:
         arr = self.buf
         if outer_px > 0:
             rad = max(1, int(round(outer_px * self.s)))
@@ -290,289 +277,132 @@ class Painter:
         return Image.fromarray(arr, mode="RGBA")
 
 
-def draw_bow(p: Painter, cx: float, cy: float, scale: float = 1.0, deg: float = 0.0, ow: float = 6.5, gold_center: bool = False) -> None:
-    def q(dx: float, dy: float) -> tuple[float, float]:
-        return rot_pt((cx + dx * scale, cy + dy * scale), (cx, cy), deg)
-
-    # Flowing ribbon tails
-    for side in (-1, 1):
-        tail = [
-            q(side * 6, 8),
-            q(side * 54, 72),
-            q(side * 36, 98),
-            q(side * 22, 80),
-            q(side * 12, 94),
-            q(side * 2, 18),
-        ]
-        p.cel(tail, MINT_BASE, MINT_DARK, MINT_PALE, INK, ow, (0, 10), (0, -8), 110)
-
-    # Plump bow loops with soft inner fold
-    for side in (-1, 1):
-        loop = sample_bezier_chain([
-            (q(0, 0), q(side * 26, -38), q(side * 76, -34), q(side * 74, 4)),
-            (q(side * 74, 4), q(side * 70, 36), q(side * 26, 36), q(0, 4)),
-        ], 14)
-        p.cel(loop, MINT_LIGHT, MINT_BASE, MINT_PALE, INK, ow, (0, 12), (-6 * side, -8), 155)
-        p.stroke([q(side * 14, 2), q(side * 44, 0)], (*MINT_DEEP, 210), max(ow * 0.45, 3.0))
-
-    # Knot or golden pearl gem
-    knot = ellipse_poly(cx, cy + 2 * scale, 18 * scale, 16 * scale, deg, 24)
-    if gold_center:
-        p.cel(knot, GOLD_BASE, GOLD_DARK, GOLD_HI, INK, ow, (0, 6), (-4, -4), 190)
-    else:
-        p.cel(knot, MINT_LIGHT, MINT_DARK, CREAM_HI, INK, ow, (0, 6), (-4, -4), 165)
-
-
-def draw_bun_accessory(p: Painter, cx: float, cy: float, side: int, scale: float = 1.0, ow: float = 6.5) -> None:
-    """Frilly cream-lace bun cover wrap + golden bead band + mint silk bow in FRONT of hair crown!"""
-    deg = side * 34.0
-    def q(dx: float, dy: float) -> tuple[float, float]:
-        return rot_pt((cx + dx * scale, cy + dy * scale), (cx, cy), deg)
-
-    # Scalloped cream lace collar hugging the base of the bun (breaks bear-ear silhouette completely!)
-    lace_pts: list[tuple[float, float]] = [q(-78, 12)]
-    for i in range(5):
-        x0 = -78.0 + 31.2 * i
-        x1 = x0 + 31.2
-        lace_pts.extend(cubic_bezier(q(x0, 10), q(x0 + 4, -22), q(x1 - 4, -22), q(x1, 10), 6)[1:])
-    lace_pts.extend(cubic_bezier(q(78, 10), q(44, 34), q(-44, 34), q(-78, 12), 10)[1:])
-    p.cel(lace_pts, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 8), (0, -6), 140)
-
-    # Mint silk wrap band across the base of the bun
-    band = sample_bezier_chain([
-        (q(-74, 8), q(-24, 28), q(24, 28), q(74, 8)),
-        (q(74, 8), q(80, 26), q(66, 36), q(56, 38)),
-        (q(56, 38), q(18, 52), q(-18, 52), q(-56, 38)),
-        (q(-56, 38), q(-66, 36), q(-80, 26), q(-74, 8)),
-    ], 10)
-    p.cel(band, MINT_BASE, MINT_DARK, MINT_LIGHT, INK, ow, (0, 8), (0, -4), 140)
-
-    # Lush mint silk bow perched right on the outer-front of the bun!
-    bx, by = q(side * 28, 22)
-    draw_bow(p, bx, by, scale=0.72 * scale, deg=deg + side * 8.0, ow=ow, gold_center=True)
-
-
-def draw_sprout_crown(p: Painter, cx: float, cy: float, scale: float = 1.0, sway: float = 0.0, ow: float = 7.0) -> None:
-    """Signature adorable emerald twin-leaf bean sprout + tiny cream blossom bud on top!"""
-    def q(dx: float, dy: float) -> tuple[float, float]:
-        return rot_pt((cx + dx * scale, cy + dy * scale), (cx, cy), sway)
-
-    stem = cubic_bezier(q(0, 16), q(-4, -14), q(-2, -40), q(2, -56), 14)
-    p.stroke(stem, INK, (ow + 8.0) * scale)
-    p.stroke(stem, (*SPROUT_BASE, 255), max(ow - 1.0, 4.0) * scale)
-
-    # Left juicy heart leaf
-    l_leaf = sample_bezier_chain([
-        (q(0, -52), q(-24, -102), q(-100, -104), q(-112, -62)),
-        (q(-112, -62), q(-98, -22), q(-34, -18), q(0, -44)),
-    ], 14)
-    p.cel(l_leaf, SPROUT_BASE, SPROUT_DARK, SPROUT_HI, INK, ow, (0, 12), (-14, -12), 185)
-    p.stroke(cubic_bezier(q(-10, -48), q(-42, -62), q(-70, -66), q(-90, -60), 10), (*SPROUT_DARK, 210), max(ow * 0.45, 3.0))
-
-    # Right jaunty leaf
-    r_leaf = sample_bezier_chain([
-        (q(2, -52), q(24, -102), q(96, -112), q(106, -70)),
-        (q(106, -70), q(94, -30), q(32, -22), q(2, -44)),
-    ], 14)
-    p.cel(r_leaf, SPROUT_BASE, SPROUT_DARK, SPROUT_HI, INK, ow, (0, 12), (10, -12), 185)
-    p.stroke(cubic_bezier(q(10, -48), q(40, -66), q(66, -72), q(84, -68), 10), (*SPROUT_DARK, 210), max(ow * 0.45, 3.0))
-
-    # Tiny glowing golden-cream blossom pearl right between the sprout leaves
-    bud = ellipse_poly(q(1, -50)[0], q(1, -50)[1], 14 * scale, 14 * scale, 0, 18)
-    p.cel(bud, GOLD_BASE, GOLD_DARK, GOLD_HI, INK, max(ow - 2.0, 4.0), (0, 4), (-3, -3), 200)
-
-
-def draw_doubao_mascot(p: Painter, cx: float, cy: float, scale: float = 1.0, tilt: float = 0.0, ow: float = 6.0) -> None:
-    """Super cute smiling steamed bean-bun mascot charm (小豆包) with blush and leaf."""
-    def q(dx: float, dy: float) -> tuple[float, float]:
-        return rot_pt((cx + dx * scale, cy + dy * scale), (cx, cy), tilt)
-
-    bun = sample_bezier_chain([
-        (q(0, -40), q(32, -40), q(52, -12), q(50, 14)),
-        (q(50, 14), q(48, 38), q(24, 44), q(0, 44)),
-        (q(0, 44), q(-24, 44), q(-48, 38), q(-50, 14)),
-        (q(-50, 14), q(-52, -12), q(-32, -40), q(0, -40)),
-    ], 12)
-    p.cel(bun, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 10), (-10, -10), 180)
-    # Tiny pinched top bun fold
-    p.stroke(cubic_bezier(q(-12, -32), q(0, -24), q(10, -28), q(16, -34), 8), (*CREAM_SHADE, 220), max(ow * 0.5, 2.5))
-    # Tiny emerald sprout leaf
-    leaf = sample_bezier_chain([
-        (q(0, -38), q(12, -62), q(34, -58), q(28, -42)),
-        (q(28, -42), q(18, -32), q(6, -32), q(0, -38)),
-    ], 10)
-    p.cel(leaf, SPROUT_BASE, SPROUT_DARK, SPROUT_HI, INK, max(ow - 2.0, 3.5), (0, 4), (0, -4), 160)
-    # Kawaii face
-    for sx in (-16, 16):
-        ex, ey = q(sx, 2)
-        p.fill_poly(ellipse_poly(ex, ey, 5.2 * scale, 5.8 * scale, tilt, 14), INK)
-        bx, by = q(sx * 1.42, 12)
-        p.fill_poly(ellipse_poly(bx, by, 8.5 * scale, 4.5 * scale, tilt, 14), (*BLUSH, 170))
-    p.stroke(cubic_bezier(q(-8, 10), q(-4, 18), q(4, 18), q(8, 10), 10), INK, max(ow * 0.65, 3.0))
-
-
-def draw_anime_eye(
+def draw_doubao_eye(
     p: Painter,
     cx: float,
     cy: float,
     rx: float = 52.0,
-    ry: float = 47.0,
+    ry: float = 46.0,
     is_left: bool = True,
     mode: str = "open",
-    ow: float = 7.5,
+    ow: float = 7.0,
 ) -> None:
+    """Signature glossy dark-espresso eyes with crisp winged lashes matching the reference photo!"""
     side = -1 if is_left else 1
     if mode == "laugh":
         arc = cubic_bezier(
             (cx - rx * 0.90, cy + ry * 0.14),
-            (cx - rx * 0.42, cy - ry * 0.58),
-            (cx + rx * 0.42, cy - ry * 0.58),
+            (cx - rx * 0.42, cy - ry * 0.56),
+            (cx + rx * 0.42, cy - ry * 0.56),
             (cx + rx * 0.90, cy + ry * 0.14),
-            18,
+            16,
         )
-        p.stroke(arc, INK, ow + 6.5)
-        p.stroke([arc[-1] if not is_left else arc[0], (cx + side * rx * 1.10, cy - ry * 0.08)], INK, ow + 1.0)
+        p.stroke(arc, INK, ow + 6.0)
+        p.stroke([arc[-1] if not is_left else arc[0], (cx + side * rx * 1.12, cy - ry * 0.08)], INK, ow + 1.0)
         return
 
     if mode == "soft_closed":
         arc = cubic_bezier(
-            (cx - rx * 0.94, cy - ry * 0.08),
+            (cx - rx * 0.92, cy - ry * 0.06),
             (cx - rx * 0.40, cy + ry * 0.34),
             (cx + rx * 0.40, cy + ry * 0.34),
-            (cx + rx * 0.94, cy - ry * 0.08),
-            18,
+            (cx + rx * 0.92, cy - ry * 0.06),
+            16,
         )
-        p.stroke(arc, INK, ow + 5.5)
-        p.stroke([arc[-1] if not is_left else arc[0], (cx + side * rx * 1.12, cy - ry * 0.24)], INK, ow)
+        p.stroke(arc, INK, ow + 5.0)
+        p.stroke([arc[-1] if not is_left else arc[0], (cx + side * rx * 1.12, cy - ry * 0.22)], INK, ow)
         return
 
-    h = p.size
     s = p.s
-    layer = np.zeros((h, h, 4), dtype=np.uint8)
+    rad = int(max(rx, ry) * s * 1.45) + 6
     icx, icy = int(cx * s), int(cy * s)
+    x0, y0 = max(0, icx - rad), max(0, icy - rad)
+    x1, y1 = min(p.size, icx + rad), min(p.size, icy + rad)
+    lh, lw = y1 - y0, x1 - x0
+    lcx, lcy = icx - x0, icy - y0
     irx, iry = max(int(rx * s), 3), max(int(ry * s), 3)
 
-    # Sclera & soft upper eyelid shadow
-    cv2.ellipse(layer, (icx, icy), (int(irx * 1.04), int(iry * 0.94)), 0, 0, 360, (255, 253, 250, 255), -1, lineType=cv2.LINE_AA)
-    cv2.ellipse(layer, (icx, icy - int(iry * 0.36)), (int(irx * 1.02), int(iry * 0.54)), 0, 0, 360, (234, 222, 228, 255), -1, lineType=cv2.LINE_AA)
-    sclera = np.zeros((h, h), dtype=np.uint8)
-    cv2.ellipse(sclera, (icx, icy), (int(irx * 1.04), int(iry * 0.93)), 0, 0, 360, 255, -1, lineType=cv2.LINE_AA)
+    layer = np.zeros((lh, lw, 4), dtype=np.uint8)
+    # Bright crisp sclera with gentle warm top lid shadow
+    cv2.ellipse(layer, (lcx, lcy), (int(irx * 1.04), int(iry * 0.92)), 0, 0, 360, (255, 253, 250, 255), -1, lineType=cv2.LINE_AA)
+    cv2.ellipse(layer, (lcx, lcy - int(iry * 0.38)), (int(irx * 1.02), int(iry * 0.52)), 0, 0, 360, (236, 224, 214, 255), -1, lineType=cv2.LINE_AA)
+    sclera = np.zeros((lh, lw), dtype=np.uint8)
+    cv2.ellipse(sclera, (lcx, lcy), (int(irx * 1.04), int(iry * 0.91)), 0, 0, 360, 255, -1, lineType=cv2.LINE_AA)
 
-    # Jewel emerald-jade iris (slightly taller oval nestled inside almond eye)
-    erx, ery = max(int(irx * 0.76), 2), max(int(iry * 0.88), 2)
-    ecy = icy + int(iry * 0.06)
-    cv2.ellipse(layer, (icx, ecy), (erx, ery), 0, 0, 360, (*EYE_RIM, 255), -1, lineType=cv2.LINE_AA)
-    cv2.ellipse(layer, (icx, ecy + 1), (int(erx * 0.88), int(ery * 0.88)), 0, 0, 360, (*EYE_MID, 255), -1, lineType=cv2.LINE_AA)
-    cv2.ellipse(layer, (icx, ecy - int(ery * 0.28)), (int(erx * 0.86), int(ery * 0.60)), 0, 0, 360, (*EYE_TOP, 255), -1, lineType=cv2.LINE_AA)
-    cv2.ellipse(layer, (icx, ecy + int(ery * 0.42)), (int(erx * 0.72), int(ery * 0.44)), 0, 0, 360, (*EYE_GLOW, 255), -1, lineType=cv2.LINE_AA)
-    cv2.ellipse(layer, (icx, ecy + 1), (int(erx * 0.42), int(ery * 0.46)), 0, 0, 360, (*EYE_PUPIL, 255), -1, lineType=cv2.LINE_AA)
-    # Warm golden-mint lower glint crescent
-    cv2.ellipse(layer, (icx, ecy + int(ery * 0.50)), (int(erx * 0.48), int(ery * 0.20)), 0, 0, 360, (238, 255, 224, 235), -1, lineType=cv2.LINE_AA)
+    # Big glossy dark espresso-brown round iris (matching the iconic reference eyes!)
+    erx, ery = max(int(irx * 0.74), 2), max(int(iry * 0.86), 2)
+    ecy = lcy + int(iry * 0.04)
+    cv2.ellipse(layer, (lcx, ecy), (erx, ery), 0, 0, 360, (*EYE_DARK, 255), -1, lineType=cv2.LINE_AA)
+    cv2.ellipse(layer, (lcx, ecy + int(ery * 0.06)), (int(erx * 0.84), int(ery * 0.84)), 0, 0, 360, (*EYE_IRIS, 255), -1, lineType=cv2.LINE_AA)
+    cv2.ellipse(layer, (lcx, ecy + int(ery * 0.38)), (int(erx * 0.64), int(ery * 0.38)), 0, 0, 360, (*EYE_GLOW, 225), -1, lineType=cv2.LINE_AA)
+    cv2.ellipse(layer, (lcx, ecy), (int(erx * 0.52), int(ery * 0.54)), 0, 0, 360, (24, 14, 10, 255), -1, lineType=cv2.LINE_AA)
 
-    # Crisp twin anime white catchlights!
-    cv2.ellipse(layer, (icx - int(erx * 0.36), ecy - int(ery * 0.34)), (max(int(erx * 0.30), 2), max(int(ery * 0.27), 2)), -18, 0, 360, (255, 255, 255, 255), -1, lineType=cv2.LINE_AA)
-    cv2.circle(layer, (icx + int(erx * 0.34), ecy + int(ery * 0.30)), max(int(erx * 0.14), 1), (255, 255, 255, 245), -1, lineType=cv2.LINE_AA)
+    # Iconic crisp white specular highlights (large top-left & small bottom-right!)
+    cv2.circle(layer, (lcx - int(erx * 0.34), ecy - int(ery * 0.32)), max(int(erx * 0.28), 2), (255, 255, 255, 255), -1, lineType=cv2.LINE_AA)
+    cv2.circle(layer, (lcx + int(erx * 0.34), ecy + int(ery * 0.34)), max(int(erx * 0.13), 1), (255, 255, 255, 235), -1, lineType=cv2.LINE_AA)
 
     if mode == "teary":
-        cv2.ellipse(layer, (icx, icy + int(iry * 0.66)), (int(irx * 0.90), int(iry * 0.38)), 0, 0, 360, (188, 236, 255, 220), -1, lineType=cv2.LINE_AA)
-        cv2.circle(layer, (icx + int(side * irx * 0.38), icy + int(iry * 0.60)), max(int(irx * 0.17), 2), (255, 255, 255, 240), -1, lineType=cv2.LINE_AA)
+        cv2.ellipse(layer, (lcx, lcy + int(iry * 0.66)), (int(irx * 0.90), int(iry * 0.38)), 0, 0, 360, (186, 236, 255, 225), -1, lineType=cv2.LINE_AA)
+        cv2.circle(layer, (lcx + int(side * irx * 0.36), lcy + int(iry * 0.60)), max(int(irx * 0.17), 2), (255, 255, 255, 240), -1, lineType=cv2.LINE_AA)
 
     layer[:, :, 3] = np.minimum(layer[:, :, 3], sclera)
-    p.composite(layer)
+    p.composite(layer, x0, y0)
 
-    # Expressive tapered arched anime upper lash + winged flick + soft crease
+    # Thick arched dark upper lash with crisp upturned outer eyeliner wing (exact reference match!)
     upper = sample_bezier_chain([
         ((cx - rx * 1.08, cy - ry * 0.10), (cx - rx * 0.60, cy - ry * 1.12), (cx + rx * 0.60, cy - ry * 1.12), (cx + rx * 1.08, cy - ry * 0.10)),
-        ((cx + rx * 1.08, cy - ry * 0.10), (cx + rx * 0.56, cy - ry * 0.66), (cx - rx * 0.56, cy - ry * 0.66), (cx - rx * 1.08, cy - ry * 0.10)),
+        ((cx + rx * 1.08, cy - ry * 0.10), (cx + rx * 0.56, cy - ry * 0.64), (cx - rx * 0.56, cy - ry * 0.64), (cx - rx * 1.08, cy - ry * 0.10)),
     ], 14)
     p.fill_poly(upper, INK)
-    flick = [
-        (cx + side * rx * 0.92, cy - ry * 0.24),
-        (cx + side * rx * 1.26, cy - ry * 0.44),
+    wing = [
+        (cx + side * rx * 0.90, cy - ry * 0.24),
+        (cx + side * rx * 1.32, cy - ry * 0.44),
         (cx + side * rx * 1.04, cy - ry * 0.02),
     ]
-    p.fill_poly(flick, INK)
-    # Delicate double-eyelid crease line above eye
-    crease = cubic_bezier((cx - rx * 0.64, cy - ry * 1.02), (cx - rx * 0.18, cy - ry * 1.24), (cx + rx * 0.18, cy - ry * 1.24), (cx + rx * 0.64, cy - ry * 1.02), 10)
-    p.stroke(crease, (*INK_SOFT[:3], 160), max(ow * 0.38, 2.5))
-    # Subtle lower rim
-    lower = cubic_bezier((cx - rx * 0.62, cy + ry * 0.90), (cx - rx * 0.18, cy + ry * 1.02), (cx + rx * 0.18, cy + ry * 1.02), (cx + rx * 0.62, cy + ry * 0.90), 10)
-    p.stroke(lower, (*INK_SOFT[:3], 200), max(ow * 0.46, 3.0))
-
-
-def draw_blush(p: Painter, cx: float, cy: float, rx: float = 44.0, ry: float = 19.0, strong: bool = False) -> None:
-    p.blur_ellipse(cx, cy, rx, ry, (*BLUSH, 155 if strong else 112), ksize=29)
-    col = (232, 112, 112, 195 if strong else 145)
-    for k in (-1, 0, 1):
-        ox = cx + k * (rx * 0.32)
-        p.stroke([(ox + 4, cy - 8), (ox - 5, cy + 8)], col, 3.2)
+    p.fill_poly(wing, INK)
+    # Soft warm lower lid curve
+    lower = cubic_bezier((cx - rx * 0.56, cy + ry * 0.92), (cx - rx * 0.16, cy + ry * 1.02), (cx + rx * 0.16, cy + ry * 1.02), (cx + rx * 0.56, cy + ry * 0.92), 10)
+    p.stroke(lower, (*INK_SOFT[:3], 180), max(ow * 0.42, 2.5))
 
 
 def draw_fx(p: Painter, mode: str) -> None:
     if mode == "victory":
         stars = [
-            (136, 206, 26, MINT_LIGHT), (104, 336, 17, GOLD_BASE), (138, 630, 22, GOLD_BASE), (110, 745, 16, MINT_LIGHT),
-            (888, 204, 26, GOLD_BASE), (918, 332, 17, MINT_LIGHT), (886, 615, 22, MINT_LIGHT), (916, 735, 16, GOLD_BASE),
+            (156, 206, 26, YEL_LIGHT), (118, 344, 18, (255, 194, 72)), (152, 620, 22, (255, 194, 72)), (120, 740, 16, YEL_LIGHT),
+            (868, 204, 26, (255, 194, 72)), (906, 338, 18, YEL_LIGHT), (874, 608, 22, YEL_LIGHT), (904, 730, 16, (255, 194, 72)),
         ]
         for sx, sy, r, col in stars:
             pts = [
-                (sx, sy - r), (sx + r * 0.27, sy - r * 0.27),
-                (sx + r, sy), (sx + r * 0.27, sy + r * 0.27),
-                (sx, sy + r), (sx - r * 0.27, sy + r * 0.27),
-                (sx - r, sy), (sx - r * 0.27, sy - r * 0.27),
+                (sx, sy - r), (sx + r * 0.28, sy - r * 0.28),
+                (sx + r, sy), (sx + r * 0.28, sy + r * 0.28),
+                (sx, sy + r), (sx - r * 0.28, sy + r * 0.28),
+                (sx - r, sy), (sx - r * 0.28, sy - r * 0.28),
             ]
-            p.fill_poly(pts, (*col, 255), (*MINT_DARK, 220) if col == MINT_LIGHT else (*GOLD_DARK, 220), 3.2)
+            p.fill_poly(pts, (*col, 255), (*YEL_DEEP, 220), 3.5)
         for side in (-1, 1):
-            cx = 512 + side * 412
-            cy = 442
-            p.stroke(cubic_bezier((cx, cy - 50), (cx + side * 24, cy - 12), (cx + side * 24, cy + 16), (cx, cy + 48), 12), (*MINT_BASE, 235), 7.5)
-            p.stroke(cubic_bezier((cx + side * 24, cy - 34), (cx + side * 42, cy - 4), (cx + side * 42, cy + 12), (cx + side * 24, cy + 34), 12), (*GOLD_BASE, 235), 6.5)
+            cx = 512 + side * 392
+            cy = 446
+            p.stroke(cubic_bezier((cx, cy - 48), (cx + side * 24, cy - 12), (cx + side * 24, cy + 16), (cx, cy + 46), 12), (*YEL_SHADE, 235), 7.5)
+            p.stroke(cubic_bezier((cx + side * 22, cy - 32), (cx + side * 40, cy - 4), (cx + side * 40, cy + 12), (cx + side * 22, cy + 32), 12), (*BLUSH, 235), 6.5)
     elif mode == "defeat":
         drop = sample_bezier_chain([
-            ((352, 240), (372, 278), (382, 306), (352, 316)),
-            ((352, 316), (322, 306), (332, 278), (352, 240)),
+            ((368, 232), (388, 270), (398, 298), (368, 308)),
+            ((368, 308), (338, 298), (348, 270), (368, 232)),
         ], 12)
-        p.cel(drop, (148, 224, 255), (84, 174, 228), (244, 252, 255), INK, 6.0, (0, 6), (-4, -6), 200)
+        p.soft_shaded(drop, (148, 224, 255), (84, 174, 228), (244, 252, 255), INK, 5.5)
         sp_pts: list[tuple[float, float]] = []
         for i in range(44):
             t = i / 43.0
             ang = t * math.tau * 2.15 + 0.4
             rad = 6.0 + t * 48.0
-            sp_pts.append((868 + math.cos(ang) * rad, 184 + math.sin(ang) * rad))
+            sp_pts.append((854 + math.cos(ang) * rad, 196 + math.sin(ang) * rad))
         p.stroke(sp_pts, (124, 146, 176, 235), 9.0)
         puff = sample_bezier_chain([
-            ((864, 496), (892, 466), (944, 474), (942, 506)),
-            ((942, 506), (956, 538), (912, 558), (882, 538)),
-            ((882, 538), (854, 540), (846, 508), (864, 496)),
+            ((848, 496), (876, 466), (928, 474), (926, 506)),
+            ((926, 506), (940, 538), (896, 558), (866, 538)),
+            ((866, 538), (838, 540), (830, 508), (848, 496)),
         ], 12)
-        p.cel(puff, (248, 246, 252), (222, 218, 232), (255, 255, 255), (156, 142, 162, 230), 5.5, (0, 6), (-4, -6), 150)
-
-
-def draw_wavy_back_hair(p: Painter, cx: float, hy: float, sway: float, ow: float) -> None:
-    """Lush, flowing multi-curl anime back hair flaring playfully behind shoulders (matches Claude/DeepSeek!)."""
-    pts = sample_bezier_chain([
-        ((cx, hy - 208), (cx + 150, hy - 204), (cx + 252, hy - 102), (cx + 266, hy + 28)),
-        # Right upper outward curl tip
-        ((cx + 266, hy + 28), (cx + 318, hy + 72), (cx + 356, hy + 132), (cx + 364 + sway, hy + 178)),
-        ((cx + 364 + sway, hy + 178), (cx + 324 + sway, hy + 184), (cx + 294, hy + 158), (cx + 280, hy + 134)),
-        # Right lower fluffy wavy lock
-        ((cx + 280, hy + 134), (cx + 332, hy + 206), (cx + 332 + sway, hy + 290), (cx + 268 + sway, hy + 324)),
-        ((cx + 268 + sway, hy + 324), (cx + 216, hy + 338), (cx + 178, hy + 306), (cx + 158, hy + 270)),
-        # Bottom center wave
-        ((cx + 158, hy + 270), (cx + 78, hy + 296), (cx - 78, hy + 296), (cx - 158, hy + 270)),
-        # Left lower fluffy wavy lock
-        ((cx - 158, hy + 270), (cx - 178, hy + 306), (cx - 216, hy + 338), (cx - 268 + sway, hy + 324)),
-        ((cx - 268 + sway, hy + 324), (cx - 332 + sway, hy + 290), (cx - 332, hy + 206), (cx - 280, hy + 134)),
-        # Left upper outward curl tip
-        ((cx - 280, hy + 134), (cx - 294, hy + 158), (cx - 324 + sway, hy + 184), (cx - 364 + sway, hy + 178)),
-        ((cx - 364 + sway, hy + 178), (cx - 356, hy + 132), (cx - 318, hy + 72), (cx - 266, hy + 28)),
-        ((cx - 266, hy + 28), (cx - 252, hy - 102), (cx - 150, hy - 204), (cx, hy - 208)),
-    ], 14)
-    p.cel(pts, HAIR_BASE, HAIR_DEEP, HAIR_LIGHT, INK, ow, (0, 34), (0, -24), 100)
-    # Soft curly inner shadow lines in the flared hair waves
-    for side in (-1, 1):
-        p.stroke(cubic_bezier((cx + side * 224, hy + 96), (cx + side * 276, hy + 168), (cx + side * 288, hy + 244), (cx + side * 252 + sway, hy + 298), 12), (*HAIR_DEEP, 185), max(ow * 0.55, 3.0))
-        p.stroke(cubic_bezier((cx + side * 238, hy + 56), (cx + side * 286, hy + 102), (cx + side * 320, hy + 138), (cx + side * 336 + sway, hy + 162), 10), (*HAIR_LIGHT, 175), max(ow * 0.50, 3.0))
+        p.soft_shaded(puff, (248, 246, 252), (222, 218, 232), (255, 255, 255), (156, 142, 162, 230), 5.5)
 
 
 def draw_doubao_front(
@@ -581,246 +411,186 @@ def draw_doubao_front(
     idle_phase: float = 0.0,
     for_sprite: bool = False,
 ) -> Image.Image:
+    """
+    Renders the exact iconic yellow-body side-part bob Doubao (黄豆包) from the user's reference image!
+    """
     p = Painter(SPRITE_CANVAS if for_sprite else PORTRAIT_CANVAS)
-    ow = 9.5 if for_sprite else 7.2
+    ow = 9.0 if for_sprite else 6.8
 
     bob_y = 0.0
-    sprout_sway = 0.0
     l_leg_y = 0.0
     r_leg_y = 0.0
     l_arm_ang = 0.0
     r_arm_ang = 0.0
-    skirt_sway = 0.0
     hair_sway = 0.0
 
     if pose == "idle":
         s = math.sin(idle_phase * math.tau)
         bob_y = s * 9.0
-        sprout_sway = s * 7.5
-        hair_sway = s * 8.0
+        hair_sway = s * 5.0
     elif pose == "walk":
         s = math.sin(walk_phase * math.tau)
         bob_y = -abs(s) * 20.0 + 8.0
         l_leg_y = max(0.0, s) * 34.0
         r_leg_y = max(0.0, -s) * 34.0
-        l_arm_ang = -s * 24.0
-        r_arm_ang = s * 24.0
-        sprout_sway = s * 14.0
-        skirt_sway = s * 15.0
-        hair_sway = s * 14.0
+        l_arm_ang = -s * 26.0
+        r_arm_ang = s * 26.0
+        hair_sway = s * 10.0
     elif pose == "landing":
         bob_y = 20.0
-        sprout_sway = -6.0
     elif pose == "victory":
         bob_y = -14.0
-        sprout_sway = 9.0
     elif pose == "defeat":
-        bob_y = 46.0
-        sprout_sway = -14.0
+        bob_y = 48.0
 
     cx = 512.0
-    hy = 370.0 + bob_y
-    body_top = hy + 148.0
+    hy = 312.0 + bob_y
+    body_top = hy + 196.0
 
-    # LAYER 1: Wavy flowing back hair (behind torso & arms!)
-    draw_wavy_back_hair(p, cx, hy, hair_sway, ow)
+    # LAYER 1: Dark-brown bob back silhouette behind neck/shoulders (clean straight bob hem!)
+    bob_back = sample_bezier_chain([
+        ((cx - 216, hy - 110), (cx - 256, hy + 14), (cx - 252 + hair_sway, hy + 116), (cx - 238 + hair_sway, hy + 174)),
+        ((cx - 238 + hair_sway, hy + 174), (cx - 110, hy + 188), (cx + 110, hy + 182), (cx + 196 + hair_sway, hy + 168)),
+        ((cx + 196 + hair_sway, hy + 168), (cx + 216, hy + 98), (cx + 220, hy - 22), (cx + 190, hy - 122)),
+        ((cx + 190, hy - 122), (cx + 96, hy - 266), (cx - 118, hy - 266), (cx - 216, hy - 110)),
+    ], 16)
+    p.soft_shaded(bob_back, HAIR_DARK, HAIR_DEEP, HAIR_BASE, INK, ow, (0.45, 0.22), 0.25, 0.55)
 
-    # LAYER 2: Twin Buns positioned behind crown (their lace collars & mint bows will be painted IN FRONT!)
-    for side in (-1, 1):
-        bx = cx + side * 208.0
-        by = hy - 142.0
-        p.cel(ellipse_poly(bx, by, 102.0, 96.0, side * 16.0, 32), HAIR_BASE, HAIR_DARK, HAIR_HI, INK, ow, (0, 22), (-14 * side, -22), 155)
-        swirl = cubic_bezier((bx - side * 34, by - 22), (bx, by - 44), (bx + side * 40, by - 14), (bx + side * 22, by + 24), 12)
-        p.stroke(swirl, (*HAIR_DARK, 175), max(ow * 0.55, 3.0))
-
-    # LAYER 3: Emerald Twin-Leaf Sprout Crown!
-    draw_sprout_crown(p, cx, hy - 196.0, scale=1.06, sway=sprout_sway, ow=ow)
-
-    # LAYER 4: Standing Legs & Mary Jane Shoes (drawn before dress for standing/walk; defeat feet drawn AFTER dress!)
+    # LAYER 2: Plump sunny-yellow legs with brown-dipped little feet (drawn before torso when standing/walking)
     if pose != "defeat":
         for side, lift in [(-1, l_leg_y), (1, r_leg_y)]:
-            lx = cx + side * 62.0
-            ly = 856.0 - lift + bob_y * 0.45
-            sock = sample_bezier_chain([
-                ((lx - 26, ly - 56), (lx + 26, ly - 56), (lx + 28, ly + 8), (lx + 24, ly + 22)),
-                ((lx + 24, ly + 22), (lx, ly + 28), (lx - 24, ly + 22), (lx - 26, ly - 56)),
-            ], 8)
-            p.cel(sock, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 8), (-4, -6), 120)
-            shoe = ellipse_poly(lx + side * 8, ly + 42, 46.0, 34.0, side * -8.0, 26)
-            p.cel(shoe, SHOE_BASE, SHOE_DARK, SHOE_HI, INK, ow, (0, 10), (-8, -8), 140)
-            p.cel(ellipse_poly(lx + side * 8, ly + 27, 13.0, 7.5, 0, 16), MINT_LIGHT, MINT_DARK, CREAM_HI, INK, max(ow - 3.5, 3.0), (0, 2), (0, -2), 150)
-
-    # LAYER 5: Layered Storybook Dress (drawn IN FRONT of back hair!)
-    dress_y = body_top + 10.0
-    skirt_w = 246.0 if pose == "defeat" else 232.0
-    skirt_b = dress_y + (292.0 if pose == "defeat" else 318.0)
-
-    # 5a) Scalloped cream lace petticoat hem peeking underneath
-    frill: list[tuple[float, float]] = [(cx - skirt_w * 0.90 + skirt_sway, skirt_b - 28)]
-    for i in range(9):
-        xa = (cx - skirt_w * 0.92) + (skirt_w * 1.84) * (i / 9) + skirt_sway
-        xb = (cx - skirt_w * 0.92) + (skirt_w * 1.84) * ((i + 1) / 9) + skirt_sway
-        frill.extend(cubic_bezier((xa, skirt_b - 6), (xa + 5, skirt_b + 30), (xb - 5, skirt_b + 30), (xb, skirt_b - 6), 7)[1:])
-    frill.append((cx + skirt_w * 0.90 + skirt_sway, skirt_b - 30))
-    p.cel(frill, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 10), (0, -6), 140)
-
-    # 5b) Main flared mint-jade skirt (cinched waist -> billowing pleated bell shape!)
-    skirt = sample_bezier_chain([
-        ((cx - 74, dress_y + 104), (cx - 168 + skirt_sway * 0.5, dress_y + 150), (cx - skirt_w * 0.98 + skirt_sway, dress_y + 228), (cx - skirt_w + skirt_sway, skirt_b - 20)),
-        ((cx - skirt_w + skirt_sway, skirt_b - 20), (cx - skirt_w * 0.50 + skirt_sway, skirt_b + 18), (cx + skirt_w * 0.50 + skirt_sway, skirt_b + 18), (cx + skirt_w + skirt_sway, skirt_b - 20)),
-        ((cx + skirt_w + skirt_sway, skirt_b - 20), (cx + skirt_w * 0.98 + skirt_sway, dress_y + 228), (cx + 168 + skirt_sway * 0.5, dress_y + 150), (cx + 74, dress_y + 104)),
-        ((cx + 74, dress_y + 104), (cx + 24, dress_y + 96), (cx - 24, dress_y + 96), (cx - 74, dress_y + 104)),
-    ], 16)
-    p.cel(skirt, MINT_BASE, MINT_DEEP, MINT_LIGHT, INK, ow, (0, 26), (-18, -16), 145)
-    # Soft pleated skirt fold lines
-    for fx in (-142, -78, 78, 142):
-        p.stroke(cubic_bezier((cx + fx * 0.42, dress_y + 124), (cx + fx * 0.78 + skirt_sway * 0.5, dress_y + 206), (cx + fx + skirt_sway, skirt_b - 48), (cx + fx * 1.06 + skirt_sway, skirt_b - 14), 10), (*MINT_DEEP, 165), max(ow * 0.48, 3.0))
-
-    # 5c) Scalloped cream storybook apron layered over the mint skirt!
-    apron: list[tuple[float, float]] = [(cx - 66, dress_y + 112)]
-    apron.extend(cubic_bezier((cx - 66, dress_y + 112), (cx - 148 + skirt_sway * 0.6, dress_y + 162), (cx - 148 + skirt_sway, skirt_b - 62), (cx - 118 + skirt_sway, skirt_b - 34), 12)[1:])
-    # 5 scalloped lace curves along apron bottom
-    for i in range(5):
-        t0, t1 = i / 5.0, (i + 1) / 5.0
-        xa = (cx - 118 + skirt_sway) + 236 * t0
-        xb = (cx - 118 + skirt_sway) + 236 * t1
-        ya = (skirt_b - 34) + math.sin(t0 * math.pi) * 20
-        yb = (skirt_b - 34) + math.sin(t1 * math.pi) * 20
-        ym = max(ya, yb) + 22
-        apron.extend(cubic_bezier((xa, ya), (xa + 8, ym), (xb - 8, ym), (xb, yb), 6)[1:])
-    apron.extend(cubic_bezier((cx + 118 + skirt_sway, skirt_b - 34), (cx + 148 + skirt_sway, skirt_b - 62), (cx + 148 + skirt_sway * 0.6, dress_y + 162), (cx + 66, dress_y + 112), 12)[1:])
-    p.cel(apron, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, max(ow - 1.2, 4.5), (0, 14), (-10, -10), 145)
-    # Delicate mint stitch curve inside apron
-    p.stroke(cubic_bezier((cx - 102 + skirt_sway, skirt_b - 42), (cx - 38 + skirt_sway, skirt_b - 16), (cx + 38 + skirt_sway, skirt_b - 16), (cx + 102 + skirt_sway, skirt_b - 42), 14), (*MINT_BASE, 220), max(ow * 0.45, 3.0))
-
-    # 5d) Fitted upper bodice (mint sides + pleated cream center bib + golden bean buttons + ruffled shoulder wings!)
-    bodice = sample_bezier_chain([
-        ((cx - 82, dress_y + 16), (cx - 88, dress_y + 62), (cx - 78, dress_y + 108), (cx, dress_y + 114)),
-        ((cx, dress_y + 114), (cx + 78, dress_y + 108), (cx + 88, dress_y + 62), (cx + 82, dress_y + 16)),
-        ((cx + 82, dress_y + 16), (cx + 34, dress_y - 2), (cx - 34, dress_y - 2), (cx - 82, dress_y + 16)),
-    ], 10)
-    p.cel(bodice, MINT_BASE, MINT_DARK, MINT_LIGHT, INK, ow, (0, 10), (-8, -8), 140)
-    # Ruffled cream shoulder frills (gives ultra-cute maid/storybook silhouette!)
-    for side in (-1, 1):
-        wing = sample_bezier_chain([
-            ((cx + side * 60, dress_y + 8), (cx + side * 108, dress_y - 2), (cx + side * 124, dress_y + 38), (cx + side * 98, dress_y + 68)),
-            ((cx + side * 98, dress_y + 68), (cx + side * 82, dress_y + 92), (cx + side * 66, dress_y + 80), (cx + side * 60, dress_y + 8)),
-        ], 10)
-        p.cel(wing, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, max(ow - 1.5, 4.5), (0, 6), (0, -4), 140)
-
-    bib = sample_bezier_chain([
-        ((cx - 48, dress_y + 18), (cx - 50, dress_y + 66), (cx - 44, dress_y + 106), (cx, dress_y + 110)),
-        ((cx, dress_y + 110), (cx + 44, dress_y + 106), (cx + 50, dress_y + 66), (cx + 48, dress_y + 18)),
-        ((cx + 48, dress_y + 18), (cx + 16, dress_y + 10), (cx - 16, dress_y + 10), (cx - 48, dress_y + 18)),
-    ], 10)
-    p.cel(bib, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, max(ow - 1.5, 4.5), (0, 8), (-4, -6), 145)
-    for by_off in (54, 84):
-        p.cel(ellipse_poly(cx, dress_y + by_off, 12, 9.5, 0, 18), GOLD_BASE, GOLD_DARK, GOLD_HI, INK, max(ow - 3.5, 3.0), (0, 3), (-2, -2), 190)
-
-    # Peter Pan cream collar & mint neck bow
-    for side in (-1, 1):
-        col_p = sample_bezier_chain([
-            ((cx, dress_y + 18), (cx + side * 44, dress_y - 4), (cx + side * 90, dress_y + 18), (cx + side * 68, dress_y + 50)),
-            ((cx + side * 68, dress_y + 50), (cx + side * 38, dress_y + 58), (cx + side * 14, dress_y + 38), (cx, dress_y + 18)),
-        ], 10)
-        p.cel(col_p, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, max(ow - 1.5, 4.5), (0, 6), (0, -4), 135)
-    draw_bow(p, cx, dress_y + 30, scale=0.44, deg=0.0, ow=max(ow - 2.5, 4.0), gold_center=True)
-
-    # Waist mint sash + adorable dangling 小豆包 mascot charm!
-    sash = sample_bezier_chain([
-        ((cx - 80, dress_y + 98), (cx, dress_y + 114), (cx + 80, dress_y + 98), (cx + 84, dress_y + 122)),
-        ((cx + 84, dress_y + 122), (cx, dress_y + 138), (cx - 84, dress_y + 122), (cx - 80, dress_y + 98)),
-    ], 10)
-    p.cel(sash, MINT_LIGHT, MINT_DARK, MINT_PALE, INK, max(ow - 1.8, 4.5), (0, 6), (0, -4), 145)
-
-    # LAYER 6: VISIBLE PUFFY ARMS & EXPRESSIVE HANDS (IN FRONT OF BACK HAIR & DRESS SIDES!)
-    if pose == "victory":
-        # Both arms joyfully raised high in a super energetic cheer!
-        for side in (-1, 1):
-            sx, sy = cx + side * 86.0, body_top + 42.0
-            hx, hy_h = cx + side * 276.0, body_top - 64.0
-            sleeve = sample_bezier_chain([
-                ((sx, sy - 20), (sx + side * 88, sy - 64), (hx - side * 14, hy_h - 32), (hx - side * 26, hy_h + 18)),
-                ((hx - side * 26, hy_h + 18), (hx - side * 52, hy_h + 56), (sx + side * 42, sy + 64), (sx, sy + 28)),
+            lx = cx + side * 74.0
+            ly = 864.0 - lift + bob_y * 0.45
+            leg = sample_bezier_chain([
+                ((lx - 44, ly - 134), (lx + 44, ly - 134), (lx + 46, ly + 8), (lx + 44, ly + 46)),
+                ((lx + 44, ly + 46), (lx + 38, ly + 78), (lx - 34, ly + 78), (lx - 42, ly + 46)),
+                ((lx - 42, ly + 46), (lx - 46, ly + 8), (lx - 44, ly - 92), (lx - 44, ly - 134)),
             ], 12)
-            p.cel(sleeve, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (-8, -10), 150)
-            p.cel(ellipse_poly(hx - side * 28, hy_h + 6, 22, 34, side * -38, 22), MINT_LIGHT, MINT_BASE, CREAM_HI, INK, max(ow - 1.5, 4.5), (0, 6), (0, -4), 145)
-            p.cel(ellipse_poly(hx + side * 10, hy_h - 16, 36, 33, side * -18, 24), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 8), (-6, -8), 140)
-    elif pose == "select":
-        # Left arm gracefully pinching ruffled skirt hem, right arm raised waving warmly!
-        l_sl = sample_bezier_chain([
-            ((cx - 82, body_top + 32), (cx - 196, body_top + 66), (cx - 236, body_top + 150), (cx - 210, body_top + 186)),
-            ((cx - 210, body_top + 186), (cx - 168, body_top + 200), (cx - 126, body_top + 132), (cx - 82, body_top + 82)),
-        ], 12)
-        p.cel(l_sl, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (-8, -8), 145)
-        p.cel(ellipse_poly(cx - 196, body_top + 178, 30, 18, 24, 20), MINT_LIGHT, MINT_BASE, CREAM_HI, INK, max(ow - 2.0, 4.0), (0, 4), (0, -4), 140)
-        p.cel(ellipse_poly(cx - 210, body_top + 198, 27, 25, -14, 22), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (-4, -6), 130)
+            p.soft_shaded(
+                leg, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow,
+                light_pos=(0.45, 0.25), hi_strength=0.35, rim_strength=0.52,
+                grad_end_col=PAW_DARK, grad_end_pt=(lx, ly + 76), grad_radius=62.0,
+            )
 
-        # Right arm raised out clearly waving (hand drawn after cheek-lock so all 5 fingers shine!)
-        r_sl = sample_bezier_chain([
-            ((cx + 82, body_top + 30), (cx + 196, body_top + 14), (cx + 266, body_top - 16), (cx + 286, body_top - 58)),
-            ((cx + 286, body_top - 58), (cx + 318, body_top - 28), (cx + 272, body_top + 88), (cx + 86, body_top + 80)),
-        ], 12)
-        p.cel(r_sl, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (0, -8), 145)
-        p.cel(ellipse_poly(cx + 284, body_top - 44, 32, 18, 28, 20), MINT_LIGHT, MINT_BASE, CREAM_HI, INK, max(ow - 2.0, 4.0), (0, 4), (0, -4), 140)
-    elif pose == "defeat":
-        # Left arm resting gently on her skirt, right arm raised wiping her eye!
-        l_sl = sample_bezier_chain([
-            ((cx - 82, body_top + 34), (cx - 190, body_top + 88), (cx - 170, body_top + 186), (cx - 118, body_top + 202)),
-            ((cx - 118, body_top + 202), (cx - 80, body_top + 182), (cx - 100, body_top + 114), (cx - 76, body_top + 80)),
-        ], 12)
-        p.cel(l_sl, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (-6, -8), 140)
-        p.cel(ellipse_poly(cx - 102, body_top + 206, 28, 24, 14, 20), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (-4, -6), 125)
+    # LAYER 3: Distinct Slender Yellow Neck + Iconic Pear-Shaped Yellow Torso + Big Cream Oval Belly!
+    neck = sample_bezier_chain([
+        ((cx - 44, body_top - 48), (cx + 44, body_top - 48), (cx + 50, body_top + 16), (cx + 68, body_top + 42)),
+        ((cx + 68, body_top + 42), (cx, body_top + 64), (cx - 68, body_top + 42), (cx - 50, body_top + 16)),
+        ((cx - 50, body_top + 16), (cx - 46, body_top - 12), (cx - 44, body_top - 32), (cx - 44, body_top - 48)),
+    ], 10)
+    p.soft_shaded(neck, YEL_BASE, YEL_DEEP, YEL_LIGHT, INK, ow, (0.48, 0.72), 0.20, 0.65)
 
-        r_sl = sample_bezier_chain([
-            ((cx + 82, body_top + 34), (cx + 204, body_top + 52), (cx + 210, body_top - 16), (cx + 152, body_top - 52)),
-            ((cx + 152, body_top - 52), (cx + 126, body_top - 22), (cx + 156, body_top + 66), (cx + 82, body_top + 84)),
-        ], 12)
-        p.cel(r_sl, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (0, -8), 140)
-
-        # Cute sitting outstretched shoes IN FRONT OF skirt!
-        for fx, fy, ang in [(cx + 38, 868, -26), (cx + 182, 858, -16)]:
-            p.cel(ellipse_poly(fx - 22, fy - 34, 40, 52, ang, 22), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 8), (-6, -8), 125)
-            p.cel(ellipse_poly(fx + 8, fy + 6, 58, 44, ang, 24), SHOE_BASE, SHOE_DARK, SHOE_HI, INK, ow, (0, 10), (-8, -8), 125)
-            p.fill_poly(ellipse_poly(fx + 16, fy + 10, 38, 26, ang, 20), (*SHOE_DARK, 255))
-    else:
-        # 'landing' | 'idle' | 'walk': puffed sleeves swinging cleanly outside dress!
-        for side, ang in [(-1, l_arm_ang), (1, r_arm_ang)]:
-            ax0, ay0 = cx + side * 80.0, body_top + 30.0
-            out_m = rot_pt((cx + side * 194.0, body_top + 84.0), (ax0, ay0), ang)
-            hand_b = rot_pt((cx + side * 188.0, body_top + 164.0), (ax0, ay0), ang)
-            in_m = rot_pt((cx + side * 124.0, body_top + 132.0), (ax0, ay0), ang)
-            sl = sample_bezier_chain([
-                ((ax0, ay0), out_m, hand_b, (hand_b[0] - side * 26, hand_b[1] + 10)),
-                ((hand_b[0] - side * 26, hand_b[1] + 10), in_m, (ax0, ay0 + 52), (ax0, ay0)),
-            ], 10)
-            p.cel(sl, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 10), (-6, -8), 140)
-            p.cel(ellipse_poly(hand_b[0] - side * 6, hand_b[1] + 14, 24, 22, ang, 18), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (-4, -4), 120)
-
-    # Floating / hip 小豆包 mascot charm (visible cleanly on portraits!)
-    if not for_sprite:
-        if pose == "select":
-            # Adorable mini 小豆包 companion charm dangling right beside her hip ribbon!
-            draw_doubao_mascot(p, cx + 138, dress_y + 178, scale=0.88, tilt=12.0, ow=5.8)
-        elif pose == "victory":
-            draw_doubao_mascot(p, cx + 136, dress_y + 172, scale=0.84, tilt=18.0, ow=5.8)
-        elif pose == "landing":
-            draw_doubao_mascot(p, cx + 136, dress_y + 178, scale=0.84, tilt=8.0, ow=5.8)
-        else:
-            draw_doubao_mascot(p, cx - 224, dress_y + 266, scale=0.86, tilt=-18.0, ow=5.8)
-
-    # LAYER 7: Chibi Face + Soft Ears + Sparkling Emerald Jewel Eyes!
-    for side in (-1, 1):
-        p.cel(ellipse_poly(cx + side * 194, hy + 42, 26, 34, side * 14, 20), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (0, -4), 100)
-    face = sample_bezier_chain([
-        ((cx, hy - 154), (cx + 150, hy - 154), (cx + 216, hy - 42), (cx + 196, hy + 60)),
-        ((cx + 196, hy + 60), (cx + 174, hy + 142), (cx + 72, hy + 168), (cx, hy + 168)),
-        ((cx, hy + 168), (cx - 72, hy + 168), (cx - 174, hy + 142), (cx - 196, hy + 60)),
-        ((cx - 196, hy + 60), (cx - 216, hy - 42), (cx - 150, hy - 154), (cx, hy - 154)),
+    torso_b = body_top + (308.0 if pose == "defeat" else 334.0)
+    torso = sample_bezier_chain([
+        ((cx - 88, body_top + 26), (cx - 146, body_top + 96), (cx - 188, body_top + 206), (cx - 166, torso_b - 52)),
+        ((cx - 166, torso_b - 52), (cx - 142, torso_b + 14), (cx - 64, torso_b + 20), (cx, torso_b + 12)),
+        ((cx, torso_b + 12), (cx + 64, torso_b + 20), (cx + 142, torso_b + 14), (cx + 166, torso_b - 52)),
+        ((cx + 166, torso_b - 52), (cx + 188, body_top + 206), (cx + 146, body_top + 96), (cx + 88, body_top + 26)),
+        ((cx + 88, body_top + 26), (cx + 42, body_top + 8), (cx - 42, body_top + 8), (cx - 88, body_top + 26)),
     ], 16)
-    p.cel(face, SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 14), (-16, -24), 95, grad=False)
-    p.blur_ellipse(cx, hy - 48, 162, 54, (*SKIN_SHADE, 125), ksize=25)
+    p.soft_shaded(torso, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.48, 0.28), 0.44, 0.54)
 
+    # Iconic Big Soft Cream-Ivory Oval Belly Patch (positioned nicely on upper/mid tummy!)
+    belly_y = body_top + 174.0
+    belly = sample_bezier_chain([
+        ((cx, belly_y - 98), (cx + 98, belly_y - 98), (cx + 144, belly_y - 10), (cx + 132, belly_y + 48)),
+        ((cx + 132, belly_y + 48), (cx + 122, belly_y + 98), (cx + 56, belly_y + 110), (cx, belly_y + 110)),
+        ((cx, belly_y + 110), (cx - 56, belly_y + 110), (cx - 122, belly_y + 98), (cx - 132, belly_y + 48)),
+        ((cx - 132, belly_y + 48), (cx - 144, belly_y - 10), (cx - 98, belly_y - 98), (cx, belly_y - 98)),
+    ], 14)
+    p.soft_shaded(belly, BELLY_BASE, BELLY_SHADE, BELLY_HI, (*YEL_SHADE, 145), max(ow * 0.40, 2.5), (0.48, 0.30), 0.54, 0.46)
+
+    # LAYER 4: Iconic Arms with Smooth Chocolate-Brown Dipped Hands!
+    if pose in ("select", "landing"):
+        # SIGNATURE SASSY HANDS-IN-POCKETS POSE (sharp cute elbows out < >, hands tucked neatly into hips!)
+        for side in (-1, 1):
+            sh_x, sh_y = cx + side * 88.0, body_top + 42.0
+            el_x, el_y = cx + side * 268.0, body_top + 162.0
+            hd_x, hd_y = cx + side * 158.0, body_top + 272.0
+            arm = sample_bezier_chain([
+                ((sh_x, sh_y - 14), (sh_x + side * 98, sh_y + 16), (el_x + side * 26, el_y - 42), (el_x + side * 12, el_y + 18)),
+                ((el_x + side * 12, el_y + 18), (el_x - side * 8, el_y + 70), (hd_x + side * 46, hd_y + 38), (hd_x + side * 4, hd_y + 24)),
+                ((hd_x + side * 4, hd_y + 24), (hd_x - side * 22, hd_y + 4), (hd_x - side * 14, hd_y - 32), (hd_x + side * 16, hd_y - 32)),
+                ((hd_x + side * 16, hd_y - 32), (el_x - side * 56, el_y + 20), (el_x - side * 56, el_y - 8), (sh_x + side * 12, sh_y + 44)),
+                ((sh_x + side * 12, sh_y + 44), (sh_x - side * 10, sh_y + 16), (sh_x - side * 8, sh_y - 6), (sh_x, sh_y - 14)),
+            ], 14)
+            p.soft_shaded(
+                arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow,
+                light_pos=(0.45, 0.25), hi_strength=0.38, rim_strength=0.52,
+                grad_end_col=PAW_DARK, grad_end_pt=(hd_x + side * 4, hd_y + 6), grad_radius=78.0,
+            )
+            pk = cubic_bezier((hd_x - side * 24, hd_y - 30), (hd_x - side * 12, hd_y + 2), (hd_x - side * 4, hd_y + 22), (hd_x + side * 6, hd_y + 32), 10)
+            p.stroke(pk, (*YEL_DEEP, 210), max(ow * 0.55, 3.2))
+    elif pose == "victory":
+        # Joyful cheering raised yellow arms with chocolate-brown dipped hands!
+        for side in (-1, 1):
+            sh_x, sh_y = cx + side * 96.0, body_top + 60.0
+            hd_x, hd_y = cx + side * 270.0, body_top - 42.0
+            arm = sample_bezier_chain([
+                ((sh_x, sh_y - 18), (sh_x + side * 88, sh_y - 54), (hd_x - side * 20, hd_y - 38), (hd_x + side * 12, hd_y - 14)),
+                ((hd_x + side * 12, hd_y - 14), (hd_x + side * 32, hd_y + 18), (hd_x + side * 4, hd_y + 52), (hd_x - side * 26, hd_y + 40)),
+                ((hd_x - side * 26, hd_y + 40), (sh_x + side * 74, sh_y + 64), (sh_x + side * 16, sh_y + 68), (sh_x, sh_y + 34)),
+                ((sh_x, sh_y + 34), (sh_x - side * 8, sh_y + 8), (sh_x - side * 8, sh_y - 8), (sh_x, sh_y - 18)),
+            ], 14)
+            p.soft_shaded(
+                arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow,
+                light_pos=(0.5, 0.3), hi_strength=0.40, rim_strength=0.52,
+                grad_end_col=PAW_DARK, grad_end_pt=(hd_x + side * 4, hd_y + 6), grad_radius=76.0,
+            )
+    elif pose == "defeat":
+        # Left arm resting down sadly, right arm raised wiping her cheek; sitting brown-dipped feet in front!
+        l_arm = sample_bezier_chain([
+            ((cx - 98, body_top + 56), (cx - 196, body_top + 116), (cx - 198, body_top + 220), (cx - 150, body_top + 242)),
+            ((cx - 150, body_top + 242), (cx - 110, body_top + 240), (cx - 116, body_top + 178), (cx - 92, body_top + 116)),
+            ((cx - 92, body_top + 116), (cx - 94, body_top + 82), (cx - 96, body_top + 66), (cx - 98, body_top + 56)),
+        ], 12)
+        p.soft_shaded(l_arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.45, 0.3), 0.35, 0.52, PAW_DARK, (cx - 148, body_top + 236), 68.0)
+
+        r_arm = sample_bezier_chain([
+            ((cx + 98, body_top + 56), (cx + 214, body_top + 82), (cx + 224, body_top + 4), (cx + 158, body_top - 36)),
+            ((cx + 158, body_top - 36), (cx + 124, body_top - 10), (cx + 162, body_top + 78), (cx + 92, body_top + 108)),
+            ((cx + 92, body_top + 108), (cx + 94, body_top + 80), (cx + 96, body_top + 66), (cx + 98, body_top + 56)),
+        ], 12)
+        p.soft_shaded(r_arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.45, 0.3), 0.35, 0.52, PAW_DARK, (cx + 148, body_top - 36), 66.0)
+
+        # Outstretched plump yellow sitting legs with brown-dipped feet in front!
+        for fx, fy, ang in [(cx + 26, 868, -22), (cx + 174, 858, -14)]:
+            foot = ellipse_poly(fx, fy, 64, 48, ang, 24)
+            p.soft_shaded(foot, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.4, 0.3), 0.35, 0.52, PAW_DARK, (fx + 14, fy + 8), 64.0)
+    else:
+        # 'idle' | 'walk': cute yellow arms with brown-dipped hands swinging cleanly at sides!
+        for side, ang in [(-1, l_arm_ang), (1, r_arm_ang)]:
+            ax0, ay0 = cx + side * 102.0, body_top + 58.0
+            tip = rot_pt((cx + side * 196.0, body_top + 214.0), (ax0, ay0), ang)
+            mid_o = rot_pt((cx + side * 204.0, body_top + 124.0), (ax0, ay0), ang)
+            mid_i = rot_pt((cx + side * 136.0, body_top + 162.0), (ax0, ay0), ang)
+            arm = sample_bezier_chain([
+                ((ax0, ay0 - 10), mid_o, (tip[0] + side * 18, tip[1] - 12), (tip[0], tip[1] + 20)),
+                ((tip[0], tip[1] + 20), (tip[0] - side * 26, tip[1] + 18), mid_i, (ax0, ay0 + 44)),
+                ((ax0, ay0 + 44), (ax0 - side * 6, ay0 + 18), (ax0 - side * 6, ay0 + 2), (ax0, ay0 - 10)),
+            ], 12)
+            p.soft_shaded(
+                arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow,
+                light_pos=(0.45, 0.28), hi_strength=0.35, rim_strength=0.52,
+                grad_end_col=PAW_DARK, grad_end_pt=tip, grad_radius=72.0,
+            )
+
+    # LAYER 5: Iconic Prominent Round Right Yellow Ear + Plush Round Sunny-Yellow Face!
+    r_ear = ellipse_poly(cx + 206.0, hy + 52.0, 52.0, 48.0, 10.0, 26)
+    p.soft_shaded(r_ear, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.55, 0.35), 0.46, 0.50)
+
+    face = sample_bezier_chain([
+        ((cx + 8, hy - 154), (cx + 148, hy - 148), (cx + 210, hy - 36), (cx + 194, hy + 62)),
+        ((cx + 194, hy + 62), (cx + 174, hy + 144), (cx + 76, hy + 174), (cx, hy + 174)),
+        ((cx, hy + 174), (cx - 76, hy + 174), (cx - 174, hy + 144), (cx - 194, hy + 62)),
+        ((cx - 194, hy + 62), (cx - 210, hy - 36), (cx - 140, hy - 148), (cx + 8, hy - 154)),
+    ], 18)
+    p.soft_shaded(face, YEL_BASE, YEL_SHADE, YEL_HI, INK, ow, (0.48, 0.28), 0.56, 0.56)
+
+    p.blur_ellipse(cx - 112, hy + 80, 52, 32, (*BLUSH, 150 if pose in ("victory", "defeat") else 118), ksize=35)
+    p.blur_ellipse(cx + 112, hy + 80, 52, 32, (*BLUSH, 150 if pose in ("victory", "defeat") else 118), ksize=35)
+
+    # LAYER 6: Expressive Dark Espresso Eyes, Neat Arched Brows & Warm Peach Smile!
     eye_mode = "open"
     if pose == "victory":
         eye_mode = "laugh"
@@ -829,81 +599,70 @@ def draw_doubao_front(
     elif pose == "defeat":
         eye_mode = "teary"
 
-    draw_blush(p, cx - 122, hy + 88, rx=44, ry=19, strong=(pose in ("victory", "defeat")))
-    draw_blush(p, cx + 122, hy + 88, rx=44, ry=19, strong=(pose in ("victory", "defeat")))
-    draw_anime_eye(p, cx - 94, hy + 34, rx=50, ry=47, is_left=True, mode=eye_mode, ow=ow)
-    draw_anime_eye(p, cx + 94, hy + 34, rx=50, ry=47, is_left=False, mode=eye_mode, ow=ow)
+    draw_doubao_eye(p, cx - 88, hy + 24, rx=50, ry=46, is_left=True, mode=eye_mode, ow=ow)
+    draw_doubao_eye(p, cx + 88, hy + 24, rx=50, ry=46, is_left=False, mode=eye_mode, ow=ow)
 
     for side in (-1, 1):
         if pose == "defeat":
-            brow = cubic_bezier((cx + side * 46, hy - 52), (cx + side * 78, hy - 38), (cx + side * 112, hy - 26), (cx + side * 136, hy - 22), 10)
+            brow = cubic_bezier((cx + side * 44, hy - 56), (cx + side * 78, hy - 42), (cx + side * 112, hy - 30), (cx + side * 136, hy - 24), 10)
         else:
-            brow = cubic_bezier((cx + side * 56, hy - 42), (cx + side * 86, hy - 54), (cx + side * 118, hy - 50), (cx + side * 140, hy - 36), 10)
-        p.stroke(brow, (*HAIR_DARK, 235), max(ow * 0.55, 3.2))
+            brow = cubic_bezier((cx + side * 44, hy - 48), (cx + side * 78, hy - 62), (cx + side * 114, hy - 58), (cx + side * 142, hy - 40), 10)
+        p.stroke(brow, (*HAIR_DEEP, 245), max(ow * 1.45, 9.5))
 
-    # Cute dainty chibi mouth
-    my = hy + 112.0
-    if pose in ("select", "landing"):
-        mouth = sample_bezier_chain([
-            ((cx - 28, my - 4), (cx - 10, my - 8), (cx + 10, my - 8), (cx + 28, my - 4)),
-            ((cx + 28, my - 4), (cx + 24, my + 28), (cx - 24, my + 28), (cx - 28, my - 4)),
-        ], 10)
-        p.cel(mouth, (238, 120, 124), (186, 72, 82), (254, 174, 170), INK, max(ow - 3.2, 3.2), (0, -6), (0, 12), 175, grad=False)
-    elif pose == "victory":
-        p.stroke(cubic_bezier((cx - 32, my - 2), (cx - 12, my + 22), (cx + 12, my + 22), (cx + 32, my - 2), 12), INK, max(ow - 1.5, 4.5))
-    elif pose == "defeat":
-        p.stroke(cubic_bezier((cx - 22, my + 14), (cx - 8, my - 2), (cx + 8, my - 2), (cx + 22, my + 14), 10), INK, max(ow - 2.0, 4.0))
-    else:
-        p.stroke(cubic_bezier((cx - 22, my - 2), (cx - 8, my + 16), (cx + 8, my + 16), (cx + 22, my - 2), 10), INK, max(ow - 2.2, 4.0))
-
-    # LAYER 8: Pointed Wispy Anime Front Bangs & Curving Cheek Locks!
-    bangs = sample_bezier_chain([
-        ((cx, hy - 210), (cx + 146, hy - 208), (cx + 244, hy - 114), (cx + 238, hy + 26)),
-        # Right cheek-hugging curved lock with dainty tip
-        ((cx + 238, hy + 26), (cx + 252, hy + 130), (cx + 224, hy + 202), (cx + 184, hy + 242)),
-        ((cx + 184, hy + 242), (cx + 168, hy + 190), (cx + 188, hy + 112), (cx + 174, hy + 14)),
-        # Wispy tapered anime bangs dipping gracefully right over upper eyelashes!
-        ((cx + 174, hy + 14), (cx + 152, hy - 34), (cx + 130, hy - 48), (cx + 114, hy + 12)),
-        ((cx + 114, hy + 12), (cx + 96, hy - 38), (cx + 82, hy - 58), (cx + 62, hy + 6)),
-        ((cx + 62, hy + 6), (cx + 42, hy - 44), (cx + 30, hy - 64), (cx + 12, hy + 26)),
-        ((cx + 12, hy + 26), (cx - 6, hy + 34), (cx - 20, hy + 16), (cx - 34, hy - 26)),
-        ((cx - 34, hy - 26), (cx - 56, hy - 62), (cx - 72, hy - 44), (cx - 86, hy + 14)),
-        ((cx - 86, hy + 14), (cx - 108, hy - 46), (cx - 128, hy - 42), (cx - 146, hy + 10)),
-        ((cx - 146, hy + 10), (cx - 160, hy - 28), (cx - 168, hy - 16), (cx - 174, hy + 14)),
-        # Left cheek-hugging curved lock
-        ((cx - 174, hy + 14), (cx - 188, hy + 112), (cx - 168, hy + 190), (cx - 184, hy + 242)),
-        ((cx - 184, hy + 242), (cx - 224, hy + 202), (cx - 252, hy + 130), (cx - 238, hy + 26)),
-        ((cx - 238, hy + 26), (cx - 244, hy - 114), (cx - 146, hy - 208), (cx, hy - 210)),
-    ], 12)
-    p.cel(bangs, HAIR_BASE, HAIR_DARK, HAIR_LIGHT, INK, ow, (0, 26), (0, -40), 115)
-
-    # Glossy anime hair angel-ring sheen + tiny sparkling star glints (matching Claude!)
-    for sx, sy, rx, ry, ang in [
-        (cx - 116, hy - 104, 46, 15, -26),
-        (cx - 30, hy - 126, 44, 15, -6),
-        (cx + 58, hy - 122, 46, 15, 14),
-        (cx + 134, hy - 94, 34, 13, 30),
-    ]:
-        p.fill_poly(ellipse_poly(sx, sy, rx, ry, ang, 20), (*HAIR_HI, 220))
-    for target in [(cx - 122, hy - 46), (cx - 58, hy - 34), (cx + 14, hy - 16), (cx + 82, hy - 38), (cx + 130, hy - 48)]:
-        p.stroke(cubic_bezier((cx, hy - 198), ((cx + target[0]) * 0.5, hy - 138), (target[0], hy - 86), target, 10), (*HAIR_DARK, 175), max(ow * 0.45, 2.8))
-
-    # LAYER 9: LACE BUN COVERS & MINT SILK RIBBON BOWS IN FRONT OF CROWN (Instant authentic twin-bun anime look!)
-    for side in (-1, 1):
-        draw_bun_accessory(p, cx + side * 168.0, hy - 112.0, side, scale=0.92, ow=max(ow - 1.2, 4.5))
-
-    # LAYER 9.5: Foreground expressive hands (waving palm in select & tear-wiping fist in defeat — 100% crisp in front of hair!)
+    my = hy + 108.0
     if pose == "select":
-        wx, wy = cx + 306, body_top - 78
-        for fang, flen in [(-56, 36), (-22, 44), (10, 44), (38, 36), (-94, 28)]:
-            fx = wx + math.sin(math.radians(fang)) * flen
-            fy = wy - math.cos(math.radians(fang)) * flen
-            p.cel(ellipse_poly((wx + fx) * 0.5, (wy + fy) * 0.5, 9.0, 17.5, fang, 14), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, max(ow - 2.6, 3.5), (0, 4), (0, -4), 110)
-        p.cel(ellipse_poly(wx, wy, 30, 28, 12, 22), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (-4, -6), 130)
+        lip = sample_bezier_chain([
+            ((cx - 42, my - 2), (cx - 14, my - 10), (cx + 14, my - 10), (cx + 42, my - 2)),
+            ((cx + 42, my - 2), (cx + 22, my + 24), (cx - 22, my + 24), (cx - 42, my - 2)),
+        ], 10)
+        p.soft_shaded(lip, LIP_BASE, LIP_SHADE, YEL_LIGHT, (*LIP_SHADE, 200), max(ow * 0.35, 2.2), (0.5, 0.3), 0.3, 0.5)
+        p.stroke(cubic_bezier((cx - 38, my), (cx - 12, my + 8), (cx + 12, my + 8), (cx + 38, my), 10), (*LIP_SHADE, 225), max(ow * 0.42, 2.8))
+    elif pose in ("victory", "landing"):
+        mouth = sample_bezier_chain([
+            ((cx - 34, my - 4), (cx - 10, my - 8), (cx + 10, my - 8), (cx + 34, my - 4)),
+            ((cx + 34, my - 4), (cx + 28, my + 32), (cx - 28, my + 32), (cx - 34, my - 4)),
+        ], 10)
+        p.soft_shaded(mouth, (238, 120, 108), (186, 72, 68), (254, 174, 160), INK, max(ow - 2.8, 3.2), (0.5, 0.7), 0.35, 0.5)
     elif pose == "defeat":
-        p.cel(ellipse_poly(cx + 132, body_top - 54, 30, 27, -18, 20), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (-4, -6), 130)
+        p.stroke(cubic_bezier((cx - 24, my + 14), (cx - 8, my - 4), (cx + 8, my - 4), (cx + 24, my + 14), 10), INK, max(ow - 1.5, 4.2))
+    else:
+        p.stroke(cubic_bezier((cx - 26, my - 2), (cx - 10, my + 14), (cx + 10, my + 14), (cx + 26, my - 2), 10), (*LIP_SHADE, 240), max(ow * 0.65, 4.2))
 
-    # LAYER 10: Celebration / defeat comic FX
+    # LAYER 7: ICONIC VOLUMINOUS ASYMMETRICAL SIDE-PARTED DARK-CHOCOLATE BOB HAIR (teardrop inverted-V forehead!)
+    # 7a) Right tucked hair sweep (curls neatly over upper-right temple & tucks right behind the round yellow ear!)
+    hair_right = sample_bezier_chain([
+        ((cx + 56, hy - 256), (cx + 168, hy - 236), (cx + 236, hy - 124), (cx + 220, hy + 6)),
+        ((cx + 220, hy + 6), (cx + 206, hy + 24), (cx + 190, hy + 16), (cx + 184, hy - 14)),
+        ((cx + 184, hy - 14), (cx + 158, hy - 86), (cx + 100, hy - 134), (cx + 38, hy - 154)),
+        ((cx + 38, hy - 154), (cx + 42, hy - 204), (cx + 48, hy - 240), (cx + 56, hy - 256)),
+    ], 14)
+    p.soft_shaded(hair_right, HAIR_BASE, HAIR_DEEP, HAIR_HI, INK, ow, (0.55, 0.30), 0.48, 0.62)
+
+    # 7b) Left iconic voluminous sweeping side-part bob (high plush crown -> sweeping diagonally down across forehead!)
+    hair_left = sample_bezier_chain([
+        ((cx + 58, hy - 256), (cx - 16, hy - 290), (cx - 158, hy - 254), (cx - 224, hy - 126)),
+        ((cx - 224, hy - 126), (cx - 264, hy - 32), (cx - 264 + hair_sway, hy + 88), (cx - 250 + hair_sway, hy + 178)),
+        # Crisp flat-cut curved bob hem on viewer's left
+        ((cx - 250 + hair_sway, hy + 178), (cx - 208 + hair_sway, hy + 194), (cx - 164 + hair_sway, hy + 192), (cx - 148 + hair_sway, hy + 178)),
+        # Inner sweeping forehead curve creating the EXACT signature diagonal forehead of the reference photo!
+        ((cx - 148 + hair_sway, hy + 178), (cx - 170, hy + 102), (cx - 178, hy + 4), (cx - 142, hy - 74)),
+        ((cx - 142, hy - 74), (cx - 96, hy - 142), (cx - 16, hy - 160), (cx + 40, hy - 154)),
+        ((cx + 40, hy - 154), (cx + 54, hy - 196), (cx + 62, hy - 234), (cx + 58, hy - 256)),
+    ], 16)
+    p.soft_shaded(hair_left, HAIR_BASE, HAIR_DEEP, HAIR_HI, INK, ow, (0.34, 0.28), 0.52, 0.65)
+
+    # Soft glossy 3D sheen along left bob sweep & right temple
+    shine_l = cubic_bezier((cx - 120, hy - 198), (cx - 194, hy - 110), (cx - 220, hy + 2), (cx - 208 + hair_sway * 0.5, hy + 116), 16)
+    p.stroke(shine_l, (*HAIR_HI, 118), max(ow * 2.3, 15.0))
+    shine_r = cubic_bezier((cx + 100, hy - 200), (cx + 162, hy - 160), (cx + 196, hy - 98), (cx + 202, hy - 30), 12)
+    p.stroke(shine_r, (*HAIR_HI, 112), max(ow * 1.6, 10.5))
+    p.stroke(cubic_bezier((cx + 40, hy - 154), (cx + 48, hy - 196), (cx + 56, hy - 234), (cx + 60, hy - 258), 8), (*HAIR_DEEP, 225), max(ow * 0.65, 4.0))
+
+    # Foreground brown-dipped wiping hand on defeat so it reads cleanly in front of cheek!
+    if pose == "defeat":
+        hand_d = ellipse_poly(cx + 132, body_top - 42, 32, 28, -18, 20)
+        p.soft_shaded(hand_d, PAW_MID, PAW_DARK, YEL_SHADE, INK, ow, (0.35, 0.35), 0.25, 0.55)
+
     if pose in ("victory", "defeat"):
         draw_fx(p, pose)
 
@@ -911,125 +670,106 @@ def draw_doubao_front(
 
 
 def draw_doubao_side(walk_phase: float = 0.0, idle_phase: float = 0.0, is_walk: bool = False) -> Image.Image:
-    """Right-facing side profile natively rendered at 512px (6.4x supersampling for 80x80 sprites)."""
+    """Right-facing side profile of yellow-body side-part bob Doubao at 512px (6.4x supersampling)."""
     p = Painter(SPRITE_CANVAS)
-    ow = 9.5
+    ow = 9.0
 
     if is_walk:
         s = math.sin(walk_phase * math.tau)
         bob_y = -abs(s) * 20.0 + 8.0
         leg_swing = s * 36.0
-        arm_swing = -s * 30.0
-        sprout_sway = s * 14.0
-        skirt_tilt = s * 16.0
+        arm_swing = -s * 32.0
     else:
         s = math.sin(idle_phase * math.tau)
         bob_y = s * 9.0
         leg_swing = 0.0
         arm_swing = s * 4.0
-        sprout_sway = s * 8.0
-        skirt_tilt = 0.0
 
-    cx = 508.0
-    hy = 370.0 + bob_y
-    body_top = hy + 148.0
-
-    # Far bun peeking behind
-    p.cel(ellipse_poly(cx - 108, hy - 156, 78, 74, -12, 24), HAIR_DARK, HAIR_DEEP, HAIR_BASE, INK, ow, (0, 12), (-8, -10), 100)
+    cx = 504.0
+    hy = 342.0 + bob_y
+    body_top = hy + 158.0
 
     # Back leg
-    bx = cx - 18.0 - leg_swing * 1.4
-    by = 858.0 - max(0.0, -leg_swing) * 0.55 + bob_y * 0.45
-    p.cel(ellipse_poly(bx, by - 22, 24, 42, -leg_swing * 0.6, 20), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 6), (0, -4), 100)
-    p.cel(ellipse_poly(bx + 18, by + 30, 48, 32, -leg_swing * 0.4, 22), SHOE_DARK, SHOE_DARK, SHOE_BASE, INK, ow, (0, 8), (0, -6), 100)
+    bx = cx - 16.0 - leg_swing * 1.45
+    by = 856.0 - max(0.0, -leg_swing) * 0.55 + bob_y * 0.45
+    b_leg = ellipse_poly(bx, by - 12, 42, 84, -leg_swing * 0.55, 22)
+    p.soft_shaded(b_leg, YEL_SHADE, YEL_DEEP, YEL_BASE, INK, ow, (0.5, 0.25), 0.25, 0.55, PAW_DARK, (bx + 6, by + 58), 64.0)
 
-    # Back flowing wavy hair
-    back_hair = sample_bezier_chain([
-        ((cx - 94, hy - 140), (cx - 246, hy - 22), (cx - 304, hy + 148), (cx - 240, hy + 258)),
-        ((cx - 240, hy + 258), (cx - 148, hy + 292), (cx - 72, hy + 236), (cx - 24, hy + 150)),
-        ((cx - 24, hy + 150), (cx - 40, hy - 10), (cx - 40, hy - 120), (cx - 94, hy - 140)),
-    ], 14)
-    p.cel(back_hair, HAIR_BASE, HAIR_DEEP, HAIR_LIGHT, INK, ow, (0, 24), (-16, -16), 110)
+    # Back arm swinging opposite
+    ba_b = (cx + 10, body_top + 60)
+    ba_t = rot_pt((cx + 14, body_top + 210), ba_b, -arm_swing)
+    b_arm = ellipse_poly((ba_b[0] + ba_t[0]) * 0.5, (ba_b[1] + ba_t[1]) * 0.5, 34, 78, -arm_swing, 20)
+    p.soft_shaded(b_arm, YEL_SHADE, YEL_DEEP, YEL_BASE, INK, ow, (0.5, 0.25), 0.22, 0.55, PAW_DARK, ba_t, 64.0)
 
     # Front leg
-    fx = cx + 18.0 + leg_swing * 1.4
-    fy = 858.0 - max(0.0, leg_swing) * 0.55 + bob_y * 0.45
-    p.cel(ellipse_poly(fx, fy - 22, 24, 42, leg_swing * 0.6, 20), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 6), (0, -4), 110)
-    p.cel(ellipse_poly(fx + 20, fy + 30, 50, 32, leg_swing * 0.4, 22), SHOE_BASE, SHOE_DARK, SHOE_HI, INK, ow, (0, 8), (0, -6), 130)
+    fx = cx + 16.0 + leg_swing * 1.45
+    fy = 856.0 - max(0.0, leg_swing) * 0.55 + bob_y * 0.45
+    f_leg = ellipse_poly(fx, fy - 12, 44, 84, leg_swing * 0.55, 22)
+    p.soft_shaded(f_leg, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.5, 0.25), 0.38, 0.52, PAW_DARK, (fx + 10, fy + 58), 64.0)
 
-    # Layered side dress & petticoat & apron + back waist bow
-    dress_y = body_top + 10.0
-    skirt_b = dress_y + 314.0
-    p.cel(ellipse_poly(cx - 4 + skirt_tilt * 0.5, skirt_b - 6, 174, 34, 0, 26), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 8), (0, -6), 130)
-    dress = sample_bezier_chain([
-        ((cx - 72, dress_y + 16), (cx - 146, dress_y + 138), (cx - 188 + skirt_tilt, skirt_b - 48), (cx - 178 + skirt_tilt, skirt_b - 18)),
-        ((cx - 178 + skirt_tilt, skirt_b - 18), (cx - 32 + skirt_tilt, skirt_b + 16), (cx + 96 + skirt_tilt, skirt_b + 12), (cx + 168 + skirt_tilt, skirt_b - 22)),
-        ((cx + 168 + skirt_tilt, skirt_b - 22), (cx + 150, dress_y + 146), (cx + 88, dress_y + 68), (cx + 68, dress_y + 14)),
-        ((cx + 68, dress_y + 14), (cx, dress_y - 4), (cx - 32, dress_y - 4), (cx - 72, dress_y + 16)),
+    # Plump side torso + prominent forward-curving cream belly!
+    torso = sample_bezier_chain([
+        ((cx - 88, body_top + 24), (cx - 142, body_top + 132), (cx - 134, body_top + 278), (cx - 72, body_top + 344)),
+        ((cx - 72, body_top + 344), (cx + 22, body_top + 366), (cx + 124, body_top + 340), (cx + 152, body_top + 266)),
+        ((cx + 152, body_top + 266), (cx + 178, body_top + 186), (cx + 136, body_top + 88), (cx + 76, body_top + 26)),
+        ((cx + 76, body_top + 26), (cx + 16, body_top - 4), (cx - 42, body_top - 4), (cx - 88, body_top + 24)),
     ], 14)
-    p.cel(dress, MINT_BASE, MINT_DEEP, MINT_LIGHT, INK, ow, (0, 22), (16, -14), 145)
-    apron = sample_bezier_chain([
-        ((cx + 42, dress_y + 114), (cx + 128 + skirt_tilt * 0.6, dress_y + 178), (cx + 148 + skirt_tilt, skirt_b - 34), (cx + 102 + skirt_tilt, skirt_b - 12)),
-        ((cx + 102 + skirt_tilt, skirt_b - 12), (cx + 38 + skirt_tilt, skirt_b + 2), (cx + 18, dress_y + 190), (cx + 42, dress_y + 114)),
-    ], 10)
-    p.cel(apron, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, max(ow - 1.5, 5.5), (0, 12), (6, -8), 140)
-    draw_bow(p, cx - 104, dress_y + 134, scale=0.68, deg=-18.0, ow=max(ow - 2.0, 5.5), gold_center=True)
+    p.soft_shaded(torso, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.6, 0.3), 0.42, 0.55)
 
-    # Swinging near puffy arm
-    fa_b = (cx + 6, body_top + 42)
-    fa_t = rot_pt((cx + 14, body_top + 184), fa_b, arm_swing)
-    p.cel(ellipse_poly((fa_b[0] + fa_t[0]) * 0.5, (fa_b[1] + fa_t[1]) * 0.5, 42, 72, arm_swing, 22), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 10), (4, -8), 140)
-    p.cel(ellipse_poly(fa_t[0] + 4, fa_t[1] + 10, 23, 21, 0, 18), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (0, -4), 120)
+    # Forward cream belly patch visible in profile!
+    s_belly = ellipse_poly(cx + 84, body_top + 206, 74, 102, 8.0, 26)
+    p.soft_shaded(s_belly, BELLY_BASE, BELLY_SHADE, BELLY_HI, (*YEL_SHADE, 150), max(ow * 0.42, 2.5), (0.55, 0.32), 0.48, 0.48)
 
-    # Sprout crown
-    draw_sprout_crown(p, cx + 10, hy - 196.0, scale=1.06, sway=sprout_sway, ow=ow)
+    # Near swinging yellow arm with brown-dipped hand!
+    fa_b = (cx - 4, body_top + 64)
+    fa_t = rot_pt((cx + 4, body_top + 216), fa_b, arm_swing)
+    f_arm = ellipse_poly((fa_b[0] + fa_t[0]) * 0.5, (fa_b[1] + fa_t[1]) * 0.5, 38, 82, arm_swing, 22)
+    p.soft_shaded(f_arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.5, 0.28), 0.38, 0.52, PAW_DARK, fa_t, 68.0)
 
-    # Profile face
+    # Side-profile round yellow head facing RIGHT!
     face = sample_bezier_chain([
-        ((cx - 32, hy - 142), (cx + 126, hy - 140), (cx + 198, hy - 48), (cx + 196, hy + 28)),
-        ((cx + 196, hy + 28), (cx + 214, hy + 56), (cx + 194, hy + 86), (cx + 178, hy + 112)),
-        ((cx + 178, hy + 112), (cx + 148, hy + 162), (cx + 42, hy + 168), (cx - 42, hy + 150)),
-        ((cx - 42, hy + 150), (cx - 128, hy + 122), (cx - 122, hy - 134), (cx - 32, hy - 142)),
+        ((cx - 32, hy - 148), (cx + 130, hy - 142), (cx + 202, hy - 48), (cx + 198, hy + 28)),
+        ((cx + 198, hy + 28), (cx + 216, hy + 56), (cx + 196, hy + 88), (cx + 178, hy + 114)),
+        ((cx + 178, hy + 114), (cx + 148, hy + 168), (cx + 38, hy + 176), (cx - 46, hy + 156)),
+        ((cx - 46, hy + 156), (cx - 134, hy + 128), (cx - 126, hy - 136), (cx - 32, hy - 148)),
     ], 14)
-    p.cel(face, SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 14), (16, -20), 95, grad=False)
-    draw_blush(p, cx + 126, hy + 88, rx=34, ry=18)
-    draw_anime_eye(p, cx + 132, hy + 30, rx=38, ry=46, is_left=False, mode="open", ow=ow)
-    p.stroke(cubic_bezier((cx + 144, hy + 110), (cx + 166, hy + 118), (cx + 182, hy + 110), (cx + 188, hy + 100), 8), INK, max(ow - 3.0, 4.5))
+    p.soft_shaded(face, YEL_BASE, YEL_SHADE, YEL_HI, INK, ow, (0.62, 0.30), 0.54, 0.55)
+    p.blur_ellipse(cx + 124, hy + 84, 38, 22, (*BLUSH, 128), ksize=25)
+    draw_doubao_eye(p, cx + 132, hy + 26, rx=38, ry=44, is_left=False, mode="open", ow=ow)
+    p.stroke(cubic_bezier((cx + 104, hy - 44), (cx + 138, hy - 54), (cx + 168, hy - 46), (cx + 186, hy - 34), 8), (*HAIR_DEEP, 245), max(ow * 1.35, 9.0))
+    p.stroke(cubic_bezier((cx + 142, hy + 112), (cx + 166, hy + 118), (cx + 182, hy + 110), (cx + 188, hy + 100), 8), (*LIP_SHADE, 235), max(ow * 0.6, 4.0))
 
-    # Side hair crown + wavy side curl + prominent bun with lace & bow in front!
-    hair = sample_bezier_chain([
-        ((cx - 8, hy - 206), (cx + 148, hy - 196), (cx + 228, hy - 86), (cx + 204, hy + 12)),
-        ((cx + 204, hy + 12), (cx + 174, hy - 42), (cx + 134, hy - 50), (cx + 100, hy + 18)),
-        ((cx + 100, hy + 18), (cx + 82, hy + 106), (cx + 62, hy + 182), (cx + 16, hy + 222)),
-        ((cx + 16, hy + 222), (cx - 64, hy + 252), (cx - 178, hy + 226), (cx - 216, hy + 114)),
-        ((cx - 216, hy + 114), (cx - 242, hy - 54), (cx - 144, hy - 208), (cx - 8, hy - 206)),
+    # Glossy dark-brown bob side cap curving neatly behind her tucked round yellow ear!
+    hair_side = sample_bezier_chain([
+        ((cx - 14, hy - 224), (cx + 142, hy - 216), (cx + 216, hy - 118), (cx + 184, hy - 40)),
+        ((cx + 184, hy - 40), (cx + 130, hy - 86), (cx + 68, hy - 74), (cx + 26, hy + 8)),
+        ((cx + 26, hy + 8), (cx + 10, hy + 96), (cx + 2, hy + 162), (cx - 16, hy + 190)),
+        # Straight bob hem at neck
+        ((cx - 16, hy + 190), (cx - 102, hy + 204), (cx - 186, hy + 192), (cx - 216, hy + 164)),
+        ((cx - 216, hy + 164), (cx - 246, hy + 42), (cx - 208, hy - 160), (cx - 14, hy - 224)),
     ], 14)
-    p.cel(hair, HAIR_BASE, HAIR_DARK, HAIR_LIGHT, INK, ow, (0, 24), (10, -34), 120)
-    for sx, sy, rx, ry, ang in [(cx - 32, hy - 120, 56, 16, -12), (cx + 66, hy - 114, 48, 15, 22)]:
-        p.fill_poly(ellipse_poly(sx, sy, rx, ry, ang, 18), (*HAIR_HI, 215))
+    p.soft_shaded(hair_side, HAIR_BASE, HAIR_DEEP, HAIR_HI, INK, ow, (0.42, 0.28), 0.48, 0.62)
+    p.stroke(cubic_bezier((cx - 94, hy - 152), (cx - 152, hy - 56), (cx - 168, hy + 52), (cx - 150, hy + 144), 12), (*HAIR_HI, 110), max(ow * 1.9, 13.0))
 
-    # Prominent near twin bun + lace cover & mint silk bow!
-    p.cel(ellipse_poly(cx - 148, hy - 120, 96, 92, -16, 26), HAIR_BASE, HAIR_DARK, HAIR_HI, INK, ow, (0, 20), (-12, -20), 150)
-    draw_bun_accessory(p, cx - 108, hy - 94, -1, scale=0.86, ow=max(ow - 1.5, 5.5))
+    # Tucked cute round yellow ear peeking cleanly out of the bob!
+    p.soft_shaded(ellipse_poly(cx + 18, hy + 48, 34, 38, 8.0, 22), YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.55, 0.35), 0.42, 0.50)
 
     return p.to_image(outer_px=4.5)
 
 
 def draw_doubao_back(walk_phase: float = 0.0, idle_phase: float = 0.0, is_walk: bool = False) -> Image.Image:
-    """Back-facing (walk_up / idle_up) natively rendered at 512px (6.4x supersampling)."""
+    """Back-facing (walk_up / idle_up) yellow Doubao with sleek dark-brown bob at 512px."""
     p = Painter(SPRITE_CANVAS)
-    ow = 9.5
+    ow = 9.0
 
     if is_walk:
         s = math.sin(walk_phase * math.tau)
         bob_y = -abs(s) * 20.0 + 8.0
         l_lift = max(0.0, s) * 34.0
         r_lift = max(0.0, -s) * 34.0
-        l_arm = -s * 22.0
-        r_arm = s * 22.0
-        sprout_sway = s * 14.0
-        skirt_sway = s * 15.0
-        hair_sway = s * 14.0
+        l_arm = -s * 24.0
+        r_arm = s * 24.0
+        hair_sway = s * 10.0
     else:
         s = math.sin(idle_phase * math.tau)
         bob_y = s * 9.0
@@ -1037,68 +777,56 @@ def draw_doubao_back(walk_phase: float = 0.0, idle_phase: float = 0.0, is_walk: 
         r_lift = 0.0
         l_arm = 0.0
         r_arm = 0.0
-        sprout_sway = s * 7.5
-        skirt_sway = 0.0
-        hair_sway = s * 7.0
+        hair_sway = s * 5.0
 
     cx = 512.0
-    hy = 370.0 + bob_y
-    body_top = hy + 148.0
+    hy = 342.0 + bob_y
+    body_top = hy + 158.0
 
-    # Legs
+    # Alternating yellow legs with brown-dipped feet
     for side, lift in [(-1, l_lift), (1, r_lift)]:
-        lx = cx + side * 62.0
+        lx = cx + side * 72.0
         ly = 856.0 - lift + bob_y * 0.45
-        p.cel(ellipse_poly(lx, ly - 16, 25, 38, 0, 18), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 8), (0, -4), 110)
-        p.cel(ellipse_poly(lx + side * 4, ly + 40, 44, 34, side * -6, 22), SHOE_BASE, SHOE_DARK, SHOE_HI, INK, ow, (0, 10), (0, -8), 120)
+        leg = sample_bezier_chain([
+            ((lx - 42, ly - 108), (lx + 42, ly - 108), (lx + 46, ly + 4), (lx + 44, ly + 42)),
+            ((lx + 44, ly + 42), (lx + 38, ly + 74), (lx - 34, ly + 74), (lx - 42, ly + 42)),
+            ((lx - 42, ly + 42), (lx - 44, ly + 4), (lx - 42, ly - 76), (lx - 42, ly - 108)),
+        ], 10)
+        p.soft_shaded(leg, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.5, 0.25), 0.35, 0.52, PAW_DARK, (lx, ly + 72), 62.0)
 
-    # Swinging puffed sleeves
+    # Swinging arms
     for side, ang in [(-1, l_arm), (1, r_arm)]:
-        ax0, ay0 = cx + side * 82.0, body_top + 30.0
-        tip = rot_pt((cx + side * 176.0, body_top + 160.0), (ax0, ay0), ang)
-        p.cel(ellipse_poly((ax0 + tip[0]) * 0.5, (ay0 + tip[1]) * 0.5, 42, 70, side * 18 + ang, 20), CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 12), (0, -8), 135)
-        p.cel(ellipse_poly(tip[0], tip[1] + 10, 22, 20, 0, 16), SKIN_BASE, SKIN_SHADE, SKIN_HI, INK, ow, (0, 6), (0, -4), 100)
+        ax0, ay0 = cx + side * 102.0, body_top + 58.0
+        tip = rot_pt((cx + side * 194.0, body_top + 214.0), (ax0, ay0), ang)
+        arm = ellipse_poly((ax0 + tip[0]) * 0.5, (ay0 + tip[1]) * 0.5, 36, 80, side * 16 + ang, 20)
+        p.soft_shaded(arm, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.5, 0.28), 0.35, 0.52, PAW_DARK, tip, 68.0)
 
-    # Back petticoat + flared mint dress + big waist bow!
-    dress_y = body_top + 10.0
-    skirt_w = 232.0
-    skirt_b = dress_y + 318.0
-    frill: list[tuple[float, float]] = [(cx - skirt_w * 0.90 + skirt_sway, skirt_b - 28)]
-    for i in range(9):
-        xa = (cx - skirt_w * 0.92) + (skirt_w * 1.84) * (i / 9) + skirt_sway
-        xb = (cx - skirt_w * 0.92) + (skirt_w * 1.84) * ((i + 1) / 9) + skirt_sway
-        frill.extend(cubic_bezier((xa, skirt_b - 6), (xa + 5, skirt_b + 30), (xb - 5, skirt_b + 30), (xb, skirt_b - 6), 6)[1:])
-    frill.append((cx + skirt_w * 0.90 + skirt_sway, skirt_b - 30))
-    p.cel(frill, CREAM_BASE, CREAM_SHADE, CREAM_HI, INK, ow, (0, 10), (0, -6), 135)
-
-    dress = sample_bezier_chain([
-        ((cx - 84, dress_y + 14), (cx - 118, dress_y + 114), (cx - skirt_w * 0.96 + skirt_sway, dress_y + 216), (cx - skirt_w + skirt_sway, skirt_b - 20)),
-        ((cx - skirt_w + skirt_sway, skirt_b - 20), (cx - skirt_w * 0.48 + skirt_sway, skirt_b + 16), (cx + skirt_w * 0.48 + skirt_sway, skirt_b + 16), (cx + skirt_w + skirt_sway, skirt_b - 20)),
-        ((cx + skirt_w + skirt_sway, skirt_b - 20), (cx + skirt_w * 0.96 + skirt_sway, dress_y + 216), (cx + 118, dress_y + 114), (cx + 84, dress_y + 14)),
-        ((cx + 84, dress_y + 14), (cx + 34, dress_y - 4), (cx - 34, dress_y - 4), (cx - 84, dress_y + 14)),
+    # Plump yellow back torso
+    torso_b = body_top + 348.0
+    torso = sample_bezier_chain([
+        ((cx - 98, body_top + 40), (cx - 154, body_top + 114), (cx - 194, body_top + 220), (cx - 176, torso_b - 58)),
+        ((cx - 176, torso_b - 58), (cx - 154, torso_b + 12), (cx - 68, torso_b + 20), (cx, torso_b + 12)),
+        ((cx, torso_b + 12), (cx + 68, torso_b + 20), (cx + 154, torso_b + 12), (cx + 176, torso_b - 58)),
+        ((cx + 176, torso_b - 58), (cx + 194, body_top + 220), (cx + 154, body_top + 114), (cx + 98, body_top + 40)),
+        ((cx + 98, body_top + 40), (cx + 44, body_top + 18), (cx - 44, body_top + 18), (cx - 98, body_top + 40)),
     ], 14)
-    p.cel(dress, MINT_BASE, MINT_DEEP, MINT_LIGHT, INK, ow, (0, 26), (0, -14), 140)
-    draw_bow(p, cx + skirt_sway * 0.35, dress_y + 132, scale=1.08, deg=0.0, ow=max(ow - 1.5, 5.5), gold_center=True)
+    p.soft_shaded(torso, YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.5, 0.3), 0.40, 0.55)
 
-    # Twin buns + emerald sprout
-    for side in (-1, 1):
-        p.cel(ellipse_poly(cx + side * 208, hy - 140, 102, 96, side * 16, 26), HAIR_BASE, HAIR_DARK, HAIR_HI, INK, ow, (0, 22), (-14 * side, -22), 150)
-    draw_sprout_crown(p, cx, hy - 196.0, scale=1.06, sway=sprout_sway, ow=ow)
+    # Left ear peeking slightly from behind (mirror of front right ear!)
+    p.soft_shaded(ellipse_poly(cx - 196.0, hy + 46.0, 42.0, 44.0, -12.0, 22), YEL_BASE, YEL_SHADE, YEL_LIGHT, INK, ow, (0.45, 0.35), 0.40, 0.50)
 
-    # Lush wavy back hair dome with flared wavy tips
-    draw_wavy_back_hair(p, cx, hy, hair_sway, ow)
-    for sx, sy, rx, ry, ang in [
-        (cx - 104, hy - 86, 48, 16, -20),
-        (cx, hy - 108, 62, 16, 0),
-        (cx + 104, hy - 86, 48, 16, 20),
-    ]:
-        p.fill_poly(ellipse_poly(sx, sy, rx, ry, ang, 18), (*HAIR_HI, 210))
-    for ox in (-112, -46, 46, 112):
-        p.stroke(cubic_bezier((cx + ox * 0.25, hy - 186), (cx + ox * 0.78, hy - 56), (cx + ox * 1.08, hy + 84), (cx + ox * 0.92 + hair_sway * 0.5, hy + 216), 12), (*HAIR_DARK, 175), max(ow * 0.48, 3.0))
-
-    # Front lace & mint silk bows on both twin buns visible from behind!
-    for side in (-1, 1):
-        draw_bun_accessory(p, cx + side * 168.0, hy - 110.0, side, scale=0.92, ow=max(ow - 1.5, 5.5))
+    # Sleek glossy dark-chocolate bob back dome with crisp straight bottom cut!
+    bob = sample_bezier_chain([
+        ((cx, hy - 224), (cx + 156, hy - 222), (cx + 248, hy - 102), (cx + 244 + hair_sway, hy + 68)),
+        ((cx + 244 + hair_sway, hy + 68), (cx + 242 + hair_sway, hy + 148), (cx + 226 + hair_sway, hy + 188), (cx + 196 + hair_sway, hy + 194)),
+        ((cx + 196 + hair_sway, hy + 194), (cx + 76, hy + 208), (cx - 76, hy + 208), (cx - 196 + hair_sway, hy + 194)),
+        ((cx - 196 + hair_sway, hy + 194), (cx - 226 + hair_sway, hy + 188), (cx - 242 + hair_sway, hy + 148), (cx - 244 + hair_sway, hy + 68)),
+        ((cx - 244 + hair_sway, hy + 68), (cx - 248, hy - 102), (cx - 156, hy - 222), (cx, hy - 224)),
+    ], 16)
+    p.soft_shaded(bob, HAIR_BASE, HAIR_DEEP, HAIR_HI, INK, ow, (0.48, 0.26), 0.48, 0.62)
+    # Sleek glossy back-hair light arc
+    for sx, sy, rx, ry, ang in [(cx - 98, hy - 90, 52, 16, -20), (cx, hy - 110, 68, 16, 0), (cx + 98, hy - 90, 52, 16, 20)]:
+        p.fill_poly(ellipse_poly(sx, sy, rx, ry, ang, 18), (*HAIR_HI, 130))
 
     return p.to_image(outer_px=4.5)
 
@@ -1128,7 +856,7 @@ def fit_sprite_fixed(img: Image.Image, out_path: Path) -> None:
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print("Rendering Doubao v2 256x256 portraits...")
+    print("Rendering iconic Yellow Doubao (黄豆包) 256x256 portraits...")
     p_select = draw_doubao_front(pose="select", for_sprite=False)
     p_victory = draw_doubao_front(pose="victory", for_sprite=False)
     p_landing = draw_doubao_front(pose="landing", for_sprite=False)
@@ -1141,7 +869,7 @@ def main() -> None:
     fit_and_save(p_landing, OUT_DIR / "portrait_title_03.png", PORTRAIT_SIZE)
     fit_and_save(p_defeat, OUT_DIR / "portrait_defeat.png", PORTRAIT_SIZE)
 
-    print("Rendering Doubao v2 80x80 6-frame idle + 12-frame walk animations (3 directions)...")
+    print("Rendering iconic Yellow Doubao (黄豆包) 80x80 6-frame idle + 12-frame walk animations (3 directions)...")
     fit_sprite_fixed(draw_doubao_front(pose="idle", idle_phase=0.0, for_sprite=True), OUT_DIR / "idle_down.png")
     fit_sprite_fixed(draw_doubao_side(idle_phase=0.0, is_walk=False), OUT_DIR / "idle_side.png")
     fit_sprite_fixed(draw_doubao_back(idle_phase=0.0, is_walk=False), OUT_DIR / "idle_up.png")
@@ -1158,19 +886,22 @@ def main() -> None:
         fit_sprite_fixed(draw_doubao_side(walk_phase=ph, is_walk=True), OUT_DIR / f"walk_side_{i+1:02d}.png")
         fit_sprite_fixed(draw_doubao_back(walk_phase=ph, is_walk=True), OUT_DIR / f"walk_up_{i+1:02d}.png")
 
-    # Save side-by-side review sheet comparing all 5 characters!
+    # Build side-by-side comparison sheet: User Reference + 4 Existing Chars + New Yellow Doubao!
     sheet = Image.new("RGBA", (1280, 620), (248, 245, 236, 255))
     chars_dir = OUT_DIR.parent
+    if USER_REF.exists():
+        ref_im = Image.open(USER_REF).convert("RGBA").resize((200, 200), Image.Resampling.LANCZOS)
+        sheet.alpha_composite(ref_im, (24, 34))
     for idx, cid in enumerate(["gpt", "claude", "grok", "deepseek", "doubao"]):
-        im = Image.open(chars_dir / cid / "portrait_select.png").resize((220, 220), Image.Resampling.LANCZOS)
-        sheet.alpha_composite(im, (28 + idx * 246, 24))
+        im = Image.open(chars_dir / cid / "portrait_select.png").resize((196, 196), Image.Resampling.LANCZOS)
+        sheet.alpha_composite(im, (244 + idx * 204, 36))
     for idx, fn in enumerate(["portrait_victory.png", "portrait_title_03.png", "portrait_defeat.png"]):
         im = Image.open(OUT_DIR / fn).resize((220, 220), Image.Resampling.LANCZOS)
         sheet.alpha_composite(im, (28 + idx * 246, 278))
     for idx, fn in enumerate(["walk_down_03.png", "walk_side_03.png", "walk_up_03.png"]):
         im = Image.open(OUT_DIR / fn).resize((140, 140), Image.Resampling.NEAREST)
         sheet.alpha_composite(im, (790 + idx * 156, 320))
-    preview_out = Path(r"C:\Users\俞波\.gemini\antigravity\brain\47cdf024-e950-41fa-ba94-2072f9a47f15\scratch\doubao_art_review_v2.png")
+    preview_out = Path(r"C:\Users\俞波\.gemini\antigravity\brain\47cdf024-e950-41fa-ba94-2072f9a47f15\scratch\doubao_yellow_review.png")
     sheet.save(preview_out)
     print(f"Done! Saved {len(list(OUT_DIR.glob('*.png')))} PNGs and review sheet {preview_out}")
 

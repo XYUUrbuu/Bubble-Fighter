@@ -99,7 +99,7 @@ const CHARACTERS: Dictionary = {
 			"res://art/characters/doubao/portrait_title_02.png",
 			"res://art/characters/doubao/portrait_title_03.png",
 		],
-		"accent_color": Color(0.36, 0.78, 0.60),
+		"accent_color": Color(0.95, 0.76, 0.22),
 	},
 }
 

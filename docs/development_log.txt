@@ -1793,3 +1793,16 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
     - 新增 5 项豆包专项回归测试，全量 **262 / 262 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 实机 1280×800 GPU 截屏逐张目检 5 角色标题页、1P/2P 选人页、5 槽位 API 配置弹窗与豆包实战大招画面，并优化标题页五人居中站位避免靠右触碰花架，更新 `docs/screenshots/01_title_plaza.png`、`08_llm_api_brain_config.png` 与新增 `09_doubao_character_select.png`。
+
+
+---
+[2026-12-02 11:14 +0800] 按用户上传参考图替换「豆包」全套 63 帧黄豆包形象与暖黄主题色
+
+- 改动目标：
+  响应用户要求“豆包形象换成这个”，将「豆包」全部立绘与三向待机/行走动画全面重绘为用户上传的经典偏分深棕波波头、露右圆耳、明黄主体 + 奶白椭圆大肚肚 + 深棕渐变小手脚 + 双手插兜/叉腰造型。
+
+- 完成项：
+  - `tools/generate_doubao_sprites.py` & `art/characters/doubao/*`：
+    - 重构 4×~6.4× 超采样立体柔光着色管线，精准还原参考图的偏分深棕波波头与斜分额头、露右黄耳、深棕高光大眼、暖橘微笑、纤细黄颈、奶白大肚肚、双手插兜叉腰以及手脚深棕渐变，并配套绘制欢呼举手胜利、闭眼柔落、擦泪委屈落败及正/侧/背三向 6 帧待机 + 12 帧行走共 63 张透明 PNG，Godot 4.7.2 无报错全量导入。
+  - `scripts/core/character_catalog.gd`：将豆包主题高亮色由薄荷绿更新为呼应新造型的暖金亮黄 `Color(0.95, 0.76, 0.22)`。
+  - 自动化验证与实机 GPU 目检：1280×800 实机复拍标题页、选人页、5 槽位 API 弹窗与实战释放大招画面全部无遮挡，更新 `docs/screenshots/{01_title_plaza,08_llm_api_brain_config,09_doubao_character_select}.png` 与 `docs/DESIGN.md`，全量 **262 / 262 PASS（0 FAIL，0 ERR，0 LEAKS）**。
