@@ -1841,3 +1841,15 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
     - 新增 4 组专项回归断言，全量 **266 / 266 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 1280×800 实机 GPU 验收集模式选择、豆包选人暖金星芒特效及实战前方三叉暖金「元气连环阵」并刷新 `docs/screenshots/{02_mode_select,09_doubao_character_select,10_doubao_ultimate_battle}.png`。
+
+
+---
+[2026-12-02 15:17 +0800] 移除选人界面底部四维属性进度条（HeroStatBars）并修复 5 角色轮换下旧天赋测试
+
+- 改动目标：
+  响应用户要求取消选人页底部「火力范围 / 机动移速 / 生存防护 / 战术连招」四条属性进度条，令五角色选人界面更简洁舒展。
+
+- 完成项：
+  - `scripts/screens/character_select_screen.gd`：移除 `_build_stat_bars_strip()`、`HeroStatBars` 节点及关联插值状态（保留更直观的「✦ 战力配置」数值栏与底部「★ 终极技」提示）。
+  - `tests/bnb_audit_and_feel_test.gd`：同步更新断言 `character-select-morphs-aura-without-stat-bars`（校验 `HeroStatBars` 已移除），并顺手修复旧 `talent-*` 测试在 5 角色公平轮换下偶发未抽到 Grok 的隐性前提；全量 **266 / 266 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+  - 刷新 1280×800 实机截图 `docs/screenshots/09_doubao_character_select.png` 并同步 `docs/DESIGN.md`。

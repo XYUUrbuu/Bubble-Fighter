@@ -678,4 +678,4 @@
   - `LlmBrain.TACTICAL_SYSTEM_PROMPT` 目标枚举补全 `doubao`，让真实大模型可精准指定追击豆包。
 - **选人特效与全界面 5 角色文案清扫（`CharacterPoseVfx`、`CharacterSelectScreen`、`ModeSelectScreen`、`TitleScreen`）**：
   - `CharacterPoseVfx` 为 `&"doubao"` 补齐双层暖金波纹环 + 18 颗暖金四角星与糖果彩纸喷射特效；
-  - 选人页第 4 维属性升级为「战术连招」、战力条动态展示豆包 `1.7s 速爆 / 双弹连放 · 连爆回能`，同步刷新模式选择页、选人页与标题图鉴全部 5 角色文案，回归测试扩展至 **266 / 266 PASS**。
+  - 选人页移除底部四维进度条（`HeroStatBars`）以保持更舒展的 5 卡视觉呼吸感，战力条动态展示豆包 `1.7s 速爆 / 双弹连放 · 连爆回能`，同步刷新模式选择页、选人页与标题图鉴全部 5 角色文案，回归测试稳定 **266 / 266 PASS**。

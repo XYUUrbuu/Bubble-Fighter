@@ -859,6 +859,11 @@ func _test_talents_heal_nectar_and_bot_laser_kick() -> void:
 	var tokens: TokenSystem = main.token_system
 	var pickups: PickupSystem = main.pickup_system
 
+	# 5 角色随机防轮空机制下，先确保 4 位经典角色均在场再逐一校验初始天赋（豆包天赋另有专项断言）
+	var expected_ids: Array[StringName] = [&"claude", &"gpt", &"grok", &"deepseek"]
+	for idx_t: int in range(mini(main.actors.size(), expected_ids.size())):
+		main.actors[idx_t].apply_character(expected_ids[idx_t])
+
 	var by_id: Dictionary = {}
 	for actor: Player in main.actors:
 		by_id[actor.character_id] = actor
@@ -1600,8 +1605,10 @@ func _test_revive_scale_and_new_offensive_weapons() -> void:
 			cs._select_character(&"grok")
 			await _wait_physics(2)
 			_check(
-				cs._stat_targets.get("tactic", 0.0) >= 95.0 and not bg._accent_target.is_equal_approx(accent_before),
-				"character-select-morphs-aura-and-stat-bars"
+				cs.get_node_or_null("Margin/Layout/HeroStatBars") == null
+				and (cs.get_node("%DetailLabel") as Label).text.contains("踢弹")
+				and not bg._accent_target.is_equal_approx(accent_before),
+				"character-select-morphs-aura-without-stat-bars"
 			)
 			# 验证选人卡片无白色悬停图案，且 4 个角色点击后各自播放跳跃 Pose 并切换为专属手绘欢呼立绘
 			var no_white_glare_cs: bool = true

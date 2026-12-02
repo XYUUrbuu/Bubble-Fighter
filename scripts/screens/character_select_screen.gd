@@ -55,9 +55,6 @@ var _victory_textures: Dictionary = {}
 var _title_anim_textures: Dictionary = {}
 var _card_pose_vfx: Dictionary = {}
 var _pose_tweens: Dictionary = {}
-var _stat_bars: Dictionary = {}
-var _stat_targets: Dictionary = {}
-var _stat_values: Dictionary = {}
 var _elapsed: float = 0.0
 var _hover_bounce_elapsed: float = 0.0
 var _confirm_hovered: bool = false
@@ -67,7 +64,6 @@ func _ready() -> void:
 	_mount_backdrop()
 	_polish_header_and_info_bar()
 	_build_two_player_bar()
-	_build_stat_bars_strip()
 	_build_cards()
 	_selected_id = _initial_selection()
 	_selected_p2_id = Session.selected_p2_character_id if CharacterCatalog.is_valid(Session.selected_p2_character_id) else _next_distinct_id(_selected_id)
@@ -155,16 +151,6 @@ func _process(delta: float) -> void:
 	_confirm_button.scale = _confirm_button.scale.lerp(
 		Vector2(1.04, 1.04) if _confirm_hovered else Vector2.ONE, lerp_t
 	)
-
-	# 属性能量条平滑插值
-	for key: String in _stat_bars.keys():
-		var bar: ProgressBar = _stat_bars[key] as ProgressBar
-		if bar != null:
-			var cur: float = float(_stat_values.get(key, 0.0))
-			var tgt: float = float(_stat_targets.get(key, 0.0))
-			cur = lerpf(cur, tgt, clampf(delta * 8.5, 0.0, 1.0))
-			_stat_values[key] = cur
-			bar.value = cur
 
 
 func _mount_backdrop() -> void:
@@ -461,73 +447,6 @@ func _style_pill_button(btn: Button, active: bool, accent: Color) -> void:
 	btn.add_theme_color_override("font_color", fg)
 	btn.add_theme_color_override("font_hover_color", fg)
 	btn.add_theme_color_override("font_pressed_color", fg)
-
-
-func _build_stat_bars_strip() -> void:
-	var layout: VBoxContainer = get_node_or_null("Margin/Layout") as VBoxContainer
-	var info_bar: Node = get_node_or_null("Margin/Layout/InfoBar")
-	if layout == null or info_bar == null:
-		return
-
-	var strip := HBoxContainer.new()
-	strip.name = "HeroStatBars"
-	strip.add_theme_constant_override("separation", 18)
-	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layout.add_child(strip)
-	layout.move_child(strip, info_bar.get_index() + 1)
-
-	var defs: Array[Array] = [
-		["power", "火力范围", Color(0.98, 0.56, 0.36)],
-		["speed", "机动移速", Color(0.38, 0.86, 1.0)],
-		["defense", "生存防护", Color(0.48, 0.94, 0.58)],
-		["tactic", "战术连招", Color(0.98, 0.80, 0.34)],
-	]
-	for item: Array in defs:
-		var key: String = String(item[0])
-		var title_text: String = String(item[1])
-		var col: Color = item[2] as Color
-
-		var box := HBoxContainer.new()
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.add_theme_constant_override("separation", 10)
-		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		var lbl := Label.new()
-		lbl.text = title_text
-		lbl.add_theme_font_override("font", FONT_BOLD)
-		lbl.add_theme_font_size_override("font_size", 14)
-		lbl.add_theme_color_override("font_color", TEXT_MINT)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(lbl)
-
-		var bar := ProgressBar.new()
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.custom_minimum_size = Vector2(0.0, 12.0)
-		bar.min_value = 0.0
-		bar.max_value = 100.0
-		bar.value = 50.0
-		bar.show_percentage = false
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-		var bg_st := StyleBoxFlat.new()
-		bg_st.bg_color = Color(0.92, 0.89, 0.82, 0.95)
-		bg_st.set_corner_radius_all(6)
-		bg_st.set_border_width_all(1)
-		bg_st.border_color = Color(0.80, 0.74, 0.64, 0.75)
-		bar.add_theme_stylebox_override("background", bg_st)
-
-		var fill_st := StyleBoxFlat.new()
-		fill_st.bg_color = col.darkened(0.08)
-		fill_st.set_corner_radius_all(6)
-		fill_st.shadow_color = Color(col.r, col.g, col.b, 0.24)
-		fill_st.shadow_size = 4
-		bar.add_theme_stylebox_override("fill", fill_st)
-
-		box.add_child(bar)
-		strip.add_child(box)
-		_stat_bars[key] = bar
-		_stat_values[key] = 50.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -964,27 +883,21 @@ func _apply_static_text() -> void:
 	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
 	var fuse_text: String = "%d 秒引爆" % int(Constants.TOKEN_FUSE_SECONDS)
 	var perk_text: String = ""
-	_stat_targets = {"power": 58.0, "speed": 62.0, "defense": 62.0, "tactic": 55.0}
 	match inspect_id:
 		&"claude":
 			perk_text = "  /  开局护盾 ×1"
-			_stat_targets = {"power": 60.0, "speed": 62.0, "defense": 96.0, "tactic": 66.0}
 		&"gpt":
 			start_range = mini(Constants.INITIAL_BLAST_RANGE + Constants.TALENT_GPT_RANGE_BONUS, Constants.MAX_BLAST_RANGE)
 			perk_text = "  /  天赋火力加成"
-			_stat_targets = {"power": 96.0, "speed": 62.0, "defense": 64.0, "tactic": 64.0}
 		&"grok":
 			perk_text = "  /  开局自带踢弹"
-			_stat_targets = {"power": 66.0, "speed": 66.0, "defense": 62.0, "tactic": 98.0}
 		&"deepseek":
 			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
 			perk_text = "  /  移速 %d" % start_speed
-			_stat_targets = {"power": 60.0, "speed": 96.0, "defense": 62.0, "tactic": 74.0}
 		&"doubao":
 			start_cap = mini(Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS, Constants.MAX_TOKEN_CAPACITY)
 			fuse_text = "%.1fs 速爆" % (Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER)
 			perk_text = "  /  双弹连放 · 连爆回能"
-			_stat_targets = {"power": 74.0, "speed": 70.0, "defense": 68.0, "tactic": 94.0}
 	var hint: Label = %HintLabel
 	if not _conflict_notice.is_empty():
 		hint.text = _conflict_notice
