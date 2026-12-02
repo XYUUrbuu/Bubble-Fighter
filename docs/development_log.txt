@@ -1773,3 +1773,23 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化测试与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/08_llm_api_brain_config.png`）：
     - 新增 5 项全链路专项回归测试覆盖跨角色解耦持久化、三协议 HTTP 请求与响应解析、配置弹窗测活与选人徽标、实战中 GPT 角色调用 DeepSeek API 驱动决策与 HUD 展示，全量 **257 / 257 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 实机 1280×800 GPU 截屏逐张目检 6 个界面与实战画面，发现并即时修复了 `CheckBox` 选中态白色文字低对比度、`OptionButton` 暗灰默认皮肤违和以及左栏 HUD 超长模型名省略问题，复拍全部通透无遮挡，并将最新配置界面实机图沉淀为 `docs/screenshots/08_llm_api_brain_config.png` 同步更新至 `README.md`。
+
+
+---
+[2026-12-02 11:00 +0800] 新增第五位可玩角色「豆包 · 元气团子」与全套绘本风美术、连弹天赋、元气连环阵及火山方舟预设
+
+- 改动目标：
+  响应用户需求“再新增一个豆包角色，素材你可以自己生成，仿照别的角色的风格”，从零制作风格统一的豆包全套立绘与三向动画素材，设计差异化的连弹天赋与元气连环阵终极技，并完成全界面 5 角色布局、AI 决策、火山方舟 API 预设与回归测试。
+
+- 完成项：
+  - 原创绘本风豆包全套素材（`tools/generate_doubao_sprites.py`、`art/characters/doubao/*.png` + `.import`）：
+    - 仿照现有四位伙伴的 Q 版 1:1 比例、暖可可描边、宝石渐变大眼与蕾丝裙画风，打造「暖栗双丸子头 + 蕾丝蝴蝶结发带 + 翠绿双叶嫩芽发饰 + 薄荷奶白围裙礼裙 + 微笑小豆包挂饰」形象；
+    - 经两轮目检精修（修复手臂与发丝层级、补强双丸子蕾丝发带与波浪发尾、前景招手与擦泪手势），输出 6 张 `256×256` 立绘与 57 帧 `80×80` 正/侧/背三向 6 帧待机 + 12 帧行走精灵图，Godot 4.7.2 全量导入 0 报错。
+  - 天赋、终极技与 AI 接入（`scripts/core/constants.gd`、`scripts/core/character_catalog.gd`、`scripts/entities/player.gd`、`scripts/ai/bot.gd`、`scripts/entities/match_controller.gd`）：
+    - 新增开局天赋「连弹」（初始 Token 容量 +1，可连放 2 弹）与专属终极技「元气连环阵」（身周瞬铺最多 3 颗 `1.15s` 短引信连环弹 + `1.35s` 护体无敌 + `2.5s` 加速 + 刷新冲刺冷却）；
+    - 为 `Bot` 接入豆包自主释放终极技与 LLM 危险脱困逻辑；`MatchController` 支持让配置了真实 API 的未选角色（如豆包）优先进入对局 AI 阵容。
+  - 五角色全界面适配与火山方舟预设（`scenes/screens/character_select_screen.tscn`、`scripts/screens/character_select_screen.gd`、`scripts/screens/title_screen.gd`、`scripts/autoload/llm_brain.gd`、`scripts/screens/llm_config_modal.gd`）：
+    - 主界面海滨广场五人对称圆弧站位、玩法图鉴文案同步更新；选人页五卡等宽（含 1P/2P 模式与豆包专属欢呼动作）；`LlmBrain` 新增字节火山方舟（`doubao`）官方 API 预设，`LlmConfigModal` 左栏紧凑展示全部 5 位角色独立槽位。
+  - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
+    - 新增 5 项豆包专项回归测试，全量 **262 / 262 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 实机 1280×800 GPU 截屏逐张目检 5 角色标题页、1P/2P 选人页、5 槽位 API 配置弹窗与豆包实战大招画面，并优化标题页五人居中站位避免靠右触碰花架，更新 `docs/screenshots/01_title_plaza.png`、`08_llm_api_brain_config.png` 与新增 `09_doubao_character_select.png`。

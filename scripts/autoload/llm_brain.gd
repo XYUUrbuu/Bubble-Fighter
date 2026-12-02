@@ -34,6 +34,7 @@ const VALID_ACTIONS: Array[StringName] = [
 const PROVIDER_ORDER: Array[StringName] = [
 	&"local",
 	&"deepseek",
+	&"doubao",
 	&"openai",
 	&"anthropic",
 	&"xai",
@@ -60,6 +61,14 @@ const PROVIDER_PRESETS: Dictionary = {
 		"base_url": "https://api.deepseek.com/v1",
 		"requires_key": true,
 		"models": ["deepseek-chat", "deepseek-reasoner"],
+	},
+	&"doubao": {
+		"label": "豆包 · 火山方舟（字节官方）",
+		"short": "豆包方舟",
+		"protocol": PROTOCOL_OPENAI,
+		"base_url": "https://ark.cn-beijing.volces.com/api/v3",
+		"requires_key": true,
+		"models": ["doubao-1-5-pro-32k-250115", "doubao-1-5-lite-32k-250115", "doubao-seed-1-6-250615"],
 	},
 	&"openai": {
 		"label": "OpenAI（GPT 系列）",

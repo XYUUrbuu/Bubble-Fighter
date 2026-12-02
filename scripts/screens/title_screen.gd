@@ -157,7 +157,7 @@ func _polish_hero_ui() -> void:
 
 	var desc: Label = get_node_or_null("DescLabel") as Label
 	if desc != null:
-		desc.text = "四位 AI 伙伴专属终极技 · 冲刺闪避、遥控引爆、神秘盲盒与王座争夺"
+		desc.text = "五位 AI 伙伴专属终极技 · 冲刺闪避、遥控引爆、真实模型 API 与 Boss 突袭"
 		desc.add_theme_font_size_override("font_size", 13)
 		desc.add_theme_color_override("font_color", INK_MUTED)
 
@@ -366,9 +366,9 @@ func _build_guide_overlay() -> void:
 
 	var sections: Array[Array] = [
 		["核心操控", "WASD / 方向键移动 · SPACE 放弹或发射武器 · SHIFT/J 冲刺闪避(3.5s) · E/K 角色终极技 · Q/R 遥控引爆 · F11 全屏"],
-		["四大对战模式", "① 生存战：60s 落石缩圈 + 淘汰变复仇幽灵夺舍复活\n② 淘金战 90s：碎箱爆金币 + 击杀爆 40% 积分 + 最后 20s 双倍冲刺\n③ 王座争夺 90s：轮换黄金王座圈，独占享 ×2 积分与充能加速，淘汰第一名获 +15 斩首赏金\n④ 落板求生：16人4大阵营（每形象4人）无炸弹无道具无建筑，每波倒计时后瞬间永久消失现存 1/3 地板，无路按 SPACE 跨空跳跃，阵亡随机接管同形象存活队友，整支阵营全灭才出局！"],
-		["角色专属终极技 [E]", "GPT 炎龙十字爆（四向火球） · Claude 星芒领域（护盾净化加速+震飞周围炸弹）\nGrok 皇冠巨弹（瞬放并踢出巨型穿透弹） · DeepSeek 潮汐瞬影（穿障瞬移3格+原地留雷）"],
-		["惊喜机关与道具", "神秘盲盒（狂欢加速/三连排弹/全图磁吸/黄金祝福） · 遥控引爆器 [Q] · 两翼市集摊位特惠 · 中央 3×3 地标高弧抛补给"],
+		["五大对战模式", "① 生存战：60s 落石缩圈 + 淘汰变复仇幽灵夺舍复活  ② 淘金战 90s：碎箱爆金币 + 最后 20s 双倍冲刺\n③ 王座争夺 90s：轮换黄金王座圈，独占享 ×2 积分与充能加速  ④ 落板求生：16人4阵营无弹无道具，倒计时瞬隐 1/3 浮板+跨空跳\n⑤ Boss 合作突袭：1~4 人零友伤联手讨伐强化三阶段巨型 Boss（失控算力巨兽 / 愤怒雪人王），支持瞬救倒地队友！"],
+		["角色专属终极技 [E]", "GPT 炎龙十字爆（四向火球） · Claude 星芒领域（护盾净化加速+震飞炸弹） · Grok 皇冠巨弹（瞬放巨型穿透弹）\nDeepSeek 潮汐瞬影（穿障瞬移3格+留雷） · 豆包 元气连环阵（瞬铺 3 颗短引信连环弹+护体加速）"],
+		["惊喜机关与道具", "神秘盲盒（狂欢加速/三连排弹/全图磁吸/黄金祝福） · 遥控引爆器 [Q] · 真实大模型 API 大脑接入 · 中央 3×3 地标高弧抛补给"],
 	]
 	for sec: Array in sections:
 		var box := PanelContainer.new()
@@ -444,7 +444,7 @@ func _build_plaza_cast() -> void:
 		_token_props.append(t_rect)
 		_token_prop_bases.append(Vector2.ZERO)
 
-	var order: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek"]
+	var order: Array[StringName] = CharacterCatalog.get_ids()
 	for index: int in range(order.size()):
 		var id: StringName = order[index]
 		var info: Dictionary = CharacterCatalog.get_info(id)
@@ -593,23 +593,29 @@ func _update_responsive_layout() -> void:
 	if _llm_button != null:
 		_llm_button.position = Vector2(vw - 406.0, 24.0)
 
-	# 广场舞台：4 位伙伴错落自然地站立在阳光石板露台中央（占视口宽度 58%，左右留出花盆与花店）
+	# 广场舞台：全部伙伴（5 位）错落自然地站立在阳光石板露台中央（左右留出花盆与花店）
 	_cards_root.position = Vector2.ZERO
 	_cards_root.size = Vector2(vw, vh)
-	var stage_center_x: float = vw * 0.48
-	var spread: float = clampf(vw * 0.145, 168.0, 212.0)
+	var actor_count: int = _showcase_cards.size()
+	var stage_center_x: float = vw * 0.465 if actor_count >= 5 else vw * 0.48
+	var spread: float = clampf(vw * 0.122, 144.0, 174.0) if actor_count >= 5 else clampf(vw * 0.145, 168.0, 212.0)
 	var base_y: float = vh * 0.445
 	var y_arcs: Array[float] = [14.0, -8.0, -4.0, 18.0]
-	for i: int in range(_showcase_cards.size()):
-		var cx: float = stage_center_x + (float(i) - 1.5) * spread
-		var pos := Vector2(cx - 92.0, base_y + y_arcs[i])
+	if actor_count >= 5:
+		y_arcs = [18.0, -4.0, -14.0, -4.0, 18.0]
+	var half_span: float = float(maxi(actor_count - 1, 0)) * 0.5
+	for i: int in range(actor_count):
+		var cx: float = stage_center_x + (float(i) - half_span) * spread
+		var arc_y: float = y_arcs[i] if i < y_arcs.size() else 0.0
+		var pos := Vector2(cx - 92.0, base_y + arc_y)
 		_showcase_base_pos[i] = pos
 		if not _intro_done:
 			_showcase_cards[i].position = pos
 
 	if _token_prop_bases.size() >= 2:
-		_token_prop_bases[0] = Vector2(stage_center_x - spread * 2.15, base_y + 128.0)
-		_token_prop_bases[1] = Vector2(stage_center_x + spread * 2.02, base_y + 114.0)
+		var edge_mult: float = half_span + 0.65
+		_token_prop_bases[0] = Vector2(stage_center_x - spread * edge_mult - 26.0, base_y + 132.0)
+		_token_prop_bases[1] = Vector2(stage_center_x + spread * edge_mult - 24.0, base_y + 118.0)
 
 	# 底部居中红金主 CTA 按钮 + 右侧轻盈退出按钮
 	var cta_y: float = vh - 144.0

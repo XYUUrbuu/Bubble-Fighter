@@ -656,3 +656,13 @@
   - `MatchHud` 在普通/Boss 突袭/落板求生模式下对启用真实模型的 AI 名片以天蓝色紧凑徽标显示 `🧠 <model>·<战术>`，一目了然区分真实大模型对手与内置 AI。
 - **绘本风配置中心与三端入口（`scripts/screens/llm_config_modal.gd`、`TitleScreen`、`CharacterSelectScreen`、`MapSelectScreen`）**：
   - 独立 980×640 模态弹窗支持左侧 4 角色独立槽位切换、一键同步全部角色、一键恢复内置 AI，右侧提供厂商/协议下拉、可编辑模型名与快捷模型芯片、接口地址、掩码密钥+显示切换、频率三档、思考气泡开关及 `⚡ 测试当前 API 连通性` 实时测速；标题页、选人页（角色卡片右上角动态展示 `🧠 <model>` 徽标）与选图页底部均配备 `🧠 AI 模型` 快捷入口。
+
+### 13.22 新增第五位可玩角色「豆包 · 元气团子」（2026-12-02）
+- **绘本风原创全套美术资产（`tools/generate_doubao_sprites.py`、`art/characters/doubao/`）**：
+  - 遵循与 GPT / Claude / Grok / DeepSeek 一致的 Q 版 1:1 绘本赛璐珞比例、暖可可描边、宝石渐变眸与分层蕾丝礼裙风格，填补清爽**薄荷翠绿 + 暖栗双丸子头 + 嫩芽发饰 + 微笑小豆包挂饰**色相空位；
+  - 通过 4×~6.4× 超采样贝塞尔矢量着色管线生成全部 63 张透明 PNG：`256×256` 选人/欢呼胜利/柔落/委屈落败及 3 帧悬停立绘（6 张），以及 `80×80` 正/侧/背三向 6 帧呼吸待机 + 12 帧丝滑行走帧（57 张）。
+- **专属开局天赋与终极技（`CharacterCatalog`、`Constants`、`Player`、`Bot`）**：
+  - **开局天赋「连弹」**：`TALENT_DOUBAO_CAPACITY_BONUS = 1`，初始 `token_capacity = 2`（开局即可连放 2 颗炸弹，补齐火力/护盾/踢弹/移速之外的经典容量流派）。
+  - **专属终极技「元气连环阵」**：在身周及朝向附近最多 3 个可通行空位瞬铺超短引信（`1.15s`）连环炸弹（不受容量上限限制），同时刷新冲刺冷却并赋予豆包 `1.35s` 护体无敌与 `2.5s` 移速爆发，零自伤畅快撤离；`Bot._try_use_ultimate()` 与 LLM 紧急防御分支完整接入豆包自主施放逻辑。
+- **全界面 5 角色自适应与火山方舟 API 预设（`TitleScreen`、`CharacterSelectScreen`、`LlmBrain`、`LlmConfigModal`、`MatchController`）**：
+  - 标题海滨广场动态展开 5 位角色圆弧站位；选人页新增 `CharacterCard_doubao` 并收紧边距字号，1P/2P 五卡等宽无溢出；`LlmBrain` 新增第 11 项官方预设 `&"doubao"`（`豆包 · 火山方舟`，`https://ark.cn-beijing.volces.com/api/v3`），`LlmConfigModal` 左栏紧凑展示全部 5 位角色槽位；`MatchController._apply_lineup()` 支持优先让配置了真实大模型 API 的未选角色（如豆包）自动进入本局 AI 阵容。

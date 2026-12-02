@@ -153,7 +153,7 @@ func _build_ui() -> void:
 
 	var left_col := VBoxContainer.new()
 	left_col.custom_minimum_size = Vector2(248.0, 0.0)
-	left_col.add_theme_constant_override("separation", 8)
+	left_col.add_theme_constant_override("separation", 6)
 	split.add_child(left_col)
 
 	var left_cap := Label.new()
@@ -169,26 +169,26 @@ func _build_ui() -> void:
 		var info: Dictionary = CharacterCatalog.get_info(cid)
 		var slot_card := PanelContainer.new()
 		slot_card.name = "CharSlot_" + String(cid)
-		slot_card.custom_minimum_size = Vector2(244.0, 68.0)
+		slot_card.custom_minimum_size = Vector2(244.0, 56.0)
 		slot_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		slot_card.gui_input.connect(_on_slot_card_gui_input.bind(cid))
 		left_col.add_child(slot_card)
 
 		var sm := MarginContainer.new()
 		sm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sm.add_theme_constant_override("margin_left", 10)
-		sm.add_theme_constant_override("margin_right", 10)
-		sm.add_theme_constant_override("margin_top", 8)
-		sm.add_theme_constant_override("margin_bottom", 8)
+		sm.add_theme_constant_override("margin_left", 9)
+		sm.add_theme_constant_override("margin_right", 9)
+		sm.add_theme_constant_override("margin_top", 5)
+		sm.add_theme_constant_override("margin_bottom", 5)
 		slot_card.add_child(sm)
 
 		var sh := HBoxContainer.new()
 		sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sh.add_theme_constant_override("separation", 10)
+		sh.add_theme_constant_override("separation", 9)
 		sm.add_child(sh)
 
 		var tex_rect := TextureRect.new()
-		tex_rect.custom_minimum_size = Vector2(44.0, 44.0)
+		tex_rect.custom_minimum_size = Vector2(38.0, 38.0)
 		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -804,7 +804,7 @@ func _on_apply_all_pressed() -> void:
 	LlmBrain.apply_slot_to_all(_active_char_id, true)
 	Audio.play_sfx(&"ui_confirm")
 	_refresh_left_slots()
-	_set_status("✓ 已将当前角色模型配置同步给全部 4 位伙伴！", Color(0.14, 0.52, 0.30))
+	_set_status("✓ 已将当前角色模型配置同步给全部 %d 位伙伴！" % CharacterCatalog.get_ids().size(), Color(0.14, 0.52, 0.30))
 
 
 func _on_reset_all_pressed() -> void:
@@ -812,7 +812,7 @@ func _on_reset_all_pressed() -> void:
 	Audio.play_sfx(&"ui_confirm")
 	_load_slot_into_form(_active_char_id)
 	_refresh_left_slots()
-	_set_status("↺ 全部 4 位伙伴已恢复为内置离线战术 AI。", INK_MUTED)
+	_set_status("↺ 全部 %d 位伙伴已恢复为内置离线战术 AI。" % CharacterCatalog.get_ids().size(), INK_MUTED)
 
 
 func _on_test_api_pressed() -> void:

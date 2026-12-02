@@ -574,6 +574,7 @@ func apply_character(id: StringName) -> bool:
 
 
 func _apply_character_talent() -> void:
+	token_capacity = Constants.INITIAL_TOKEN_CAPACITY
 	blast_range = Constants.INITIAL_BLAST_RANGE
 	move_speed = Constants.INITIAL_MOVE_SPEED
 	can_kick = false
@@ -592,6 +593,11 @@ func _apply_character_talent() -> void:
 			move_speed = minf(
 				Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS,
 				Constants.MAX_MOVE_SPEED
+			)
+		&"doubao":
+			token_capacity = mini(
+				Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS,
+				Constants.MAX_TOKEN_CAPACITY
 			)
 	_sync_shield_visual()
 
@@ -701,6 +707,39 @@ func try_cast_ultimate() -> bool:
 			invincible_remaining = maxf(invincible_remaining, 0.25)
 			apply_speed_boost(2.2)
 			Audio.play_sfx(&"portal")
+		&"doubao":
+			var placed_cells: Array[Vector2i] = []
+			var lead_dir: Vector2i = facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
+			var perp_a := Vector2i(-lead_dir.y, lead_dir.x)
+			var perp_b := Vector2i(lead_dir.y, -lead_dir.x)
+			var offsets: Array[Vector2i] = [
+				lead_dir,
+				perp_a,
+				perp_b,
+				-lead_dir,
+				lead_dir + perp_a,
+				lead_dir + perp_b,
+				lead_dir * 2,
+				Vector2i.ZERO,
+			]
+			for off: Vector2i in offsets:
+				if placed_cells.size() >= Constants.ULTIMATE_DOUBAO_BOMB_COUNT:
+					break
+				var cand: Vector2i = grid_position + off
+				if not _board.grid.is_inside(cand) or not _board.grid.is_walkable(cand):
+					continue
+				if _tokens.has_token(cand) or placed_cells.has(cand):
+					continue
+				if _tokens.spawn_short_fuse_token(self, cand, blast_range, Constants.ULTIMATE_DOUBAO_FUSE_SECONDS) != null:
+					placed_cells.append(cand)
+			if placed_cells.is_empty():
+				ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+				_ultimate_ring_elapsed = 99.0
+				return false
+			dash_cooldown_remaining = 0.0
+			invincible_remaining = maxf(invincible_remaining, Constants.ULTIMATE_DOUBAO_INVINCIBLE_SECONDS)
+			apply_speed_boost(Constants.ULTIMATE_DOUBAO_SPEED_DURATION)
+			Audio.play_sfx(&"token_place")
 		_:
 			_tokens.fire_cross_fireballs(self, global_position)
 

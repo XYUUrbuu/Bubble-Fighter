@@ -2,7 +2,7 @@
 
 > 放下灵感，炸出一条路。
 
-一款基于 **Godot 4.7.2（Compatibility 渲染器）** 打造的 2D 温馨绘本风派对策略乱斗游戏。支持 **单人 1P 与本地双人同屏 2P**，玩家将与四位 AI 拟人伙伴——**GPT（白龙少女）/ Claude（星芒书使）/ Grok（皇冠战姬）/ DeepSeek（鲸尾女仆）**——在海滨花市启程，体验 **五大截然不同的 PVP / PVE 对战模式**、**六大对称主题机关地图**、**角色专属终极技**、**16 人 4 大阵营落板求生**、**4 人联手 Boss 合作突袭**，并支持**通过 API 为每位 AI 伙伴自由接入真实大语言模型大脑（角色与模型完全解耦）**！
+一款基于 **Godot 4.7.2（Compatibility 渲染器）** 打造的 2D 温馨绘本风派对策略乱斗游戏。支持 **单人 1P 与本地双人同屏 2P**，玩家将与五位 AI 拟人伙伴——**GPT（白龙少女）/ Claude（星芒书使）/ Grok（皇冠战姬）/ DeepSeek（鲸尾女仆）/ 豆包（元气团子）**——在海滨花市启程，体验 **五大截然不同的 PVP / PVE 对战模式**、**六大对称主题机关地图**、**角色专属终极技**、**16 人 4 大阵营落板求生**、**4 人联手 Boss 合作突袭**，并支持**通过 API 为每位 AI 伙伴自由接入真实大语言模型大脑（角色与模型完全解耦）**！
 
 ![海滨花市主界面与悬停灵动立绘](docs/screenshots/01_title_plaza.png)
 
@@ -22,9 +22,9 @@
 | :---: | :---: |
 | ![落板求生 16 人阵营实战](docs/screenshots/05_sky_drop_16_factions.png) | ![Boss 合作突袭 2P 实战](docs/screenshots/07_boss_raid_2p_battle.png) |
 
-### AI 真实大模型 API 配置中心（支持跨角色自由挂载任意模型）
-
-![AI 真实大模型 API 配置界面](docs/screenshots/08_llm_api_brain_config.png)
+| 五位伙伴选人界面（含新角色「豆包 · 元气团子」） | AI 真实大模型 API 配置中心（5 槽位解耦 + 火山方舟预设） |
+| :---: | :---: |
+| ![五位角色选人界面](docs/screenshots/09_doubao_character_select.png) | ![AI 真实大模型 API 配置界面](docs/screenshots/08_llm_api_brain_config.png) |
 
 ---
 
@@ -32,8 +32,8 @@
 
 主界面右上角、选人界面与选图界面均提供 **`🧠 AI 模型`** 一键配置入口，可让场上的 AI 机器人真正接入云端或本地大模型进行实时战术博弈：
 
-- **角色形象 ↔ 模型大脑彻底解耦**：四位伙伴（GPT / Claude / Grok / DeepSeek）拥有各自独立的配置槽位，互不绑定！你可以让 **GPT 白龙少女运行 `deepseek-chat` / `deepseek-reasoner`**、**Grok 皇冠战姬运行 `claude-sonnet-4-5`**、**Claude 运行 `gemini-2.5-flash`**、**DeepSeek 运行本地 `Ollama`**，也可一键同步同款模型给全部角色，或随时恢复为内置离线 AI。
-- **10 大厂商预设 & 3 套原生协议**：内置 **DeepSeek、OpenAI、Anthropic Claude、xAI Grok、Google Gemini、OpenRouter、硅基流动 SiliconFlow、本地 Ollama（免 Key 直连）** 及 **自定义兼容端点**，原生支持 **OpenAI Chat Completions / Anthropic Messages / Gemini generateContent** 三大协议，兼容推理模型（自动清洗 `<think>` 标签与代码块）。
+- **角色形象 ↔ 模型大脑彻底解耦**：五位伙伴（GPT / Claude / Grok / DeepSeek / 豆包）拥有各自独立的配置槽位，互不绑定！你可以让 **GPT 白龙少女运行 `deepseek-chat` / `deepseek-reasoner`**、**豆包运行字节火山方舟 `doubao-1-5-pro` 或 `claude-sonnet`**、**Claude 运行 `gemini-2.5-flash`**、**DeepSeek 运行本地 `Ollama`**，也可一键同步同款模型给全部角色，或随时恢复为内置离线 AI；未由玩家选中的角色若配置了真实 API，开局将自动优先进入本局 AI 阵容。
+- **11 大厂商预设 & 3 套原生协议**：内置 **DeepSeek、豆包·火山方舟（字节官方）、OpenAI、Anthropic Claude、xAI Grok、Google Gemini、OpenRouter、硅基流动 SiliconFlow、本地 Ollama（免 Key 直连）** 及 **自定义兼容端点**，原生支持 **OpenAI Chat Completions / Anthropic Messages / Gemini generateContent** 三大协议，兼容推理模型（自动清洗 `<think>` 标签与代码块）。
 - **混合双层架构（零卡顿 + 防自爆保命）**：
   - **战略层（真实 LLM API）**：异步非阻塞 `HTTPRequest`（可自选 `1.5s 极速 / 2.5s 标准 / 4.0s 省流` 频率）读取当前战局态势，自主决定追击特定目标、抢夺道具、炸箱开路、抢占王座、Boss 突袭救人/集火、释放终极技或遥控引爆，并在场内弹出 **`🧠 战术思考气泡`**，左侧 HUD 卡片实时高亮显示当前运行的真实模型名称与战术状态；
   - **反射层（60Hz 保命引擎）**：遭遇临爆危险或 Boss 激光预警时毫秒级优先避险，网络超时/断连或未配置 Key 时自动无缝降级回内置离线 AI，绝不卡顿掉帧。
@@ -62,7 +62,7 @@
 
 ---
 
-## 四位 AI 伙伴：开局天赋与专属终极技
+## 五位 AI 伙伴：开局天赋与专属终极技
 
 全部角色均配备 **12 帧丝滑三向行走 + 6 帧呼吸待机动画**，以及主界面/选人页**仅在鼠标悬停时触发的 3 帧欢快弹跳立绘**：
 
@@ -72,6 +72,7 @@
 | **Claude** | 星芒书使 · 稳健 | 开局自带 1 层前景发光护盾泡泡 | **星芒领域**：解除冰冻、获得护盾加速并震飞周围炸弹 |
 | **Grok** | 皇冠战姬 · 鬼才 | 开局自带「走撞踢弹」能力 | **皇冠巨弹**：瞬放穿透型巨型黄金 Token 并沿朝向强力踢出 |
 | **DeepSeek** | 鲸尾女仆 · 灵动 | 开局移速更快（170 px/s） | **潮汐瞬影**：穿障瞬移最多 3 格、原地留短引信雷并获短无敌加速 |
+| **豆包** | 元气团子 · 连弹 | 开局炸弹容量 +1（初始可连放 2 弹） | **元气连环阵**：身周瞬铺最多 3 颗短引信连环弹（1.15s），并获 1.35s 护体无敌与 2.5s 移速爆发 |
 
 ---
 
@@ -116,7 +117,7 @@
 ## 运行与测试
 
 1. 使用 **Godot 4.7.2** 打开项目根目录 [project.godot](project.godot)，按 `F5` 运行主场景 [title_screen.tscn](scenes/screens/title_screen.tscn)。
-2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **257 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色解耦与三协议解析及实战运行、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
+2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **262 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、五位角色（含新角色「豆包」63 帧全资产、双弹天赋与元气连环阵终极技）、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色解耦与三协议解析及火山方舟预设、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
 3. 导出 Windows 可执行包（需安装 Godot 4.7.2 Export Templates）：
    ```bash
    GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64.exe tools/export_windows.sh

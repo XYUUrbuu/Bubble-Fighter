@@ -23,6 +23,7 @@ const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 	&"claude": %CharacterCard_claude,
 	&"grok": %CharacterCard_grok,
 	&"deepseek": %CharacterCard_deepseek,
+	&"doubao": %CharacterCard_doubao,
 }
 @onready var _back_button: Button = %BackButton
 @onready var _confirm_button: Button = %ConfirmButton
@@ -643,12 +644,22 @@ func _build_cards() -> void:
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 		var display_name: String = String(info.get("display_name", String(id)))
+		var card_margin: MarginContainer = card.get_node_or_null("Margin") as MarginContainer
+		if card_margin != null:
+			card_margin.add_theme_constant_override("margin_left", 12)
+			card_margin.add_theme_constant_override("margin_right", 12)
+			card_margin.add_theme_constant_override("margin_top", 12)
+			card_margin.add_theme_constant_override("margin_bottom", 12)
 		var role_title: Label = card.get_node("Margin/Column/Footer/RoleTitle")
+		var sel_lbl: Label = card.get_node("Margin/Column/Footer/Selected")
 		var name_label: Label = card.get_node("Margin/Column/Name")
 		name_label.text = display_name
+		name_label.add_theme_font_size_override("font_size", 25)
 		name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
 		role_title.text = String(info.get("title", ""))
+		role_title.add_theme_font_size_override("font_size", 16)
 		role_title.add_theme_color_override("font_color", TEXT_MINT)
+		sel_lbl.add_theme_font_size_override("font_size", 14)
 		_apply_card_talent_badge(card, info)
 		_apply_card_portrait(card, id, info, display_name)
 
@@ -712,8 +723,11 @@ func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(1.0, 0.985, 0.95, 1.0).lerp(accent, 0.16)
-	pill_style.set_corner_radius_all(10)
-	pill_style.set_content_margin_all(6)
+	pill_style.set_corner_radius_all(9)
+	pill_style.content_margin_left = 4.0
+	pill_style.content_margin_right = 4.0
+	pill_style.content_margin_top = 4.0
+	pill_style.content_margin_bottom = 4.0
 	pill_style.set_border_width_all(1)
 	pill_style.border_color = Color(accent.r, accent.g, accent.b, 0.58)
 	pill.add_theme_stylebox_override("panel", pill_style)
@@ -721,7 +735,7 @@ func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
 	label.text = "%s · %s" % [talent_tag, talent_desc]
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", FONT_BOLD)
-	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_font_size_override("font_size", 12)
 	label.add_theme_color_override("font_color", accent.darkened(0.42))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
@@ -945,6 +959,7 @@ func _apply_static_text() -> void:
 			fair_label.text = "✦ 阵营规则" if Session.is_sky_drop_mode() else ("✦ 讨伐规则" if Session.is_boss_raid_mode() else "✦ 战力配置")
 			fair_label.add_theme_color_override("font_color", Color(0.18, 0.48, 0.76, 1.0) if Session.is_sky_drop_mode() else Color(0.64, 0.34, 0.22, 1.0))
 
+	var start_cap: int = Constants.INITIAL_TOKEN_CAPACITY
 	var start_range: int = Constants.INITIAL_BLAST_RANGE
 	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
 	var perk_text: String = ""
@@ -964,6 +979,10 @@ func _apply_static_text() -> void:
 			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_DEEPSEEK_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
 			perk_text = "  /  移速 %d" % start_speed
 			_stat_targets = {"power": 60.0, "speed": 96.0, "defense": 62.0, "tactic": 74.0}
+		&"doubao":
+			start_cap = mini(Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS, Constants.MAX_TOKEN_CAPACITY)
+			perk_text = "  /  开局双弹连放"
+			_stat_targets = {"power": 84.0, "speed": 72.0, "defense": 68.0, "tactic": 88.0}
 	var hint: Label = %HintLabel
 	if not _conflict_notice.is_empty():
 		hint.text = _conflict_notice
@@ -1002,7 +1021,7 @@ func _apply_static_text() -> void:
 		return
 	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆%s" % [
 		Constants.INITIAL_HEALTH,
-		Constants.INITIAL_TOKEN_CAPACITY,
+		start_cap,
 		start_range,
 		int(Constants.TOKEN_FUSE_SECONDS),
 		perk_text,
@@ -1291,6 +1310,28 @@ func _play_character_pose(id: StringName) -> void:
 			tw.tween_property(portrait, "position", Vector2(0.0, -14.0), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(portrait, "scale", Vector2(1.02, 1.07), 0.13)
 			tw.tween_property(portrait, "rotation", 0.06, 0.13)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.15)
+			tw.tween_property(portrait, "rotation", 0.0, 0.15)
+		&"doubao":
+			# 豆包 元气团子：软萌弹性下蹲 -> 元气高跳切换举拳欢呼立绘 -> 左右俏皮小歪头 -> 轻盈落稳
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 10.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.12, 0.86), 0.08)
+			tw.chain().tween_callback(swap_to_victory)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -26.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(0.94, 1.12), 0.16)
+			tw.tween_property(portrait, "rotation", -0.07, 0.16)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 4.0), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_property(portrait, "scale", Vector2(1.09, 0.91), 0.12)
+			tw.tween_property(portrait, "rotation", 0.07, 0.12)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, -14.0), 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.07), 0.13)
+			tw.tween_property(portrait, "rotation", -0.05, 0.13)
 			tw.chain().set_parallel(true)
 			tw.tween_property(portrait, "position", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.15)

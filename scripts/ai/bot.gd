@@ -686,6 +686,18 @@ func _try_use_ultimate(danger: Dictionary) -> bool:
 			if has_line_target or _has_nearby_opponent(8) or cross_crates >= 2:
 				if try_cast_ultimate():
 					return true
+		&"doubao":
+			var near_crates: int = _count_cardinal_crates()
+			var near_foe: bool = _has_nearby_opponent(5)
+			if near_foe or near_crates >= 2 or danger.has(grid_position):
+				if try_cast_ultimate():
+					_path.clear()
+					var after_danger: Dictionary = _tokens.get_danger_cells()
+					if after_danger.has(grid_position):
+						state = State.ESCAPE
+						_path = _find_escape_path(after_danger)
+					_decision_remaining = 0.0
+					return true
 		_:
 			if _has_nearby_opponent(8) and try_cast_ultimate():
 				return true
@@ -1340,6 +1352,8 @@ func _on_llm_decision_received(res: Dictionary) -> void:
 		llm_status = "在线"
 		llm_last_action = res.get("action", &"hold") as StringName
 		llm_last_thought = String(res.get("say", ""))
+		if state != State.ESCAPE:
+			_path.clear()
 		_decision_remaining = 0.0
 		if LlmBrain.show_thought_bubbles and not llm_last_thought.is_empty() and _llm_bubble_cooldown <= 0.0:
 			_llm_bubble_cooldown = 2.8
@@ -1453,9 +1467,9 @@ func _apply_llm_directive(danger: Dictionary) -> bool:
 	var want_bomb: bool = bool(_llm_directive.get("bomb", false))
 	var want_dash: bool = bool(_llm_directive.get("dash", false))
 
-	# 1) 60Hz 保命反射层：身处即刻引爆危险区时优先避险（仅允许 Claude/DeepSeek 防御型大招脱险）
+	# 1) 60Hz 保命反射层：身处即刻引爆危险区时优先避险（仅允许 Claude/DeepSeek/豆包 防御型大招脱险）
 	if danger.has(grid_position):
-		if action == &"use_ultimate" and is_ultimate_ready() and (character_id == &"claude" or character_id == &"deepseek"):
+		if action == &"use_ultimate" and is_ultimate_ready() and (character_id == &"claude" or character_id == &"deepseek" or character_id == &"doubao"):
 			if _try_use_ultimate(danger):
 				llm_directives_applied += 1
 				_llm_directive["action"] = &"evade"

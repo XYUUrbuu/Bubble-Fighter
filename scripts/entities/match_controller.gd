@@ -350,6 +350,24 @@ func _apply_lineup() -> void:
 		for character_id: StringName in CharacterCatalog.get_ids():
 			if character_id != selected_id:
 				remaining_ids.append(character_id)
+	# 若玩家为某位未上场角色配置了真实大模型 API，则优先让其加入本局 AI 阵容（同时保留其余角色原有顺序）
+	var ai_start_idx: int = 1 if two_player_mode else 0
+	if remaining_ids.size() > ai_start_idx + 1:
+		var prioritized: Array[StringName] = []
+		var normal_pool: Array[StringName] = []
+		for idx_r: int in range(ai_start_idx, remaining_ids.size()):
+			var cid_r: StringName = remaining_ids[idx_r]
+			if LlmBrain.is_slot_api_ready(cid_r):
+				prioritized.append(cid_r)
+			else:
+				normal_pool.append(cid_r)
+		if not prioritized.is_empty():
+			var rebuilt: Array[StringName] = []
+			for pre_i: int in range(ai_start_idx):
+				rebuilt.append(remaining_ids[pre_i])
+			rebuilt.append_array(prioritized)
+			rebuilt.append_array(normal_pool)
+			remaining_ids = rebuilt
 	if remaining_ids.size() < active_bots.size():
 		push_error(
 			"角色目录不足以组成出战阵容：需 %d 个角色，仅有 %d 个。"

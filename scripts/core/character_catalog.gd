@@ -2,7 +2,7 @@ class_name CharacterCatalog
 extends RefCounted
 
 const DEFAULT_ID: StringName = &"claude"
-const CHARACTER_IDS: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek"]
+const CHARACTER_IDS: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek", &"doubao"]
 const WALK_FRAME_COUNT: int = 12
 const WALK_FPS: float = 16.0
 const IDLE_FRAME_COUNT: int = 6
@@ -82,6 +82,24 @@ const CHARACTERS: Dictionary = {
 			"res://art/characters/deepseek/portrait_title_03.png",
 		],
 		"accent_color": Color(0.44, 0.66, 0.92),
+	},
+	&"doubao": {
+		"id": &"doubao",
+		"display_name": "豆包",
+		"title": "元气团子",
+		"talent_tag": "连弹",
+		"talent_desc": "开局炸弹容量 +1",
+		"ultimate_name": "元气连环阵",
+		"ultimate_desc": "身周瞬铺 3 颗短引信连环弹并获护体加速",
+		"portrait_select": "res://art/characters/doubao/portrait_select.png",
+		"portrait_victory": "res://art/characters/doubao/portrait_victory.png",
+		"portrait_defeat": "res://art/characters/doubao/portrait_defeat.png",
+		"portrait_title_frames": [
+			"res://art/characters/doubao/portrait_title_01.png",
+			"res://art/characters/doubao/portrait_title_02.png",
+			"res://art/characters/doubao/portrait_title_03.png",
+		],
+		"accent_color": Color(0.36, 0.78, 0.60),
 	},
 }
 

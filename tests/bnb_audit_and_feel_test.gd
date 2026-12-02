@@ -111,6 +111,7 @@ func _run() -> void:
 	await _test_two_player_and_boss_raid_mode()
 	await _test_boss_buff_custom_bot_count_and_2p_select_order()
 	await _test_llm_api_brain_decoupled_models_and_runtime()
+	await _test_doubao_character_assets_talent_ultimate_and_ui()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -1947,17 +1948,18 @@ func _test_overhaul_cover_dash_mystery_and_market_stalls() -> void:
 	get_tree().root.add_child(title)
 	await _wait_physics(3)
 	var cover_art: TextureRect = title.get_node_or_null("TitleCoverArt") as TextureRect
+	var expected_cast_count: int = CharacterCatalog.get_ids().size()
 	var cover_ok: bool = (
 		cover_art != null
 		and cover_art.texture != null
-		and title._showcase_cards.size() == 4
+		and title._showcase_cards.size() == expected_cast_count
 		and title._backdrop != null
 	)
 	_check(cover_ok, "illustrated-title-cover-and-plaza-cast")
 
-	# 1b) All 4 characters provide 3 clean distinct title portrait frames (stand / cheer jump / landing blink)
+	# 1b) All playable characters provide 3 clean distinct title portrait frames (stand / cheer jump / landing blink)
 	var catalog_title_ok: bool = CharacterCatalog.TITLE_PORTRAIT_FRAME_COUNT == 3
-	for cid: StringName in [&"gpt", &"claude", &"grok", &"deepseek"]:
+	for cid: StringName in CharacterCatalog.get_ids():
 		var t_frames: Array[Texture2D] = CharacterCatalog.get_title_portrait_textures(cid)
 		if (
 			t_frames.size() != 3
@@ -1976,7 +1978,7 @@ func _test_overhaul_cover_dash_mystery_and_market_stalls() -> void:
 	for p_rect: TextureRect in title._showcase_portraits:
 		idle_before.append(p_rect.texture)
 	title._process(0.50)
-	var unhovered_still: bool = title._showcase_portraits.size() == 4
+	var unhovered_still: bool = title._showcase_portraits.size() == expected_cast_count
 	for idx: int in range(title._showcase_portraits.size()):
 		var p_r: TextureRect = title._showcase_portraits[idx]
 		if p_r.texture != idle_before[idx] or absf(p_r.position.y) > 0.1 or absf(p_r.rotation) > 0.001:
@@ -3658,6 +3660,145 @@ func _test_llm_api_brain_decoupled_models_and_runtime() -> void:
 	LlmBrain.set_preferences(LlmBrain.DEFAULT_REQUEST_INTERVAL, true, false)
 	Session.set_bot_count(Session.DEFAULT_BOT_COUNT)
 	Session.set_game_mode(&"survival")
+
+
+func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
+	# 1) CharacterCatalog registers 5 playable characters including Doubao with all portrait & 6/12-frame animation assets
+	var ids: Array[StringName] = CharacterCatalog.get_ids()
+	var d_info: Dictionary = CharacterCatalog.get_info(&"doubao")
+	var title_frames: Array[Texture2D] = CharacterCatalog.get_title_portrait_textures(&"doubao")
+	var sprite_frames: SpriteFrames = CharacterCatalog.build_sprite_frames(&"doubao")
+	var assets_ok: bool = (
+		ids.size() == 5
+		and ids.has(&"doubao")
+		and String(d_info.get("display_name", "")) == "豆包"
+		and title_frames.size() == CharacterCatalog.TITLE_PORTRAIT_FRAME_COUNT
+		and ResourceLoader.exists(String(d_info.get("portrait_select", "")))
+		and ResourceLoader.exists(String(d_info.get("portrait_victory", "")))
+		and ResourceLoader.exists(String(d_info.get("portrait_defeat", "")))
+		and sprite_frames.get_frame_count(&"idle_down") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sprite_frames.get_frame_count(&"idle_side") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sprite_frames.get_frame_count(&"idle_up") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sprite_frames.get_frame_count(&"walk_down") == CharacterCatalog.WALK_FRAME_COUNT
+		and sprite_frames.get_frame_count(&"walk_side") == CharacterCatalog.WALK_FRAME_COUNT
+		and sprite_frames.get_frame_count(&"walk_up") == CharacterCatalog.WALK_FRAME_COUNT
+	)
+	_check(assets_ok, "doubao-catalog-portraits-and-all-3view-sprites-valid")
+
+	# 2) TitleScreen / CharacterSelectScreen / LlmConfigModal cleanly render 5 characters + Volcengine Ark Doubao preset
+	var title_sc: TitleScreen = load("res://scenes/screens/title_screen.tscn").instantiate() as TitleScreen
+	get_tree().root.add_child(title_sc)
+	await _wait_physics(2)
+	var title_5_ok: bool = title_sc._showcase_ids.size() == 5 and title_sc._showcase_ids.has(&"doubao")
+	title_sc.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_selected_character(&"doubao")
+	var cs_db: CharacterSelectScreen = CHAR_SELECT_SCENE.instantiate() as CharacterSelectScreen
+	get_tree().root.add_child(cs_db)
+	await _wait_physics(2)
+	var db_card: PanelContainer = cs_db._cards.get(&"doubao") as PanelContainer
+	var db_card_node: Node = cs_db.get_node_or_null("Margin/Layout/Cards/CharacterCard_doubao")
+	var db_card_ok: bool = db_card != null and db_card_node != null
+	var db_detail_ok: bool = (cs_db.get_node("%DetailLabel") as Label).text.contains("Token 容量 2")
+	var db_modal_ok: bool = cs_db._llm_modal != null and cs_db._llm_modal._slot_buttons.size() == 5 and cs_db._llm_modal._slot_buttons.has(&"doubao")
+	var ark_preset: Dictionary = LlmBrain.get_provider_preset(&"doubao")
+	var ark_ok: bool = String(ark_preset.get("base_url", "")).contains("ark.cn-beijing.volces.com")
+	cs_db.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(
+		title_5_ok and db_card_ok and db_detail_ok and db_modal_ok and ark_ok,
+		"doubao-ui-5-character-title-select-llm-modal-and-volcengine-preset",
+		"title=%s card=%s detail=%s modal=%s ark=%s" % [str(title_5_ok), str(db_card_ok), str(db_detail_ok), str(db_modal_ok), str(ark_ok)]
+	)
+
+	# 3) Doubao starting talent (+1 bomb capacity = 2) and exclusive ultimate 「元气连环阵」 (spawns up to 3 short-fuse bombs + invincibility + speed boost)
+	_release_inputs()
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_selected_character(&"doubao")
+	Session.set_selected_map(&"garden_arena")
+	Session.set_bot_count(3)
+	var db_main: MatchController = MAIN_SCENE.instantiate() as MatchController
+	get_tree().root.add_child(db_main)
+	get_tree().current_scene = db_main
+	await _wait_physics(3)
+	db_main.skip_start_countdown()
+	db_main.set_physics_process(false)
+	db_main.gimmick_system.set_physics_process(false)
+	db_main.pickup_system.set_physics_process(false)
+	for actor: Player in db_main.actors:
+		if actor != db_main.player:
+			actor.set_physics_process(false)
+	var db_player: Player = db_main.player
+	var talent_cap_ok: bool = (
+		db_player.character_id == &"doubao"
+		and db_player.token_capacity == Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS
+	)
+	# Move Doubao into open tile near center so at least 2-3 neighbor cells are walkable for cluster ultimate
+	var open_center := Vector2i(8, 5)
+	if not db_main.board.grid.is_walkable(open_center):
+		db_main.board.grid.set_cell(open_center, Grid.CellType.FLOOR)
+	for off: Vector2i in [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var nc: Vector2i = open_center + off
+		if db_main.board.grid.is_inside(nc) and db_main.board.grid.get_cell(nc) == Grid.CellType.CRATE:
+			db_main.board.grid.set_cell(nc, Grid.CellType.FLOOR)
+	db_player.teleport_to(open_center)
+	db_player.facing_direction = Vector2i.DOWN
+	db_player.invincible_remaining = 0.0
+	db_player.boost_remaining = 0.0
+	db_player.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var before_toks: int = db_main.token_system.get_active_token_count(db_player)
+	var ult_cast_ok: bool = db_player.try_cast_ultimate()
+	var after_toks: int = db_main.token_system.get_active_token_count(db_player)
+	var spawned_cluster: int = after_toks - before_toks
+	var ult_buffs_ok: bool = (
+		ult_cast_ok
+		and spawned_cluster >= 2
+		and spawned_cluster <= Constants.ULTIMATE_DOUBAO_BOMB_COUNT
+		and db_player.invincible_remaining >= 1.0
+		and db_player.boost_remaining >= 2.0
+		and db_player.ultimate_charge <= 0.01
+	)
+	_check(talent_cap_ok, "doubao-talent-starts-with-bonus-token-capacity-2", "cap=%d" % db_player.token_capacity)
+	_check(
+		ult_buffs_ok,
+		"doubao-ultimate-spawns-cluster-bombs-with-invincibility-and-speed",
+		"cast=%s spawned=%d inv=%.2f boost=%.2f" % [str(ult_cast_ok), spawned_cluster, db_player.invincible_remaining, db_player.boost_remaining]
+	)
+	await _close_main(db_main)
+
+	# 4) Doubao autonomous Bot AI ultimate + API-configured Doubao priority lineup entry when player picks Claude
+	LlmBrain.reset_all_to_local(false)
+	LlmBrain.set_slot_config(&"doubao", &"doubao", "doubao-1-5-pro-32k-250115", "", &"", "sk-ark-test", false)
+	Session.set_selected_character(&"claude")
+	Session.set_bot_count(3)
+	var db_bot_main: MatchController = await _open_main(&"garden_arena", true)
+	var db_bot: Bot = null
+	for a: Player in db_bot_main.actors:
+		if a is Bot and a.character_id == &"doubao":
+			db_bot = a as Bot
+			break
+	var bot_entered_ok: bool = db_bot != null and db_bot.token_capacity == 2 and db_bot.llm_active
+	var bot_ult_ok: bool = false
+	if db_bot != null:
+		db_bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+		db_bot.difficulty = &"normal"
+		var b_danger: Dictionary = db_bot_main.token_system.get_danger_cells()
+		b_danger[db_bot.grid_position] = 0.5
+		bot_ult_ok = db_bot._try_use_ultimate(b_danger)
+	await _close_main(db_bot_main)
+	LlmBrain.reset_all_to_local(false)
+	Session.set_selected_character(&"claude")
+	_check(
+		bot_entered_ok and bot_ult_ok,
+		"doubao-bot-api-priority-entry-and-autonomous-ultimate",
+		"entered=%s ult=%s" % [str(bot_entered_ok), str(bot_ult_ok)]
+	)
 
 
 func _test_live_four_maps_no_errors() -> void:
