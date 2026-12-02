@@ -300,16 +300,28 @@ func handle_hero_downed(actor: Player) -> void:
 		all_heroes_down.emit()
 
 
-func apply_explosion_hit(attacker: Node2D, is_mega: bool, was_kicked: bool = false, hit_pos: Vector2 = Vector2.ZERO) -> int:
+func apply_explosion_hit(
+	attacker: Node2D,
+	is_mega: bool,
+	was_kicked: bool = false,
+	hit_pos: Vector2 = Vector2.ZERO,
+	is_doubao_cluster: bool = false
+) -> int:
 	if not _active or boss_state == BossState.DEFEATED:
 		return 0
 	var dmg: int = Constants.BOSS_RAID_MEGA_BOMB_DAMAGE if is_mega else (
-		Constants.BOSS_RAID_KICK_BOMB_DAMAGE if was_kicked else Constants.BOSS_RAID_BOMB_DAMAGE
+		Constants.BOSS_RAID_KICK_BOMB_DAMAGE if was_kicked else (
+			Constants.BOSS_RAID_DOUBAO_CLUSTER_DAMAGE if is_doubao_cluster else Constants.BOSS_RAID_BOMB_DAMAGE
+		)
 	)
 	var label: String = (
 		"巨弹破甲 -%d!" % dmg
 		if is_mega
-		else ("踢弹暴击 -%d!" % dmg if was_kicked else "-%d" % dmg)
+		else (
+			"踢弹暴击 -%d!" % dmg
+			if was_kicked
+			else ("元气连爆 -%d!" % dmg if is_doubao_cluster else "-%d" % dmg)
+		)
 	)
 	return apply_damage(dmg, attacker, label, is_mega, false, hit_pos)
 

@@ -32,6 +32,7 @@ var _queued_tokens: Dictionary = {}
 var _resolving_chain: bool = false
 var _chain_tokens_count: int = 0
 var _chain_crates_count: int = 0
+var _chain_doubao_owners: Array[Player] = []
 var _last_detonation_pos: Vector2 = Vector2.ZERO
 var petal_wind_direction: Vector2i = Vector2i.ZERO
 var overload_active: bool = false
@@ -120,6 +121,8 @@ func try_place_token(cell: Vector2i, placed_by: Node2D, blast_range: int, capaci
 	token.setup(cell, placed_by, blast_range)
 	if overload_active:
 		token.fuse_remaining = Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS
+	elif placed_by is Player and (placed_by as Player).character_id == &"doubao":
+		token.fuse_remaining = Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER
 	if petal_wind_direction != Vector2i.ZERO:
 		token.start_wind_drift(petal_wind_direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
 	add_child(token)
@@ -156,6 +159,8 @@ func try_place_line_tokens(
 		token.setup(target_cell, placed_by, blast_range)
 		if overload_active:
 			token.fuse_remaining = Constants.GARDEN_EVENT_OVERLOAD_FUSE_SECONDS
+		elif placed_by is Player and (placed_by as Player).character_id == &"doubao":
+			token.fuse_remaining = Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER
 		if petal_wind_direction != Vector2i.ZERO:
 			token.start_wind_drift(petal_wind_direction, Constants.GARDEN_EVENT_WIND_SLIDE_CELLS)
 		add_child(token)
@@ -506,7 +511,13 @@ func spawn_ultimate_mega_token(owner_node: Node2D, start_cell: Vector2i, directi
 	return token
 
 
-func spawn_short_fuse_token(owner_node: Node2D, cell: Vector2i, blast_range: int, fuse_sec: float = 1.1) -> Token:
+func spawn_short_fuse_token(
+	owner_node: Node2D,
+	cell: Vector2i,
+	blast_range: int,
+	fuse_sec: float = 1.1,
+	is_cluster: bool = false
+) -> Token:
 	if _board == null or _board.grid == null or owner_node == null:
 		return null
 	if not _board.grid.is_walkable(cell) or _token_cells.has(cell):
@@ -518,6 +529,8 @@ func spawn_short_fuse_token(owner_node: Node2D, cell: Vector2i, blast_range: int
 	token.fuse_remaining = fuse_sec
 	add_child(token)
 	token.global_position = _board.grid_to_global(cell)
+	if is_cluster:
+		token.mark_as_doubao_cluster()
 	_tokens.append(token)
 	_token_cells[cell] = token
 	var oid: int = owner_node.get_instance_id()
@@ -824,6 +837,7 @@ func _resolve_chain() -> void:
 	_resolving_chain = true
 	_chain_tokens_count = 0
 	_chain_crates_count = 0
+	_chain_doubao_owners.clear()
 	while not _chain_queue.is_empty():
 		var token: Token = _chain_queue.pop_front()
 		_queued_tokens.erase(token)
@@ -838,6 +852,15 @@ func _resolve_chain() -> void:
 			"🔥 ×%d 连锁爆破!" % _chain_tokens_count,
 			Color(1.0, 0.62, 0.22)
 		)
+		# 豆包专属被动「元气连爆回能」：触发 ≥2 弹连锁爆破时额外回复终极技充能！
+		for db_owner: Player in _chain_doubao_owners:
+			if is_instance_valid(db_owner) and db_owner.alive and not db_owner.sky_drop_mode:
+				db_owner.add_ultimate_charge(Constants.TALENT_DOUBAO_CHAIN_ULT_BONUS)
+				Events.floating_text_requested.emit(
+					db_owner.global_position + Vector2(0.0, -34.0),
+					"✦ 元气连爆 +%d%%!" % roundi(Constants.TALENT_DOUBAO_CHAIN_ULT_BONUS),
+					Color(1.0, 0.86, 0.26)
+				)
 	elif _chain_crates_count >= 3:
 		Events.floating_text_requested.emit(
 			_last_detonation_pos + Vector2(0.0, -24.0),
@@ -849,6 +872,10 @@ func _resolve_chain() -> void:
 func _detonate_token(token: Token) -> void:
 	token.exploded = true
 	_chain_tokens_count += 1
+	if token.placed_by is Player and is_instance_valid(token.placed_by):
+		var owner_p: Player = token.placed_by as Player
+		if owner_p.character_id == &"doubao" and not _chain_doubao_owners.has(owner_p):
+			_chain_doubao_owners.append(owner_p)
 	_last_detonation_pos = _board.grid_to_global(token.cell)
 	_tokens.erase(token)
 	_token_cells.erase(token.cell)
@@ -891,7 +918,7 @@ func _detonate_token(token: Token) -> void:
 				_enqueue_token(chained_token)
 
 	if hit_boss and _boss_raid != null:
-		_boss_raid.apply_explosion_hit(token.placed_by, token.is_mega, token.was_kicked_into_boss, boss_hit_pos)
+		_boss_raid.apply_explosion_hit(token.placed_by, token.is_mega, token.was_kicked_into_boss, boss_hit_pos, token.is_doubao_cluster)
 	for actor_value: Variant in _actors:
 		var actor: Player = actor_value as Player
 		if actor != null and is_instance_valid(actor) and actor.alive and blast_cells.has(actor.grid_position):

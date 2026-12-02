@@ -21,6 +21,7 @@ var wind_direction: Vector2i = Vector2i.ZERO
 var wind_steps_remaining: int = 0
 var is_mega: bool = false
 var is_ghost_bomb: bool = false
+var is_doubao_cluster: bool = false
 var was_kicked_into_boss: bool = false
 
 var _elapsed: float = 0.0
@@ -53,6 +54,7 @@ func setup(token_cell: Vector2i, owner_node: Node2D, range: int) -> void:
 	wind_steps_remaining = 0
 	is_mega = false
 	is_ghost_bomb = false
+	is_doubao_cluster = false
 	collision_layer = 0
 	_elapsed = 0.0
 	_urgent_applied = false
@@ -87,6 +89,17 @@ func mark_as_ghost_bomb() -> void:
 	queue_redraw()
 
 
+func mark_as_doubao_cluster() -> void:
+	is_doubao_cluster = true
+	if _sprite != null:
+		_sprite.modulate = Color(1.12, 0.98, 0.62, 1.0)
+		_sprite.scale = Vector2.ONE * (BASE_SPRITE_SCALE * 1.24)
+		var pop: Tween = create_tween()
+		pop.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		pop.tween_property(_sprite, "scale", Vector2.ONE * (BASE_SPRITE_SCALE * 1.06), 0.16)
+	queue_redraw()
+
+
 func _draw() -> void:
 	if exploded:
 		return
@@ -108,6 +121,16 @@ func _draw() -> void:
 		var pulse: float = 0.90 + 0.12 * sin(_elapsed * 12.0)
 		draw_circle(Vector2.ZERO, 24.0 * pulse * tile_scale, Color(1.0, 0.82, 0.24, 0.32))
 		draw_arc(Vector2.ZERO, 22.0 * pulse * tile_scale, 0.0, TAU, 28, Color(1.0, 0.94, 0.56, 0.92), 2.5, true)
+	elif is_doubao_cluster:
+		var dpulse: float = 0.92 + 0.10 * sin(_elapsed * 16.0)
+		draw_circle(Vector2.ZERO, 22.0 * dpulse * tile_scale, Color(1.0, 0.84, 0.24, 0.30))
+		draw_arc(Vector2.ZERO, 20.5 * dpulse * tile_scale, 0.0, TAU, 26, Color(1.0, 0.92, 0.42, 0.94), 2.4, true)
+		var spin: float = _elapsed * 5.2
+		for si: int in range(3):
+			var ang: float = spin + TAU * float(si) / 3.0
+			var sp_pt := Vector2(cos(ang), sin(ang)) * (21.0 * tile_scale)
+			draw_line(sp_pt - Vector2(3.6, 0.0), sp_pt + Vector2(3.6, 0.0), Color(1.0, 0.98, 0.72, 0.92), 1.6, true)
+			draw_line(sp_pt - Vector2(0.0, 3.6), sp_pt + Vector2(0.0, 3.6), Color(1.0, 0.98, 0.72, 0.92), 1.6, true)
 	elif is_ghost_bomb:
 		var gpulse: float = 0.90 + 0.10 * sin(_elapsed * 10.0)
 		draw_circle(Vector2.ZERO, 20.0 * gpulse * tile_scale, Color(0.62, 0.72, 1.0, 0.28))

@@ -311,6 +311,18 @@ func _draw() -> void:
 		var ucol: Color = _accent_color.lightened(0.28)
 		draw_arc(Vector2.ZERO, ur, 0.0, TAU, 32, Color(ucol.r, ucol.g, ucol.b, 0.88 * (1.0 - ut)), 4.0 * (1.0 - ut * 0.5), true)
 		draw_circle(Vector2.ZERO, ur * 0.65, Color(1.0, 0.96, 0.72, 0.24 * (1.0 - ut)))
+		if character_id == &"doubao":
+			# 豆包「元气连环阵」专属暖金星芒绽放环
+			var s_fade: float = 1.0 - ut
+			var spin_u: float = ut * PI * 1.4
+			for si: int in range(6):
+				var ang: float = spin_u + TAU * float(si) / 6.0
+				var sp: Vector2 = Vector2(cos(ang), sin(ang)) * (ur * 0.88)
+				var sr: float = (8.0 * s_fade + 2.0) * tile_scale
+				var sc: Color = Color(1.0, 0.90, 0.28, 0.94 * s_fade) if si % 2 == 0 else Color(1.0, 0.66, 0.34, 0.90 * s_fade)
+				draw_line(sp - Vector2(sr, 0.0), sp + Vector2(sr, 0.0), sc, 2.2, true)
+				draw_line(sp - Vector2(0.0, sr), sp + Vector2(0.0, sr), sc, 2.2, true)
+				draw_circle(sp, sr * 0.30, Color(1.0, 0.99, 0.88, 0.95 * s_fade))
 	elif is_ultimate_ready():
 		var up: float = 0.5 + 0.5 * sin(_visual_elapsed * 5.8)
 		var ring_alpha: float = 0.78 if is_human_controlled else 0.58
@@ -712,16 +724,34 @@ func try_cast_ultimate() -> bool:
 			var lead_dir: Vector2i = facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
 			var perp_a := Vector2i(-lead_dir.y, lead_dir.x)
 			var perp_b := Vector2i(lead_dir.y, -lead_dir.x)
+			# 前方三叉进攻阵型：优先铺在朝向前方与斜前两翼（保留身后退路防自困！），紧邻 Boss 时优先贴边三连炸！
 			var offsets: Array[Vector2i] = [
 				lead_dir,
-				perp_a,
-				perp_b,
-				-lead_dir,
 				lead_dir + perp_a,
 				lead_dir + perp_b,
 				lead_dir * 2,
+				perp_a,
+				perp_b,
 				Vector2i.ZERO,
+				-lead_dir,
 			]
+			var cluster_range: int = mini(
+				blast_range + Constants.ULTIMATE_DOUBAO_RANGE_BONUS,
+				Constants.MAX_BLAST_RANGE
+			)
+			# 若正前方即为 Boss 本体（3×3 地标硬墙），优先将 3 颗增幅金弹铺在脚下及紧贴 Boss 边缘的攻击位！
+			var facing_boss: bool = _board.grid.landmark_cells.has(grid_position + lead_dir) and co_op_ally_team
+			if facing_boss:
+				offsets = [
+					Vector2i.ZERO,
+					perp_a,
+					perp_b,
+					perp_a * 2,
+					perp_b * 2,
+					-lead_dir + perp_a,
+					-lead_dir + perp_b,
+					-lead_dir,
+				]
 			for off: Vector2i in offsets:
 				if placed_cells.size() >= Constants.ULTIMATE_DOUBAO_BOMB_COUNT:
 					break
@@ -730,7 +760,7 @@ func try_cast_ultimate() -> bool:
 					continue
 				if _tokens.has_token(cand) or placed_cells.has(cand):
 					continue
-				if _tokens.spawn_short_fuse_token(self, cand, blast_range, Constants.ULTIMATE_DOUBAO_FUSE_SECONDS) != null:
+				if _tokens.spawn_short_fuse_token(self, cand, cluster_range, Constants.ULTIMATE_DOUBAO_FUSE_SECONDS, true) != null:
 					placed_cells.append(cand)
 			if placed_cells.is_empty():
 				ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
@@ -739,7 +769,8 @@ func try_cast_ultimate() -> bool:
 			dash_cooldown_remaining = 0.0
 			invincible_remaining = maxf(invincible_remaining, Constants.ULTIMATE_DOUBAO_INVINCIBLE_SECONDS)
 			apply_speed_boost(Constants.ULTIMATE_DOUBAO_SPEED_DURATION)
-			Audio.play_sfx(&"token_place")
+			Audio.play_sfx(&"fuse_merge")
+			Audio.play_sfx(&"boost")
 		_:
 			_tokens.fire_cross_fireballs(self, global_position)
 

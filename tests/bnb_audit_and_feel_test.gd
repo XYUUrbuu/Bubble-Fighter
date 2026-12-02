@@ -3716,7 +3716,7 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 		"title=%s card=%s detail=%s modal=%s ark=%s" % [str(title_5_ok), str(db_card_ok), str(db_detail_ok), str(db_modal_ok), str(ark_ok)]
 	)
 
-	# 3) Doubao starting talent (+1 bomb capacity = 2) and exclusive ultimate 「元气连环阵」 (spawns up to 3 short-fuse bombs + invincibility + speed boost)
+	# 3) Doubao starting talent (+1 capacity, 1.7s fast fuse, chain +8% ult) and upgraded golden cluster ultimate
 	_release_inputs()
 	Session.set_two_player_enabled(false)
 	Session.set_game_mode(&"survival")
@@ -3739,14 +3739,34 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 		db_player.character_id == &"doubao"
 		and db_player.token_capacity == Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS
 	)
-	# Move Doubao into open tile near center so at least 2-3 neighbor cells are walkable for cluster ultimate
-	var open_center := Vector2i(8, 5)
-	if not db_main.board.grid.is_walkable(open_center):
-		db_main.board.grid.set_cell(open_center, Grid.CellType.FLOOR)
-	for off: Vector2i in [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-		var nc: Vector2i = open_center + off
-		if db_main.board.grid.is_inside(nc) and db_main.board.grid.get_cell(nc) == Grid.CellType.CRATE:
-			db_main.board.grid.set_cell(nc, Grid.CellType.FLOOR)
+	# Clear a 3x3+ open pocket at (8, 4) so forward wedge & rear escape are guaranteed floor tiles
+	var open_center := Vector2i(8, 4)
+	for dy_c: int in range(-1, 3):
+		for dx_c: int in range(-1, 2):
+			var cc := open_center + Vector2i(dx_c, dy_c)
+			if db_main.board.grid.is_inside(cc) and not db_main.board.grid.landmark_cells.has(cc):
+				if db_main.board.grid.get_cell(cc) == Grid.CellType.CRATE or db_main.board.grid.get_cell(cc) == Grid.CellType.HARD_WALL:
+					db_main.board.grid.set_cell(cc, Grid.CellType.FLOOR)
+	db_player.teleport_to(open_center)
+	# 3a) Fast-fuse 1.70s passive + chain explosion +8% ultimate charge bonus!
+	db_player.ultimate_charge = 0.0
+	var placed_fast_a: bool = db_main.token_system.try_place_token(Vector2i(7, 4), db_player, 3, db_player.token_capacity)
+	var placed_fast_b: bool = db_main.token_system.try_place_token(Vector2i(8, 4), db_player, 3, db_player.token_capacity)
+	var tok_a: Token = db_main.token_system.get_token_at(Vector2i(7, 4))
+	var expected_fast_fuse: float = Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER
+	var fast_fuse_ok: bool = placed_fast_a and placed_fast_b and tok_a != null and is_equal_approx(tok_a.fuse_remaining, expected_fast_fuse)
+	db_player.invincible_remaining = 5.0
+	if tok_a != null:
+		db_main.token_system.trigger_token_chain(tok_a)
+	var chain_ult_ok: bool = db_player.ultimate_charge >= Constants.TALENT_DOUBAO_CHAIN_ULT_BONUS - 0.01
+	_check(
+		fast_fuse_ok and chain_ult_ok,
+		"doubao-fast-fuse-170s-and-chain-ult-charge-bonus",
+		"fast=%s fuse=%.2f ult=%.1f" % [str(fast_fuse_ok), tok_a.fuse_remaining if (tok_a != null and is_instance_valid(tok_a)) else expected_fast_fuse, db_player.ultimate_charge]
+	)
+	await _wait_physics(1)
+
+	# 3b) Upgraded golden cluster ultimate: 3 golden is_doubao_cluster bombs with +1 blast range in forward wedge & rear tile kept open!
 	db_player.teleport_to(open_center)
 	db_player.facing_direction = Vector2i.DOWN
 	db_player.invincible_remaining = 0.0
@@ -3756,10 +3776,21 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 	var ult_cast_ok: bool = db_player.try_cast_ultimate()
 	var after_toks: int = db_main.token_system.get_active_token_count(db_player)
 	var spawned_cluster: int = after_toks - before_toks
+	var cluster_tokens_ok: bool = true
+	var cluster_count_verified: int = 0
+	var expected_cluster_range: int = mini(db_player.blast_range + Constants.ULTIMATE_DOUBAO_RANGE_BONUS, Constants.MAX_BLAST_RANGE)
+	for tok_c: Token in db_main.token_system.get_active_tokens():
+		if is_instance_valid(tok_c) and tok_c.owner_id == db_player.get_instance_id():
+			cluster_count_verified += 1
+			if not tok_c.is_doubao_cluster or tok_c.blast_range != expected_cluster_range:
+				cluster_tokens_ok = false
+	var rear_tile_open: bool = not db_main.token_system.has_token(open_center - db_player.facing_direction)
 	var ult_buffs_ok: bool = (
 		ult_cast_ok
-		and spawned_cluster >= 2
-		and spawned_cluster <= Constants.ULTIMATE_DOUBAO_BOMB_COUNT
+		and spawned_cluster == Constants.ULTIMATE_DOUBAO_BOMB_COUNT
+		and cluster_count_verified == Constants.ULTIMATE_DOUBAO_BOMB_COUNT
+		and cluster_tokens_ok
+		and rear_tile_open
 		and db_player.invincible_remaining >= 1.0
 		and db_player.boost_remaining >= 2.0
 		and db_player.ultimate_charge <= 0.01
@@ -3768,11 +3799,21 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 	_check(
 		ult_buffs_ok,
 		"doubao-ultimate-spawns-cluster-bombs-with-invincibility-and-speed",
-		"cast=%s spawned=%d inv=%.2f boost=%.2f" % [str(ult_cast_ok), spawned_cluster, db_player.invincible_remaining, db_player.boost_remaining]
+		"cast=%s spawned=%d golden=%s rear_open=%s inv=%.2f boost=%.2f" % [str(ult_cast_ok), spawned_cluster, str(cluster_tokens_ok), str(rear_tile_open), db_player.invincible_remaining, db_player.boost_remaining]
 	)
 	await _close_main(db_main)
 
-	# 4) Doubao autonomous Bot AI ultimate + API-configured Doubao priority lineup entry when player picks Claude
+	# 4) Doubao select PoseVfx (18 celebration particles) + LLM target prompt & kit prompt awareness
+	var pose_vfx := CharacterPoseVfx.new()
+	pose_vfx.size = Vector2(220.0, 200.0)
+	get_tree().root.add_child(pose_vfx)
+	pose_vfx.trigger_pose(&"doubao")
+	var vfx_ok: bool = pose_vfx.is_playing() and pose_vfx.get_active_pose_id() == &"doubao" and pose_vfx._particles.size() == 18
+	pose_vfx.queue_free()
+	var llm_target_ok: bool = LlmBrain.TACTICAL_SYSTEM_PROMPT.contains("doubao")
+	_check(vfx_ok and llm_target_ok, "doubao-select-pose-vfx-and-llm-target-prompt", "vfx=%s prompt=%s" % [str(vfx_ok), str(llm_target_ok)])
+
+	# 5) Doubao autonomous Bot AI ultimate + API-configured Doubao priority lineup entry + kit prompt when player picks Claude
 	LlmBrain.reset_all_to_local(false)
 	LlmBrain.set_slot_config(&"doubao", &"doubao", "doubao-1-5-pro-32k-250115", "", &"", "sk-ark-test", false)
 	Session.set_selected_character(&"claude")
@@ -3784,6 +3825,7 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 			db_bot = a as Bot
 			break
 	var bot_entered_ok: bool = db_bot != null and db_bot.token_capacity == 2 and db_bot.llm_active
+	var bot_kit_prompt_ok: bool = db_bot != null and db_bot.build_llm_state_prompt().contains("1.7s_fast_fuse")
 	var bot_ult_ok: bool = false
 	if db_bot != null:
 		db_bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
@@ -3793,12 +3835,65 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 		bot_ult_ok = db_bot._try_use_ultimate(b_danger)
 	await _close_main(db_bot_main)
 	LlmBrain.reset_all_to_local(false)
-	Session.set_selected_character(&"claude")
 	_check(
-		bot_entered_ok and bot_ult_ok,
+		bot_entered_ok and bot_ult_ok and bot_kit_prompt_ok,
 		"doubao-bot-api-priority-entry-and-autonomous-ultimate",
-		"entered=%s ult=%s" % [str(bot_entered_ok), str(bot_ult_ok)]
+		"entered=%s ult=%s kit=%s" % [str(bot_entered_ok), str(bot_ult_ok), str(bot_kit_prompt_ok)]
 	)
+
+	# 6) Boss Raid: Doubao golden cluster deals 150 dmg per bomb & Doubao Bot waits until near Boss before casting ult
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"boss_raid")
+	Session.set_selected_character(&"doubao")
+	Session.set_bot_count(1)
+	var db_boss_main: MatchController = await _open_main(&"garden_arena", true)
+	var boss_sys: BossRaidSystem = db_boss_main.boss_raid_system
+	var hp_before: int = boss_sys.current_hp
+	var perim_cell: Vector2i = boss_sys.center_cell + Vector2i(0, -2)
+	db_boss_main.player.teleport_to(perim_cell)
+	db_boss_main.player.facing_direction = Vector2i.DOWN
+	db_boss_main.player.invincible_remaining = 5.0
+	var c_tok: Token = db_boss_main.token_system.spawn_short_fuse_token(db_boss_main.player, perim_cell, 5, 1.15, true)
+	if c_tok != null:
+		db_boss_main.token_system.trigger_token_chain(c_tok)
+	var cluster_boss_dmg: int = hp_before - boss_sys.current_hp
+	var boss_bot: Bot = db_boss_main.actors[1] as Bot
+	boss_bot.apply_character(&"doubao")
+	boss_bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	boss_bot._bot_skill_cooldown = 0.0
+	# Far away in line with Boss (y=1, x=8 -> 5 cells away from Boss top edge y=6): should NOT waste ultimate!
+	var far_cell := Vector2i(boss_sys.center_cell.x, 1)
+	for cy: int in range(1, boss_sys.center_cell.y - 1):
+		if db_boss_main.board.grid.get_cell(Vector2i(boss_sys.center_cell.x, cy)) == Grid.CellType.CRATE:
+			db_boss_main.board.grid.set_cell(Vector2i(boss_sys.center_cell.x, cy), Grid.CellType.FLOOR)
+	boss_bot.teleport_to(far_cell)
+	boss_bot._decide_boss_raid({})
+	var held_far_ok: bool = boss_bot.is_ultimate_ready()
+	# Adjacent to Boss perimeter -> casts ultimate!
+	boss_bot.teleport_to(boss_sys.center_cell + Vector2i(0, 2))
+	boss_bot._decide_boss_raid({})
+	var cast_near_ok: bool = not boss_bot.is_ultimate_ready()
+	await _close_main(db_boss_main)
+	_check(
+		cluster_boss_dmg == Constants.BOSS_RAID_DOUBAO_CLUSTER_DAMAGE and held_far_ok and cast_near_ok,
+		"doubao-boss-raid-cluster-150-dmg-and-bot-proximity-guard",
+		"dmg=%d held_far=%s cast_near=%s" % [cluster_boss_dmg, str(held_far_ok), str(cast_near_ok)]
+	)
+
+	# 7) 5-character anti-drought rotation guarantees Doubao appears as AI within 2 consecutive matches (no LLM API!)
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_selected_character(&"claude")
+	Session.set_bot_count(3)
+	var doubao_seen_as_ai: bool = false
+	for _rot_i: int in range(2):
+		var rot_main: MatchController = await _open_main(&"garden_arena", true)
+		for a_r: Player in rot_main.actors:
+			if a_r is Bot and a_r.character_id == &"doubao":
+				doubao_seen_as_ai = true
+		await _close_main(rot_main)
+	_check(doubao_seen_as_ai, "five-hero-anti-drought-rotation-includes-doubao")
+	Session.set_selected_character(&"claude")
 
 
 func _test_live_four_maps_no_errors() -> void:

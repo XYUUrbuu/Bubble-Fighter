@@ -12,6 +12,7 @@ class_name MatchController extends Control
 
 const FALLBACK_CHARACTER_ID: StringName = &"claude"
 const BOT_SCENE: PackedScene = preload("res://scenes/match/bot.tscn")
+static var _lineup_last_benched: Array[StringName] = []
 const MAP_SELECT_SCENE: String = "res://scenes/screens/map_select_screen.tscn"
 const TITLE_SCENE: String = "res://scenes/screens/title_screen.tscn"
 const LEFT_HUD_RESERVED_WIDTH: float = 236.0
@@ -350,24 +351,41 @@ func _apply_lineup() -> void:
 		for character_id: StringName in CharacterCatalog.get_ids():
 			if character_id != selected_id:
 				remaining_ids.append(character_id)
-	# 若玩家为某位未上场角色配置了真实大模型 API，则优先让其加入本局 AI 阵容（同时保留其余角色原有顺序）
+	# 5 角色公平防冷板凳轮换：
+	# 1) 配置了真实大模型 API 的未选角色始终最优先出场；
+	# 2) 上一局轮休坐冷板凳的角色本局优先补位，其余候选随机洗牌，确保五位伙伴（含豆包）全员高频活跃登场！
 	var ai_start_idx: int = 1 if two_player_mode else 0
+	var ai_slots_needed: int = maxi(active_bots.size() - ai_start_idx, 0)
 	if remaining_ids.size() > ai_start_idx + 1:
 		var prioritized: Array[StringName] = []
-		var normal_pool: Array[StringName] = []
+		var returning_bench: Array[StringName] = []
+		var fresh_pool: Array[StringName] = []
 		for idx_r: int in range(ai_start_idx, remaining_ids.size()):
 			var cid_r: StringName = remaining_ids[idx_r]
 			if LlmBrain.is_slot_api_ready(cid_r):
 				prioritized.append(cid_r)
+			elif _lineup_last_benched.has(cid_r):
+				returning_bench.append(cid_r)
 			else:
-				normal_pool.append(cid_r)
-		if not prioritized.is_empty():
-			var rebuilt: Array[StringName] = []
-			for pre_i: int in range(ai_start_idx):
-				rebuilt.append(remaining_ids[pre_i])
-			rebuilt.append_array(prioritized)
-			rebuilt.append_array(normal_pool)
-			remaining_ids = rebuilt
+				fresh_pool.append(cid_r)
+		var lineup_rng := RandomNumberGenerator.new()
+		lineup_rng.randomize()
+		for arr_to_shuffle: Array[StringName] in [returning_bench, fresh_pool]:
+			for si: int in range(arr_to_shuffle.size() - 1, 0, -1):
+				var sj: int = lineup_rng.randi_range(0, si)
+				var tmp_id: StringName = arr_to_shuffle[si]
+				arr_to_shuffle[si] = arr_to_shuffle[sj]
+				arr_to_shuffle[sj] = tmp_id
+		var rebuilt: Array[StringName] = []
+		for pre_i: int in range(ai_start_idx):
+			rebuilt.append(remaining_ids[pre_i])
+		rebuilt.append_array(prioritized)
+		rebuilt.append_array(returning_bench)
+		rebuilt.append_array(fresh_pool)
+		remaining_ids = rebuilt
+		_lineup_last_benched.clear()
+		for b_idx: int in range(ai_start_idx + ai_slots_needed, remaining_ids.size()):
+			_lineup_last_benched.append(remaining_ids[b_idx])
 	if remaining_ids.size() < active_bots.size():
 		push_error(
 			"角色目录不足以组成出战阵容：需 %d 个角色，仅有 %d 个。"

@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	title_col.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "为任意伙伴单独指定真实大模型（例：GPT 角色接入 DeepSeek、Claude 接入 Gemini 或本地 Ollama），互不绑定！"
+	subtitle.text = "为任意伙伴单独指定真实大模型（例：GPT 接 DeepSeek、豆包接火山方舟或 Claude、DeepSeek 接本地 Ollama），互不绑定！"
 	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", INK_MUTED)
 	title_col.add_child(subtitle)
@@ -321,7 +321,7 @@ func _build_ui() -> void:
 	_model_input.name = "ModelInput"
 	_model_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_model_input.custom_minimum_size = Vector2(0.0, 34.0)
-	_model_input.placeholder_text = "输入任意模型 ID，如 deepseek-chat / gpt-4o-mini / gemini-2.5-flash"
+	_model_input.placeholder_text = "输入任意模型 ID，如 deepseek-chat / doubao-1-5-pro-32k-250115 / gpt-4o-mini / gemini-2.5-flash"
 	_style_line_edit(_model_input)
 	_model_input.text_changed.connect(func(_t: String) -> void:
 		if not _suppress_form_signals:

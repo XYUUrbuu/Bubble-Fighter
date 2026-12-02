@@ -245,8 +245,21 @@ func _decide_boss_raid(danger: Dictionary) -> void:
 	if boss_dir != Vector2i.ZERO:
 		facing_direction = boss_dir
 		if is_ultimate_ready() and _bot_skill_cooldown <= 0.0:
-			if try_cast_ultimate():
+			var can_cast_boss_ult: bool = true
+			if character_id == &"doubao":
+				# 豆包近身连环阵仅在紧邻 Boss 攻击圈时贴脸释放，避免远距离空放浪费 3 颗金弹！
+				can_cast_boss_ult = _is_near_boss(2)
+			elif character_id == &"deepseek":
+				can_cast_boss_ult = _is_near_boss(3)
+			if can_cast_boss_ult and try_cast_ultimate():
 				_bot_skill_cooldown = 0.6
+				if character_id == &"doubao":
+					_path.clear()
+					var post_d: Dictionary = _tokens.get_danger_cells()
+					if post_d.has(grid_position):
+						state = State.ESCAPE
+						_path = _find_escape_path(post_d)
+					_decision_remaining = 0.0
 				return
 		if _laser_cooldown_remaining <= 0.0:
 			if laser_charges > 0 and _tokens.fire_laser(self, grid_position, boss_dir):
@@ -353,6 +366,16 @@ func _find_line_direction_to_boss() -> Vector2i:
 				break
 			cursor += dir
 	return Vector2i.ZERO
+
+
+func _is_near_boss(max_manhattan: int = 2) -> bool:
+	if _boss_raid == null or not _boss_raid.is_active():
+		return false
+	for bc: Vector2i in _boss_raid.get_boss_cells():
+		var d: int = absi(bc.x - grid_position.x) + absi(bc.y - grid_position.y)
+		if d <= max_manhattan:
+			return true
+	return false
 
 
 func _decide(danger: Dictionary) -> void:
@@ -690,6 +713,9 @@ func _try_use_ultimate(danger: Dictionary) -> bool:
 			var near_crates: int = _count_cardinal_crates()
 			var near_foe: bool = _has_nearby_opponent(5)
 			if near_foe or near_crates >= 2 or danger.has(grid_position):
+				var best_db_dir: Vector2i = _choose_best_doubao_direction()
+				if best_db_dir != Vector2i.ZERO:
+					facing_direction = best_db_dir
 				if try_cast_ultimate():
 					_path.clear()
 					var after_danger: Dictionary = _tokens.get_danger_cells()
@@ -702,6 +728,51 @@ func _try_use_ultimate(danger: Dictionary) -> bool:
 			if _has_nearby_opponent(8) and try_cast_ultimate():
 				return true
 	return false
+
+
+func _choose_best_doubao_direction() -> Vector2i:
+	if _board == null or _board.grid == null or _tokens == null:
+		return Vector2i.ZERO
+	var best_dir: Vector2i = Vector2i.ZERO
+	var best_score: int = -999
+	for dir: Vector2i in DIRECTIONS:
+		var perp_a := Vector2i(-dir.y, dir.x)
+		var perp_b := Vector2i(dir.y, -dir.x)
+		var wedge: Array[Vector2i] = [grid_position + dir, grid_position + dir + perp_a, grid_position + dir + perp_b]
+		var score: int = 0
+		var valid_slots: int = 0
+		for wc: Vector2i in wedge:
+			if _board.grid.is_inside(wc) and _board.grid.is_walkable(wc) and not _tokens.has_token(wc):
+				valid_slots += 1
+				score += 8
+				# 检查该方向前方的木箱与对手分布
+				for step_d: Vector2i in DIRECTIONS:
+					var adj: Vector2i = wc + step_d
+					if _board.grid.is_inside(adj) and _board.grid.get_cell(adj) == Grid.CellType.CRATE:
+						score += 10
+		if valid_slots == 0:
+			continue
+		# 若身后格子通畅，说明放完前叉金弹后留有绝佳撤退空间！
+		var rear: Vector2i = grid_position - dir
+		if _board.grid.is_inside(rear) and _board.grid.is_walkable(rear) and not _tokens.has_token(rear):
+			score += 14
+		# 朝向最近的存活敌方加高权重，精准封杀
+		for actor: Variant in _actors:
+			if not is_instance_valid(actor) or actor == self:
+				continue
+			var opp := actor as Player
+			if opp == null or not opp.alive or (co_op_ally_team and opp.co_op_ally_team):
+				continue
+			var delta_v: Vector2i = opp.grid_position - grid_position
+			var dist: int = absi(delta_v.x) + absi(delta_v.y)
+			if dist <= 6:
+				var align: int = delta_v.x * dir.x + delta_v.y * dir.y
+				if align > 0:
+					score += (7 - dist) * 12
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+	return best_dir
 
 
 func _choose_best_deepseek_direction(danger: Dictionary) -> Vector2i:
@@ -1384,12 +1455,26 @@ func build_llm_state_prompt() -> String:
 	if has_shield:
 		weapons.append("shield")
 
+	var kit_desc: String = ""
+	match character_id:
+		&"gpt":
+			kit_desc = "range+1,ult:4way_fireballs"
+		&"claude":
+			kit_desc = "start_shield,ult:shield+cleanse+repel_bombs"
+		&"grok":
+			kit_desc = "kick_bombs,ult:kicked_mega_pierce_bomb"
+		&"deepseek":
+			kit_desc = "high_speed,ult:3tile_blink+short_bomb"
+		&"doubao":
+			kit_desc = "2bombs+1.7s_fast_fuse+chain+8%ult,ult:3_golden_cluster_bombs+invuln+speed"
+
 	var lines: Array[String] = []
 	lines.append("mode=%s" % mode_str)
 	lines.append(
-		"self=%s pos=(%d,%d) hp=%d/%d cap=%d active_bombs=%d range=%d ult=%d%% in_danger=%s weapons=[%s]"
+		"self=%s kit=[%s] pos=(%d,%d) hp=%d/%d cap=%d active_bombs=%d range=%d ult=%d%% in_danger=%s weapons=[%s]"
 		% [
 			String(character_id),
+			kit_desc,
 			grid_position.x,
 			grid_position.y,
 			health,

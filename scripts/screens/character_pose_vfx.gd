@@ -81,6 +81,23 @@ func trigger_pose(character_id: StringName) -> void:
 					"r": _rng.randf_range(3.4, 7.0),
 					"col": Color(0.46, 0.88, 1.0) if i % 2 == 0 else Color(0.84, 0.97, 1.0),
 				})
+		&"doubao":
+			# 豆包元气团子：呼应手绘欢呼立绘的暖金星芒 + 糖果彩纸欢庆喷射
+			var candy_palette: Array[Color] = [
+				Color(1.0, 0.86, 0.24),
+				Color(1.0, 0.66, 0.34),
+				Color(1.0, 0.72, 0.86),
+				Color(0.62, 0.86, 1.0),
+			]
+			for i: int in range(18):
+				var ang: float = TAU * float(i) / 18.0 + _rng.randf_range(-0.16, 0.16)
+				_particles.append({
+					"pos": center + Vector2(cos(ang) * 48.0, sin(ang) * 40.0),
+					"vel": Vector2(cos(ang) * _rng.randf_range(54.0, 82.0), sin(ang) * _rng.randf_range(42.0, 66.0) - 30.0),
+					"r": _rng.randf_range(3.4, 6.4),
+					"col": candy_palette[i % candy_palette.size()],
+					"confetti": i % 3 == 2,
+				})
 	queue_redraw()
 
 
@@ -112,8 +129,13 @@ func _draw() -> void:
 			ring_col = Color(1.0, 0.78, 0.32)
 		&"deepseek":
 			ring_col = Color(0.46, 0.86, 1.0)
+		&"doubao":
+			ring_col = Color(1.0, 0.84, 0.24)
 	var r1: float = lerpf(32.0, 96.0, t)
 	draw_arc(center, r1, 0.0, TAU, 32, Color(ring_col.r, ring_col.g, ring_col.b, 0.48 * fade), 2.2, true)
+	if _character_id == &"doubao":
+		var r2: float = lerpf(20.0, 74.0, t)
+		draw_arc(center, r2, 0.0, TAU, 28, Color(1.0, 0.70, 0.34, 0.42 * fade), 1.8, true)
 
 	# 角色专属外围星芒 / 泡泡粒子（环绕外圈，完全不遮挡立绘与脚底跳跃阴影）
 	for p: Dictionary in _particles:
@@ -124,6 +146,9 @@ func _draw() -> void:
 		if _character_id == &"deepseek":
 			draw_arc(pos, r, 0.0, TAU, 14, col, 1.7, true)
 			draw_circle(pos + Vector2(-r * 0.3, -r * 0.3), r * 0.25, Color(1.0, 1.0, 1.0, fade * 0.82))
+		elif bool(p.get("confetti", false)):
+			draw_circle(pos, r * 0.68, col)
+			draw_circle(pos + Vector2(-r * 0.2, -r * 0.2), r * 0.26, Color(1.0, 1.0, 0.98, fade * 0.86))
 		else:
 			_draw_star4(pos, r * 1.32, col)
 

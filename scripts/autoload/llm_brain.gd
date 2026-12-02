@@ -149,7 +149,7 @@ const TACTICAL_SYSTEM_PROMPT: String = (
 	"You are the tactical AI brain inside a fast 2D Bomberman party game (Token Garden, 17x15 grid). "
 	+ "Reply ONLY with ONE compact JSON object, no prose, no markdown fences: "
 	+ "{\"action\":\"hunt|farm|pickup|evade|boss_attack|rescue|capture_zone|use_ultimate|detonate_remote|hold\","
-	+ "\"target\":\"gpt|claude|grok|deepseek|boss|nearest\","
+	+ "\"target\":\"gpt|claude|grok|deepseek|doubao|boss|nearest\","
 	+ "\"bomb\":true|false,\"dash\":true|false,\"say\":\"4到10字中文短播报\"}. "
 	+ "Choose the smartest win-oriented action for the current mode. In boss_raid, prioritize rescue when allies are downed or boss_attack. "
 	+ "In king_of_garden, prioritize capture_zone. In survival/gold_rush, balance pickup, farm, and hunt low-HP rivals."

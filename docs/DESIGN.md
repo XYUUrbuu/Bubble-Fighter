@@ -666,3 +666,16 @@
   - **专属终极技「元气连环阵」**：在身周及朝向附近最多 3 个可通行空位瞬铺超短引信（`1.15s`）连环炸弹（不受容量上限限制），同时刷新冲刺冷却并赋予豆包 `1.35s` 护体无敌与 `2.5s` 移速爆发，零自伤畅快撤离；`Bot._try_use_ultimate()` 与 LLM 紧急防御分支完整接入豆包自主施放逻辑。
 - **全界面 5 角色自适应与火山方舟 API 预设（`TitleScreen`、`CharacterSelectScreen`、`LlmBrain`、`LlmConfigModal`、`MatchController`）**：
   - 标题海滨广场动态展开 5 位角色圆弧站位；选人页新增 `CharacterCard_doubao` 并收紧边距字号，1P/2P 五卡等宽无溢出；`LlmBrain` 新增第 11 项官方预设 `&"doubao"`（`豆包 · 火山方舟`，`https://ark.cn-beijing.volces.com/api/v3`），`LlmConfigModal` 左栏紧凑展示全部 5 位角色槽位；`MatchController._apply_lineup()` 支持优先让配置了真实大模型 API 的未选角色（如豆包）自动进入本局 AI 阵容。
+
+### 13.23 第五角色全系统深度调优（特性被动、三叉增幅金弹阵、5 角色轮换、AI/LLM 与选人特效）（2026-12-02）
+- **常驻双被动 + 终极技闭环升级（`Constants`、`Token`、`TokenSystem`、`Player`、`BossRaidSystem`）**：
+  - **1.7s 速爆引信**：豆包常规放弹与盲盒三连排弹引信统一缩短 15%（`2.0s → 1.70s`，`TALENT_DOUBAO_FUSE_MULTIPLIER = 0.85`；算力过载期间仍服从全局 `1.2s` 覆盖），贯穿全场的快节奏压制手感；
+  - **连爆回能**：豆包参与/触发任意 `≥2` 颗炸弹连锁爆破时，自动获得 `+8%` 终极技充能（`TALENT_DOUBAO_CHAIN_ULT_BONUS = 8.0`）并弹出暖金飘字 `✦ 元气连爆 +8%!`，串联起「双弹连放 → 速爆连锁 → 更快开大」闭环；
+  - **「元气连环阵」视觉、阵型与 Boss 增伤全面升级**：新增 `Token.is_doubao_cluster` 暖金旋星发光炸弹特效与 6 芒金星扩散大招环（配 `fuse_merge + boost` 双层脆响）；改为**前方三叉进攻阵型**（`lead_dir`, `lead_dir ± perp`），自动保留身后撤退通道不自困，每颗金弹额外享受 `+1` 格爆炸范围（封顶 `MAX_BLAST_RANGE`）；Boss 突袭中面朝 Boss 开大自动贴边铺设于 `perimeter_cells`，且每颗金弹对 Boss 造成 **`150 HP`（`元气连爆 -150!`）**强化连爆伤害。
+- **5 角色防冷板凳轮换与智能 AI / LLM 补全（`MatchController`、`Bot`、`LlmBrain`、`LlmConfigModal`）**：
+  - `MatchController._apply_lineup()` 引入静态防轮空池 `_lineup_last_benched`：API 优先槽位最先出战，上一局坐冷板凳的未选角色下一局优先补位、其余随机洗牌，彻底解决 5 角色下豆包 AI 长期不出场的问题；
+  - `Bot` 新增 `_choose_best_doubao_direction()`（开大前自动朝向木箱/敌方最密集且留有后路的方向）与 Boss 突袭近身距离保护 `_is_near_boss(2)`（不再于远距离空放连环阵），并在 `build_llm_state_prompt()` 注入全 5 角色 `kit=[...]` 技能上下文；
+  - `LlmBrain.TACTICAL_SYSTEM_PROMPT` 目标枚举补全 `doubao`，让真实大模型可精准指定追击豆包。
+- **选人特效与全界面 5 角色文案清扫（`CharacterPoseVfx`、`CharacterSelectScreen`、`ModeSelectScreen`、`TitleScreen`）**：
+  - `CharacterPoseVfx` 为 `&"doubao"` 补齐双层暖金波纹环 + 18 颗暖金四角星与糖果彩纸喷射特效；
+  - 选人页第 4 维属性升级为「战术连招」、战力条动态展示豆包 `1.7s 速爆 / 双弹连放 · 连爆回能`，同步刷新模式选择页、选人页与标题图鉴全部 5 角色文案，回归测试扩展至 **266 / 266 PASS**。

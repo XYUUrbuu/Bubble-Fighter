@@ -203,7 +203,7 @@ func _polish_header_and_info_bar() -> void:
 	var subtitle: Label = get_node_or_null("Margin/Layout/Header/Subtitle") as Label
 	if subtitle != null:
 		subtitle.text = (
-			"四大 AI 形象各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡后自动随机接管同形象存活队友，整支阵营全灭才算失败。"
+			"从五位 AI 伙伴中集结 4 大阵营各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡自动接管同形象队友，全灭才算失败。"
 			if is_sky_drop
 			else (
 				"1~4 人自选阵容讨伐强化巨型 Boss！支持单人/双人同屏与自定义 AI 队友，无友伤协作救援、躲弹幕破甲通关。"
@@ -480,7 +480,7 @@ func _build_stat_bars_strip() -> void:
 		["power", "火力范围", Color(0.98, 0.56, 0.36)],
 		["speed", "机动移速", Color(0.38, 0.86, 1.0)],
 		["defense", "生存防护", Color(0.48, 0.94, 0.58)],
-		["tactic", "战术踢弹", Color(0.98, 0.80, 0.34)],
+		["tactic", "战术连招", Color(0.98, 0.80, 0.34)],
 	]
 	for item: Array in defs:
 		var key: String = String(item[0])
@@ -962,6 +962,7 @@ func _apply_static_text() -> void:
 	var start_cap: int = Constants.INITIAL_TOKEN_CAPACITY
 	var start_range: int = Constants.INITIAL_BLAST_RANGE
 	var start_speed: int = roundi(Constants.INITIAL_MOVE_SPEED)
+	var fuse_text: String = "%d 秒引爆" % int(Constants.TOKEN_FUSE_SECONDS)
 	var perk_text: String = ""
 	_stat_targets = {"power": 58.0, "speed": 62.0, "defense": 62.0, "tactic": 55.0}
 	match inspect_id:
@@ -981,8 +982,9 @@ func _apply_static_text() -> void:
 			_stat_targets = {"power": 60.0, "speed": 96.0, "defense": 62.0, "tactic": 74.0}
 		&"doubao":
 			start_cap = mini(Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS, Constants.MAX_TOKEN_CAPACITY)
-			perk_text = "  /  开局双弹连放"
-			_stat_targets = {"power": 84.0, "speed": 72.0, "defense": 68.0, "tactic": 88.0}
+			fuse_text = "%.1fs 速爆" % (Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER)
+			perk_text = "  /  双弹连放 · 连爆回能"
+			_stat_targets = {"power": 74.0, "speed": 70.0, "defense": 68.0, "tactic": 94.0}
 	var hint: Label = %HintLabel
 	if not _conflict_notice.is_empty():
 		hint.text = _conflict_notice
@@ -1005,7 +1007,7 @@ func _apply_static_text() -> void:
 			)
 		return
 	if Session.is_boss_raid_mode():
-		detail.text = "Boss 突袭 · 3 命无友伤 / 爆炸范围 %d 格 / 靠近可瞬救队友%s" % [start_range, perk_text]
+		detail.text = "Boss 突袭 · 3 命无友伤 / 容量 %d / 范围 %d 格 / %s%s" % [start_cap, start_range, fuse_text, perk_text]
 		if _conflict_notice.is_empty():
 			var p1_name: String = String(CharacterCatalog.get_info(_selected_id).get("display_name", "1P"))
 			var p2_name: String = String(CharacterCatalog.get_info(_selected_p2_id).get("display_name", "2P"))
@@ -1019,11 +1021,11 @@ func _apply_static_text() -> void:
 				)
 			)
 		return
-	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %d 秒引爆%s" % [
+	detail.text = "生命 %d  /  Token 容量 %d  /  爆炸范围 %d 格（含中心）  /  %s%s" % [
 		Constants.INITIAL_HEALTH,
 		start_cap,
 		start_range,
-		int(Constants.TOKEN_FUSE_SECONDS),
+		fuse_text,
 		perk_text,
 	]
 	if _conflict_notice.is_empty():

@@ -1821,3 +1821,23 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
     - 独创基于局部净肤像素拟合的 2D 线性肤色平面擦除 + 发际线保护多边形掩膜，在用户手绘站姿立绘上零涂抹无缝合成 `portrait_title_03.png`（闭眼柔落含上眼睑折线）与 `portrait_defeat.png`（斜八字委屈眉、双目对称冰蓝泪光与泪珠、撇嘴、汗滴与眩晕旋涡）；
   - Godot 4.7.2 全量无报错重导入（`IMPORT_EXIT=0`），完成 `1280×800` 实机 GPU 4 画面验收（标题 5 人广场、选人欢呼立绘、LLM 5 槽位弹窗、实战对局棋盘）并更新 `docs/screenshots/{01_title_plaza,08_llm_api_brain_config,09_doubao_character_select}.png`、`README.md` 与 `docs/DESIGN.md`；
   - 全量自动化回归验证：**262 / 262 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+
+
+---
+[2026-12-02 15:04 +0800] 第五角色「豆包」全系统深度调优（双被动闭环、三叉暖金大招阵、5 角色防冷板凳轮换、AI/LLM 与选人特效）
+
+- 改动目标：
+  响应用户要求“因为新角色添加很多地方要调整，比如新角色的特性、技能、各个地方都优化一下”，全库排查并彻底补齐第 5 角色引入后涉及的玩法特色、大招手感与视觉、Boss 突袭适配、阵容轮换、Bot/LLM 决策、选人粒子与全局文案。
+
+- 完成项：
+  - 特性被动与终极技深度升级（`scripts/core/constants.gd`、`scripts/core/character_catalog.gd`、`scripts/entities/token.gd`、`scripts/entities/token_system.gd`、`scripts/entities/player.gd`、`scripts/entities/boss_raid_system.gd`）：
+    - 在初始容量 +1（双弹连放）基础上，新增常驻被动 **1.7s 速爆引信**（引信缩短 15%，算力过载仍保持 1.2s）与 **连爆回能**（触发 ≥2 弹连锁爆破额外 +8% 终极技充能 + 暖金飘字）；
+    - 「元气连环阵」升级为**前方三叉进攻阵型**（保留身后逃生路、Boss 突袭自动贴边三连放），生成专属 `is_doubao_cluster` 暖金旋星发光炸弹（爆炸范围 +1、对 Boss 伤害提升至 150 `元气连爆 -150!`），配 6 芒金星扩散环与 `fuse_merge + boost` 叠层音效；
+  - 5 角色公平轮换与 AI/LLM 全兼容（`scripts/entities/match_controller.gd`、`scripts/ai/bot.gd`、`scripts/autoload/llm_brain.gd`、`scripts/screens/llm_config_modal.gd`）：
+    - `MatchController` 新增防轮空洗牌机制（`_lineup_last_benched`），API 优先角色之外的候补席公平轮换，保证豆包 AI 高频活跃登场；
+    - `Bot` 补齐豆包 PVP 大招方向评分（`_choose_best_doubao_direction`）、Boss 突袭近身放招保护（`_is_near_boss(2)`，杜绝远距离空大）及 5 角色 `kit=[...]` LLM 态势描述；`LlmBrain` 目标枚举补全 `doubao`；
+  - 选人粒子特效与 5 角色全界面清扫（`scripts/screens/character_pose_vfx.gd`、`scripts/screens/character_select_screen.gd`、`scripts/screens/mode_select_screen.gd`、`scripts/screens/title_screen.gd`）：
+    - 为豆包补齐 `CharacterPoseVfx` 双层暖金环 + 18 颗暖金星芒与糖果彩纸喷射特效；更新选人页 `1.7s 速爆 / 双弹连放 · 连爆回能` 与「战术连招」属性条，全面清理过时的「四大 AI 形象」文案；
+  - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
+    - 新增 4 组专项回归断言，全量 **266 / 266 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 1280×800 实机 GPU 验收集模式选择、豆包选人暖金星芒特效及实战前方三叉暖金「元气连环阵」并刷新 `docs/screenshots/{02_mode_select,09_doubao_character_select,10_doubao_ultimate_battle}.png`。
