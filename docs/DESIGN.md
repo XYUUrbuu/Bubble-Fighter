@@ -695,3 +695,13 @@
     3. **花园烟花炮台（`T`，应用至蔷薇回廊 `(13,3)/(3,11)`、圣诞雪镇 `(5,3)/(11,11)`）**：`7.5s` 装填循环，支持角色踩踏或爆炸波远程触发（归属放弹者），自动优先瞄准 Boss 突袭本体或无硬墙阻挡的最近敌方走廊轰出高速金红烟花炮弹（`430 px/s`，可碎箱、连锁引爆并命中 Boss）；
   - AI 与全模式联动：`Bot` 落地自动刷新路径并在常规与 Boss 突袭中主动争夺就绪的灵光充能塔与花园炮台；`SuddenDeathSystem` 落石与 `SkyDrop` 开阔浮板均洁净清理建筑状态；
   - `MapPreview` 全景实时渲染三大新建筑，`MapSelectScreen` 将 `PanoramaFeatureRow` 独立成定高横带以容纳 4+ 特性徽章同时保持 `0.0px` 零位移；回归测试扩展至 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+- **13.26 六大主题地图柔和粉彩可炸毁景物重绘（2026-12-03）**：
+  - 新增 4× 超采样水彩绘本风生成脚本 `tools/generate_soft_crates.py`，彻底替换原本厚重工业木箱、深暗蓝宝箱、扁平贴纸盒与偏暗复刻编织箱，为 6 张地图量身重绘 **12 款独立造型柔和可炸毁物体（96×96 RGBA）** 与 **3 帧柔和云朵花瓣碎裂动画（64×64 RGBA）**：
+    - 花园竞技场：`crate_intact.png`（奶油格纹野餐篮） + `crate_alt_garden.png`（柔绿雏菊灌木丛）；
+    - 蔷薇回廊：`crate_rose.png`（粉樱马卡龙缎带圆礼盒） + `crate_alt_rose.png`（珠链蔷薇花丛）；
+    - 阶梯花圃：`crate_nursery.png`（薄荷瓷花苗木箱） + `crate_alt_nursery.png`（天蓝绣球藤编篮）；
+    - 星叶广场：`crate_starleaf.png`（淡紫星月绒礼盒） + `crate_alt_starleaf.png`（垂星云朵花丛）；
+    - 新春庙会：`crate_newyear.png`（柔绯梅花年礼盒） + `crate_alt_newyear.png`（金橘福满竹编篮）；
+    - 圣诞雪镇：`crate_christmas.png`（覆雪樱红丝带礼盒） + `crate_alt_christmas.png`（覆雪双层圣诞松丛）；
+    - 碎裂特效：`crate_break_01..03.png`（柔白棉花糖云团、粉彩飞瓣与金星微尘）。
+  - 所有景物统一采用与对应地图 `wall_border` / `decor` 一致的低饱和暖色细描边与柔滑径向水彩渐变，完成全 6 图 `1280×800` 实机 GPU 目检并保持 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**。

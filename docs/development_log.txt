@@ -1887,3 +1887,24 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
     - 新增 5 组专项断言覆盖六图对称布局、弹跳越障+飞弹弹射、灵光充能+满能圣盾、炮台踩踏/爆炸触发自瞄、Bot 寻路与缩圈/落板清理，全量 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 1280×800 实机 GPU 目检 6 组画面（3 张全景选图 + 3 张实机战斗触发），刷新 `docs/screenshots/03_map_select_five_maps.png` 并新增 `docs/screenshots/11_special_buildings_battle.png`。
+
+
+---
+[2026-12-03 15:36 +0800] 六大地图可炸毁物体全面重绘为柔和绘本水彩主题景物
+
+- 改动目标：
+  响应用户要求“可炸毁的物体可以重新生成一下，风格要柔和一点，要贴切地图的主题”，替换原先风格偏硬偏暗的木箱/深蓝宝箱/同模换色箱，为六张地图定制柔和温馨且高度贴合主题的双样式可炸毁景物与碎裂动画。
+
+- 完成项：
+  - `tools/generate_soft_crates.py` & `art/tiles/crate*.png`：
+    - 采用 384×384 四倍超采样 + 柔和水彩径向渐变 + 主题低饱和细描边重新绘制 12 张 96×96 可炸毁景物（每图 2 款独立造型）：
+      - 花园竞技场：奶油格纹野餐篮（`crate_intact.png`）+ 柔绿雏菊灌木丛（`crate_alt_garden.png`）
+      - 蔷薇回廊：粉樱马卡龙缎带圆礼盒（`crate_rose.png`）+ 珠链蔷薇花丛（`crate_alt_rose.png`）
+      - 阶梯花圃：薄荷瓷花苗木箱（`crate_nursery.png`）+ 天蓝绣球藤编篮（`crate_alt_nursery.png`）
+      - 星叶广场：淡紫星月绒礼盒（`crate_starleaf.png`）+ 垂星云朵花丛（`crate_alt_starleaf.png`）
+      - 新春庙会：柔绯梅花年礼盒（`crate_newyear.png`）+ 金橘福满竹编篮（`crate_alt_newyear.png`）
+      - 圣诞雪镇：覆雪樱红丝带礼盒（`crate_christmas.png`）+ 覆雪双层圣诞松丛（`crate_alt_christmas.png`）
+    - 同步将 `crate_break_01..03.png`（64×64）重绘为柔白棉花糖云团、飘落粉彩花瓣与暖金星尘特效。
+  - 验证、截图与文档：
+    - 完成 Godot `--headless --import` 无错重导，全量回归测试 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 完成全部 6 张地图与全景选图页的 `1280×800` 实机 GPU 目检，刷新 `docs/screenshots/{03_map_select_five_maps,04_newyear_fair_battle,06_christmas_town_battle,11_special_buildings_battle}.png`，同步更新 `README.md` 与 `docs/DESIGN.md`。
