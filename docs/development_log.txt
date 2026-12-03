@@ -1908,3 +1908,28 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - 验证、截图与文档：
     - 完成 Godot `--headless --import` 无错重导，全量回归测试 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**；
     - 完成全部 6 张地图与全景选图页的 `1280×800` 实机 GPU 目检，刷新 `docs/screenshots/{03_map_select_five_maps,04_newyear_fair_battle,06_christmas_town_battle,11_special_buildings_battle}.png`，同步更新 `README.md` 与 `docs/DESIGN.md`。
+
+
+---
+[2026-12-03 21:54 +0800] 彻底修复缩圈落石时 AI 偶发卡在墙内的 Bug
+
+- 改动目标：
+  响应用户反馈“解决一下缩圈时偶尔出现ai卡在墙里的bug”，系统性排查并修复缩圈落石与 AI 逐格步进/弹跳/碰撞箱交叠引起的嵌墙卡死问题。
+
+- 根因分析：
+  1. `Bot._try_start_step()` 在起步瞬间即将逻辑格 `grid_position` 切为目标格，物理本体与 `24×24` 碰撞盒仍位于起格 `_step_start_cell` 或横跨两格交界；
+  2. `SuddenDeathSystem._land_stone(cell)` 此前仅判断 `actor.grid_position == cell`，漏检起格变墙、尾部碰撞盒擦挂及空中弹跳目标格变墙；
+  3. 下帧 `_advance_grid_step()` 触发碰撞并调用 `_cancel_grid_step()`，未校验 `_step_start_cell` 是否仍可行走，直接将 AI 瞬移回落石硬墙正中心，且无后续脱困机制，导致永久卡墙。
+
+- 完成项：
+  - `scripts/entities/sudden_death_system.gd`：
+    - `_land_stone(cell)` 全面检测逻辑格/物理格直击、空中弹跳目标格改道、步进起格及 `24×24` 碰撞盒擦挂推离；
+    - `_find_nearest_safe_cell()` 避开死角口袋与已占位格并向中心安全区靠拢；
+    - 新增 `_recover_wall_trapped_actors()` 每物理帧巡检脱困兜底。
+  - `scripts/entities/player.gd` & `scripts/ai/bot.gd`：
+    - `teleport_to()` 清理 `jump_active`、`dash_remaining` 并经 `_on_teleported()` 清空 Bot 旧路径；
+    - `_advance_grid_step()` 预检目标格可行走性，并在起格刚变墙而目标格安全时顺势进格绝不退回墙内；
+    - `_cancel_grid_step()`、`_settle_grid_step()`、`_update_sky_jump()` 落地均强制校验 `is_walkable()` 并支持 `find_nearest_walkable_cell()` 兜底；
+    - `Bot._physics_process()` 新增防嵌墙自愈守卫；新增 `_choose_least_danger_step()` 使 AI 被缩圈预警包围时仍主动向较晚落石/内圈撤退。
+  - `tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`：
+    - 新增 4 组专项与高频压测断言（起格落石、碰撞箱擦挂、取消步进+空中弹跳目标落石、55+ 落石实机缩圈零嵌墙压测），全量 **277 / 277 PASS（0 FAIL，0 ERR，0 LEAKS）**。

@@ -118,6 +118,11 @@ func _on_jump_landed() -> void:
 	_decision_remaining = 0.0
 
 
+func _on_teleported() -> void:
+	_path.clear()
+	_decision_remaining = 0.0
+
+
 func _append_ready_special_building_goals(goals: Dictionary, danger: Dictionary, max_dist: int = 8) -> void:
 	if _board == null or _board.grid == null or sky_drop_mode:
 		return
@@ -236,6 +241,13 @@ func _physics_process(delta: float) -> void:
 	_decision_remaining = maxf(_decision_remaining - delta, 0.0)
 	if llm_active:
 		_tick_llm_brain(delta)
+	# 防嵌墙自愈守卫：若缩圈落石、定时滑门等导致 AI 逻辑格或物理格落入非可行走格，立刻脱困到最近安全格！
+	if not sky_drop_mode and not grid_step_active:
+		var cur_phys: Vector2i = _board.global_to_grid(global_position)
+		if not _board.grid.is_walkable(grid_position) or not _board.grid.is_walkable(cur_phys):
+			var rescue: Vector2i = find_nearest_walkable_cell(cur_phys if _board.grid.is_inside(cur_phys) else grid_position)
+			if rescue.x >= 0:
+				teleport_to(rescue)
 	# 步进中不重新决策，路径只在到达格中心后消费。
 	if not grid_step_active:
 		var danger: Dictionary = _tokens.get_danger_cells()
@@ -254,6 +266,8 @@ func _decide_boss_raid(danger: Dictionary) -> void:
 	if danger.has(grid_position):
 		state = State.ESCAPE
 		_path = _find_escape_path(danger)
+		if _path.is_empty():
+			_path = _choose_least_danger_step(danger)
 		if _path.is_empty():
 			_choose_wander(danger)
 		return
@@ -430,6 +444,8 @@ func _decide(danger: Dictionary) -> void:
 				return
 		state = State.ESCAPE
 		_path = _find_escape_path(danger)
+		if _path.is_empty():
+			_path = _choose_least_danger_step(danger)
 		if _path.is_empty():
 			_choose_wander(danger)
 		return
@@ -1012,6 +1028,29 @@ func _has_enemy_in_slide_line(from_cell: Vector2i, direction: Vector2i) -> bool:
 				return true
 		cursor += direction
 	return false
+
+
+func _choose_least_danger_step(danger: Dictionary) -> Array[Vector2i]:
+	# 当周围全被缩圈预警/爆炸区覆盖而无绝对安全格时，主动朝向剩余时间更长且更靠近棋盘中心的可行走邻格撤离！
+	var best_cell: Vector2i = Vector2i(-1, -1)
+	var best_score: float = -INF
+	var center: Vector2 = Vector2(_board.grid.size) * 0.5
+	var cur_time: float = float(danger.get(grid_position, 0.0))
+	for dir: Vector2i in DIRECTIONS:
+		var cand: Vector2i = grid_position + dir
+		if not _can_occupy(cand):
+			continue
+		var cand_time: float = float(danger.get(cand, 99.0))
+		if cand_time < cur_time and cand_time < 0.35:
+			continue
+		var center_bonus: float = -Vector2(cand).distance_to(center) * 0.15
+		var score: float = minf(cand_time, 10.0) * 3.0 + center_bonus
+		if score > best_score:
+			best_score = score
+			best_cell = cand
+	if best_cell.x >= 0:
+		return [best_cell]
+	return []
 
 
 func _choose_wander(danger: Dictionary) -> void:

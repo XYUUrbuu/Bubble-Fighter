@@ -113,6 +113,7 @@ func _run() -> void:
 	await _test_llm_api_brain_decoupled_models_and_runtime()
 	await _test_doubao_character_assets_talent_ultimate_and_ui()
 	await _test_special_interactive_buildings()
+	await _test_sudden_death_ai_never_stuck_in_wall()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -4099,6 +4100,125 @@ func _test_special_interactive_buildings() -> void:
 		"bot=%s sd=%s sky=%s" % [str(bot_sees_turret), str(sd_cleared), str(sky_cleared)]
 	)
 	await _close_main(tu_main)
+
+
+func _test_sudden_death_ai_never_stuck_in_wall() -> void:
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_bot_count(3)
+	Session.set_selected_character(&"claude")
+
+	var main: MatchController = await _open_main(&"garden_arena", false)
+	var sd: SuddenDeathSystem = main.sudden_death_system
+	var board: Board = main.board
+	var bot: Bot = main.actors[1] as Bot
+	bot.invincible_remaining = 999.0
+	bot.has_shield = false
+	for a: Player in main.actors:
+		a.invincible_remaining = 999.0
+
+	# 1) Mid-step stone lands on _step_start_cell while Bot is physically still inside start cell!
+	var cell_a := Vector2i(1, 3)
+	var cell_b := Vector2i(2, 3)
+	board.grid.set_cell(cell_a, Grid.CellType.FLOOR)
+	board.grid.set_cell(cell_b, Grid.CellType.FLOOR)
+	board.sync_grid()
+	bot.teleport_to(cell_a)
+	var started: bool = bot._try_start_step(Vector2i.RIGHT)
+	# Bot's grid_position is now cell_b, while global_position is still centered in cell_a!
+	sd._land_stone(cell_a)
+	await _wait_physics(8)
+	var phys_1: Vector2i = board.global_to_grid(bot.global_position)
+	var case1_ok: bool = started and board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(phys_1) and bot.grid_position != cell_a
+	_check(
+		case1_ok,
+		"sudden-death-mid-step-start-cell-stone-never-traps-bot",
+		"cell=%s phys=%s wall_a=%s" % [str(bot.grid_position), str(phys_1), str(board.grid.get_cell(cell_a))]
+	)
+
+	# 2) Trailing collider edge clip: Bot center just crossed into cell_d while 24x24 box still overlaps cell_c!
+	var cell_c := Vector2i(1, 5)
+	var cell_d := Vector2i(2, 5)
+	board.grid.set_cell(cell_c, Grid.CellType.FLOOR)
+	board.grid.set_cell(cell_d, Grid.CellType.FLOOR)
+	board.sync_grid()
+	bot.teleport_to(cell_c)
+	bot._try_start_step(Vector2i.RIGHT)
+	# Place bot 3px past the cell boundary inside cell_d -> trailing 12px collider overlaps cell_c by 9px!
+	bot.global_position = board.grid_to_global(cell_c) + Vector2(float(Constants.TILE_SIZE) * 0.5 + 3.0, 0.0)
+	sd._land_stone(cell_c)
+	await _wait_physics(8)
+	var phys_2: Vector2i = board.global_to_grid(bot.global_position)
+	var case2_ok: bool = board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(phys_2) and bot.grid_position != cell_c
+	_check(
+		case2_ok,
+		"sudden-death-trailing-collider-clip-never-snaps-bot-back-into-wall",
+		"cell=%s phys=%s" % [str(bot.grid_position), str(phys_2)]
+	)
+
+	# 3) _cancel_grid_step & mid-air spring jump target turning into stone never entomb Bot!
+	var cell_e := Vector2i(1, 7)
+	var cell_f := Vector2i(2, 7)
+	board.grid.set_cell(cell_e, Grid.CellType.FLOOR)
+	board.grid.set_cell(cell_f, Grid.CellType.FLOOR)
+	board.sync_grid()
+	bot.teleport_to(cell_e)
+	bot._try_start_step(Vector2i.RIGHT)
+	board.grid.set_cell(cell_e, Grid.CellType.HARD_WALL)
+	board.grid.set_cell(cell_f, Grid.CellType.HARD_WALL)
+	board.sync_grid()
+	bot._cancel_grid_step()
+	var cancel_safe: bool = board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(board.global_to_grid(bot.global_position))
+
+	var jump_from := Vector2i(3, 3)
+	var jump_to := Vector2i(6, 3)
+	board.grid.set_cell(jump_from, Grid.CellType.FLOOR)
+	board.grid.set_cell(jump_to, Grid.CellType.FLOOR)
+	board.sync_grid()
+	bot.teleport_to(jump_from)
+	bot.launch_spring_jump(jump_to, Vector2i.RIGHT, 0.28)
+	sd._land_stone(jump_to)
+	await _wait_physics(22)
+	var jump_safe: bool = not bot.jump_active and board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(board.global_to_grid(bot.global_position)) and bot.grid_position != jump_to
+	_check(
+		cancel_safe and jump_safe,
+		"sudden-death-cancel-step-and-midair-jump-never-land-in-wall",
+		"cancel=%s jump=%s cell=%s" % [str(cancel_safe), str(jump_safe), str(bot.grid_position)]
+	)
+	await _close_main(main)
+
+	# 4) Live rapid shrink-ring soak test: land 55+ spiral stones with 3 active live AI Bots,
+	# verifying ZERO wall entrapments across all frames and bots stay active!
+	var soak_main: MatchController = await _open_main(&"garden_arena", false)
+	var soak_sd: SuddenDeathSystem = soak_main.sudden_death_system
+	for a: Player in soak_main.actors:
+		a.invincible_remaining = 9999.0
+	soak_sd.start()
+	soak_sd._drop_cooldown = 0.0
+	var stuck_frames: int = 0
+	var worst_detail: String = ""
+	for step_i: int in range(60):
+		soak_sd._drop_cooldown = 0.0
+		soak_sd._schedule_next_drop()
+		# Force earliest warnings to land rapidly while live bots run & dodge!
+		for wk: Variant in soak_sd._warnings.keys():
+			soak_sd._warnings[wk] = minf(float(soak_sd._warnings[wk]), 0.06)
+		await _wait_physics(5)
+		for bi: int in range(1, soak_main.actors.size()):
+			var b: Bot = soak_main.actors[bi] as Bot
+			if b == null or not b.alive or b.jump_active:
+				continue
+			var pcell: Vector2i = soak_main.board.global_to_grid(b.global_position)
+			if not soak_main.board.grid.is_walkable(b.grid_position) or not soak_main.board.grid.is_walkable(pcell):
+				stuck_frames += 1
+				worst_detail = "step=%d bot=%d grid=%s phys=%s" % [step_i, bi, str(b.grid_position), str(pcell)]
+	var landed_total: int = soak_sd.get_landed_count()
+	_check(
+		landed_total >= 45 and stuck_frames == 0,
+		"sudden-death-live-rapid-shrink-zero-ai-stuck-in-wall",
+		"landed=%d stuck=%d %s" % [landed_total, stuck_frames, worst_detail]
+	)
+	await _close_main(soak_main)
 
 
 func _test_live_four_maps_no_errors() -> void:

@@ -915,8 +915,15 @@ func _update_sky_jump(delta: float) -> void:
 		_spawn_dash_ghost()
 	if p >= 1.0:
 		jump_active = false
+		if not sky_drop_mode and _board != null and _board.grid != null and not _board.grid.is_walkable(jump_target_cell):
+			var safe_land: Vector2i = find_nearest_walkable_cell(jump_target_cell)
+			if safe_land.x >= 0:
+				jump_target_cell = safe_land
+				jump_end_pos = _board.grid_to_global(safe_land)
 		global_position = jump_end_pos
 		grid_position = jump_target_cell
+		_step_start_cell = jump_target_cell
+		step_target_cell = jump_target_cell
 		_prev_visual_pos = global_position
 		_sync_depth_order()
 		trigger_action_pop(0.95)
@@ -928,6 +935,38 @@ func _update_sky_jump(delta: float) -> void:
 
 func _on_jump_landed() -> void:
 	pass
+
+
+func _on_teleported() -> void:
+	pass
+
+
+func get_step_start_cell() -> Vector2i:
+	return _step_start_cell
+
+
+func find_nearest_walkable_cell(origin: Vector2i) -> Vector2i:
+	if _board == null or _board.grid == null:
+		return Vector2i(-1, -1)
+	var board_center: Vector2 = Vector2(_board.grid.size) * 0.5
+	var best_cell: Vector2i = Vector2i(-1, -1)
+	var best_score: float = INF
+	for y: int in range(1, _board.grid.size.y - 1):
+		for x: int in range(1, _board.grid.size.x - 1):
+			var cand := Vector2i(x, y)
+			if not _board.grid.is_walkable(cand):
+				continue
+			var open_nb: int = 0
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if _board.grid.is_walkable(cand + d):
+					open_nb += 1
+			var token_pen: float = 5.0 if (_tokens != null and _tokens.has_token(cand)) else 0.0
+			var pocket_pen: float = 12.0 if open_nb == 0 else 0.0
+			var score: float = Vector2(cand - origin).length() * 2.2 + Vector2(cand).distance_to(board_center) * 0.5 + token_pen + pocket_pen
+			if score < best_score:
+				best_score = score
+				best_cell = cand
+	return best_cell
 
 
 func set_sky_drop_mode(enabled: bool) -> void:
@@ -995,6 +1034,8 @@ func teleport_to(cell: Vector2i) -> void:
 		push_error("Cannot teleport player to invalid cell %s." % cell)
 		return
 
+	jump_active = false
+	dash_remaining = 0.0
 	grid_step_active = false
 	step_target_cell = cell
 	_step_start_cell = cell
@@ -1003,6 +1044,7 @@ func teleport_to(cell: Vector2i) -> void:
 	grid_position = cell
 	velocity = Vector2.ZERO
 	_sync_depth_order()
+	_on_teleported()
 
 
 func sync_grid_position() -> void:
@@ -1508,6 +1550,10 @@ func _advance_grid_step(delta: float) -> float:
 	if _board == null or _board.grid == null:
 		_cancel_grid_step()
 		return 0.0
+	# 若步进目标格中途变为不可通行（如缩圈落石或定时滑门关闭），立即中止步进避免瞬移嵌墙！
+	if not _board.grid.is_walkable(step_target_cell):
+		_cancel_grid_step()
+		return 0.0
 
 	# 实时检测物理脚下格：踩到加速板立刻生效，踩到传送带按同向加速/逆向阻力叠加传送带速度！
 	var phys_cell: Vector2i = _board.global_to_grid(global_position)
@@ -1546,25 +1592,57 @@ func _advance_grid_step(delta: float) -> float:
 	velocity = offset.normalized() * speed
 	var collision: KinematicCollision2D = move_and_collide(velocity * delta)
 	if collision != null:
+		# 关键修复：若起格 _step_start_cell 刚刚因缩圈落石变为硬墙而目标格仍畅通，
+		# 绝不退回落石墙内，而是顺势落位到安全的目标格中心！
+		if (
+			not _board.grid.is_walkable(_step_start_cell)
+			and _board.grid.is_walkable(step_target_cell)
+			and (_tokens == null or not _tokens.has_token(step_target_cell))
+		):
+			grid_step_active = false
+			grid_position = step_target_cell
+			_step_start_cell = step_target_cell
+			global_position = target_position
+			velocity = Vector2.ZERO
+			_sync_depth_order()
+			return 0.0
 		_cancel_grid_step()
 	return 0.0
 
 
 func _cancel_grid_step() -> void:
 	grid_step_active = false
-	step_target_cell = _step_start_cell
-	grid_position = _step_start_cell
 	velocity = Vector2.ZERO
+	var safe_cell: Vector2i = _step_start_cell
 	if _board != null and _board.grid != null:
-		global_position = _board.grid_to_global(_step_start_cell)
+		if not _board.grid.is_walkable(safe_cell):
+			if _board.grid.is_walkable(step_target_cell):
+				safe_cell = step_target_cell
+			else:
+				var fallback: Vector2i = find_nearest_walkable_cell(grid_position)
+				if fallback.x >= 0:
+					safe_cell = fallback
+		global_position = _board.grid_to_global(safe_cell)
+	step_target_cell = safe_cell
+	_step_start_cell = safe_cell
+	grid_position = safe_cell
 	_sync_depth_order()
 
 
 func _settle_grid_step() -> void:
-	# 步进中离场（如被淘汰）时贴回已确认的逻辑格中心，避免停在两格之间。
+	# 步进中离场（如被淘汰/冰冻）时贴回已确认的安全可行走格中心，绝不落进落石墙内。
 	velocity = Vector2.ZERO
 	grid_step_active = false
 	if _board != null and _board.grid != null:
+		if not _board.grid.is_walkable(grid_position):
+			if _board.grid.is_walkable(_step_start_cell):
+				grid_position = _step_start_cell
+			else:
+				var fallback: Vector2i = find_nearest_walkable_cell(grid_position)
+				if fallback.x >= 0:
+					grid_position = fallback
+		_step_start_cell = grid_position
+		step_target_cell = grid_position
 		global_position = _board.grid_to_global(grid_position)
 	_sync_depth_order()
 

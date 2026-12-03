@@ -110,6 +110,7 @@ func _physics_process(delta: float) -> void:
 			_warnings.erase(cell)
 			_land_stone(cell)
 		queue_redraw()
+	_recover_wall_trapped_actors()
 
 
 func _schedule_next_drop() -> bool:
@@ -142,16 +143,76 @@ func _land_stone(cell: Vector2i) -> void:
 	Audio.play_sfx(&"stone_drop")
 	stone_landed.emit(cell)
 
+	var tile: float = float(Constants.TILE_SIZE)
+	var cell_center: Vector2 = _board.grid_to_global(cell)
+	var cell_rect := Rect2(cell_center - Vector2(tile * 0.5, tile * 0.5), Vector2(tile, tile))
+
 	for actor_value: Variant in _actors:
 		var actor: Player = actor_value as Player
-		if actor == null or not is_instance_valid(actor) or not actor.alive:
+		if actor == null or not is_instance_valid(actor) or not actor.alive or actor.is_ghost:
 			continue
-		if actor.grid_position != cell:
+		var phys_cell: Vector2i = _board.global_to_grid(actor.global_position)
+		var direct_hit: bool = actor.grid_position == cell or phys_cell == cell
+		var mid_jump_into_cell: bool = actor.jump_active and actor.jump_target_cell == cell
+		var mid_step_leaving_cell: bool = actor.grid_step_active and actor.get_step_start_cell() == cell
+		var actor_rect := Rect2(actor.global_position - Vector2(12.5, 12.5), Vector2(25.0, 25.0))
+		var collider_clips_cell: bool = actor_rect.intersects(cell_rect)
+
+		if direct_hit:
+			actor.take_damage()
+			if not actor.alive:
+				continue
+			var escape_cell: Vector2i = _find_nearest_safe_cell(cell, actor)
+			if escape_cell.x >= 0:
+				actor.teleport_to(escape_cell)
+			else:
+				actor.health = 1
+				actor.invincible_remaining = 0.0
+				actor.take_damage()
+		elif mid_jump_into_cell:
+			var jump_escape: Vector2i = _find_nearest_safe_cell(cell, actor)
+			if jump_escape.x >= 0:
+				actor.teleport_to(jump_escape)
+		elif mid_step_leaving_cell or collider_clips_cell:
+			# 角色中心已在相邻可行走格内，但步进起格或 24×24 碰撞箱边缘仍擦挂新落石：
+			# 立即将其平稳推出落石碰撞盒外，防止下帧 move_and_collide 触发回弹卡死在墙内！
+			if actor is Bot:
+				var safe_target: Vector2i = actor.step_target_cell if (actor.grid_step_active and _board.grid.is_walkable(actor.step_target_cell)) else phys_cell
+				if not _board.grid.is_walkable(safe_target):
+					safe_target = _find_nearest_safe_cell(cell, actor)
+				if safe_target.x >= 0:
+					actor.teleport_to(safe_target)
+			else:
+				if _board.grid.is_walkable(phys_cell):
+					var safe_center: Vector2 = _board.grid_to_global(phys_cell)
+					var push_dir: Vector2 = safe_center - cell_center
+					var min_sep: float = tile * 0.5 + 13.0
+					if absf(push_dir.x) >= absf(push_dir.y):
+						var sx: float = 1.0 if push_dir.x >= 0.0 else -1.0
+						actor.global_position.x = maxf(actor.global_position.x, cell_center.x + min_sep) if sx > 0.0 else minf(actor.global_position.x, cell_center.x - min_sep)
+					else:
+						var sy: float = 1.0 if push_dir.y >= 0.0 else -1.0
+						actor.global_position.y = maxf(actor.global_position.y, cell_center.y + min_sep) if sy > 0.0 else minf(actor.global_position.y, cell_center.y - min_sep)
+					actor.sync_grid_position()
+				else:
+					var p_escape: Vector2i = _find_nearest_safe_cell(cell, actor)
+					if p_escape.x >= 0:
+						actor.teleport_to(p_escape)
+
+
+func _recover_wall_trapped_actors() -> void:
+	if _board == null or _board.grid == null:
+		return
+	for actor_value: Variant in _actors:
+		var actor: Player = actor_value as Player
+		if actor == null or not is_instance_valid(actor) or not actor.alive or actor.is_ghost or actor.jump_active:
 			continue
-		actor.take_damage()
-		if not actor.alive:
+		var phys_cell: Vector2i = _board.global_to_grid(actor.global_position)
+		if _board.grid.is_walkable(actor.grid_position) and _board.grid.is_walkable(phys_cell):
 			continue
-		var escape_cell: Vector2i = _find_nearest_safe_cell(cell)
+		# 若角色正在合法步进且目标格可行走，仅当逻辑格与物理格均失效或起格被落石吞没时兜底脱困。
+		var origin: Vector2i = phys_cell if _board.grid.is_inside(phys_cell) else actor.grid_position
+		var escape_cell: Vector2i = _find_nearest_safe_cell(origin, actor)
 		if escape_cell.x >= 0:
 			actor.teleport_to(escape_cell)
 		else:
@@ -160,7 +221,7 @@ func _land_stone(cell: Vector2i) -> void:
 			actor.take_damage()
 
 
-func _find_nearest_safe_cell(origin: Vector2i) -> Vector2i:
+func _find_nearest_safe_cell(origin: Vector2i, exclude_actor: Player = null) -> Vector2i:
 	var board_center: Vector2 = Vector2(_board.grid.size) * 0.5
 	var best_cell: Vector2i = Vector2i(-1, -1)
 	var best_score: float = INF
@@ -171,10 +232,22 @@ func _find_nearest_safe_cell(origin: Vector2i) -> Vector2i:
 				continue
 			if _tokens != null and _tokens.has_token(candidate):
 				continue
+			var open_neighbors: int = 0
+			for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if _board.grid.is_walkable(candidate + dir):
+					open_neighbors += 1
+			var occupied: bool = false
+			for a_val: Variant in _actors:
+				var other: Player = a_val as Player
+				if other != null and is_instance_valid(other) and other != exclude_actor and other.alive and other.grid_position == candidate:
+					occupied = true
+					break
 			var dist_origin: float = Vector2(candidate - origin).length()
 			var dist_center: float = Vector2(candidate).distance_to(board_center)
-			var warning_penalty: float = 4.0 if _warnings.has(candidate) else 0.0
-			var score: float = dist_origin * 2.5 + dist_center * 0.6 + warning_penalty
+			var warning_penalty: float = 6.0 if _warnings.has(candidate) else 0.0
+			var pocket_penalty: float = 14.0 if open_neighbors == 0 else (2.5 if open_neighbors == 1 else 0.0)
+			var occupy_penalty: float = 4.5 if occupied else 0.0
+			var score: float = dist_origin * 2.2 + dist_center * 0.8 + warning_penalty + pocket_penalty + occupy_penalty
 			if score < best_score:
 				best_score = score
 				best_cell = candidate

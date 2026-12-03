@@ -705,3 +705,9 @@
     - 圣诞雪镇：`crate_christmas.png`（覆雪樱红丝带礼盒） + `crate_alt_christmas.png`（覆雪双层圣诞松丛）；
     - 碎裂特效：`crate_break_01..03.png`（柔白棉花糖云团、粉彩飞瓣与金星微尘）。
   - 所有景物统一采用与对应地图 `wall_border` / `decor` 一致的低饱和暖色细描边与柔滑径向水彩渐变，完成全 6 图 `1280×800` 实机 GPU 目检并保持 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+- **13.27 缩圈落石防 AI 嵌墙彻底修复与压测验证（2026-12-03）**：
+  - 根因定位：`Bot` 步进在 `_try_start_step()` 启动瞬间即将 `grid_position` 切至目标格，而物理位置与 `24×24` 碰撞箱仍停留在 `_step_start_cell` 或跨越两格边界；原 `SuddenDeathSystem._land_stone()` 仅比对 `actor.grid_position == cell`，漏检步进起格、尾部碰撞盒擦挂及空中弹跳落点，导致下帧 `move_and_collide()` 触发 `_cancel_grid_step()` 盲目把 AI 弹回已成为硬墙的 `_step_start_cell` 中心永久卡死。
+  - 双层防嵌墙架构：
+    1. `SuddenDeathSystem`：`_land_stone()` 全面覆盖 `grid_position` / `phys_cell` 直接命中、`jump_target_cell` 空中改道、`grid_step_active` 起格及 `24×24` 碰撞盒边界擦挂推离；升级 `_find_nearest_safe_cell()` 规避 1×1 孤立死角与已占格；每物理帧增加 `_recover_wall_trapped_actors()` 持续兜底脱困；
+    2. `Player` & `Bot`：`teleport_to()` 同步清除 `jump_active` / `dash_remaining` 与 Bot 过期路径；`_advance_grid_step()` 预检目标格可行走性，并在起格变墙、目标格畅通时顺势落位到目标格而非倒退进墙；`_cancel_grid_step()` / `_settle_grid_step()` / `_update_sky_jump()` 落位前强制校验 `is_walkable` 并回退至 `find_nearest_walkable_cell()`；`Bot._physics_process()` 增设防嵌墙自愈守卫，并在被缩圈预警包围时通过 `_choose_least_danger_step()` 主动向安全内圈撤离。
+  - 自动化回归测试扩展至 **277 / 277 PASS（0 FAIL，0 ERR，0 LEAKS）**，含 55+ 颗高速螺旋落石 + 3 名实机 AI 零嵌墙压测。
