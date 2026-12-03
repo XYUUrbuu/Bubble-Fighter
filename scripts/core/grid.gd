@@ -2,13 +2,14 @@ class_name Grid
 extends RefCounted
 
 enum CellType { FLOOR, HARD_WALL, CRATE, STONE_BLOCK }
-enum GimmickType { PORTAL, GATE, CONVEYOR, BOOST_PAD }
+enum GimmickType { PORTAL, GATE, CONVEYOR, BOOST_PAD, SPRING_PAD, CHARGE_SHRINE, BOMB_TURRET }
 enum GateState { OPEN, WARNING, CLOSED }
 
 var size: Vector2i
 var cells: Array[int] = []
 var spawn_points: Array[Vector2i] = []
 var gimmicks: Dictionary = {}
+var gimmick_states: Dictionary = {}
 var gate_states: Dictionary = {}
 var falling_stones: Dictionary = {}
 var landmark_cell: Vector2i = Vector2i(-1, -1)
@@ -49,6 +50,32 @@ func get_gimmick(cell: Vector2i) -> Dictionary:
 
 func get_gimmick_type(cell: Vector2i) -> int:
 	return int(get_gimmick(cell).get("type", -1))
+
+
+func get_gimmick_state(cell: Vector2i) -> Dictionary:
+	if not gimmick_states.has(cell):
+		return {}
+	return gimmick_states[cell] as Dictionary
+
+
+func set_gimmick_state_value(cell: Vector2i, key: String, value: Variant) -> void:
+	if not gimmicks.has(cell):
+		return
+	if not gimmick_states.has(cell):
+		gimmick_states[cell] = {}
+	(gimmick_states[cell] as Dictionary)[key] = value
+
+
+func is_shrine_ready(cell: Vector2i) -> bool:
+	if get_gimmick_type(cell) != GimmickType.CHARGE_SHRINE:
+		return false
+	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
+
+
+func is_turret_ready(cell: Vector2i) -> bool:
+	if get_gimmick_type(cell) != GimmickType.BOMB_TURRET:
+		return false
+	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
 
 
 func set_gate_state(cell: Vector2i, state: int) -> void:
@@ -106,4 +133,5 @@ func clear_gimmick(cell: Vector2i) -> void:
 			if gimmicks.has(pair_cell):
 				gimmicks[pair_cell].erase("pair")
 		gimmicks.erase(cell)
+	gimmick_states.erase(cell)
 	gate_states.erase(cell)

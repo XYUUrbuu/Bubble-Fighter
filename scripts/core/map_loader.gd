@@ -79,6 +79,37 @@ static func parse_map(text: String) -> Grid:
 						"type": Grid.GimmickType.BOOST_PAD,
 						"direction": Vector2i.ZERO,
 					}
+				"J":
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.SPRING_PAD,
+						"direction": Vector2i.ZERO,
+					}
+					grid.gimmick_states[cell] = {"bounce_timer": 0.0}
+				"E":
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.CHARGE_SHRINE,
+						"direction": Vector2i.ZERO,
+					}
+					grid.gimmick_states[cell] = {
+						"cooldown": 0.0,
+						"max_cooldown": Constants.CHARGE_SHRINE_RECHARGE_SECONDS,
+					}
+				"T":
+					var default_aim: Vector2i = Vector2i.RIGHT
+					if x > Constants.GRID_SIZE.x / 2:
+						default_aim = Vector2i.LEFT
+					elif x == Constants.GRID_SIZE.x / 2:
+						default_aim = Vector2i.DOWN if y < Constants.GRID_SIZE.y / 2 else Vector2i.UP
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.BOMB_TURRET,
+						"direction": default_aim,
+					}
+					grid.gimmick_states[cell] = {
+						"cooldown": 0.0,
+						"max_cooldown": Constants.TURRET_COOLDOWN_SECONDS,
+						"fire_flash": 0.0,
+						"aim_dir": default_aim,
+					}
 				_:
 					push_error("Unknown map character '%s' at row %d, column %d." % [symbol, y + 1, x + 1])
 					return null

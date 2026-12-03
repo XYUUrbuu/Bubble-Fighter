@@ -112,6 +112,7 @@ func _run() -> void:
 	await _test_boss_buff_custom_bot_count_and_2p_select_order()
 	await _test_llm_api_brain_decoupled_models_and_runtime()
 	await _test_doubao_character_assets_talent_ultimate_and_ui()
+	await _test_special_interactive_buildings()
 	await _test_live_four_maps_no_errors()
 	_finish()
 
@@ -3938,6 +3939,166 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 		await _close_main(rot_main)
 	_check(doubao_seen_as_ai, "five-hero-anti-drought-rotation-includes-doubao")
 	Session.set_selected_character(&"claude")
+
+
+func _test_special_interactive_buildings() -> void:
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_bot_count(3)
+	Session.set_selected_character(&"claude")
+
+	# 1) All 6 maps load cleanly with symmetric new special buildings, connectivity, & MapSelectScreen icons
+	var expected_map_gimmicks: Dictionary = {
+		&"garden_arena": Grid.GimmickType.SPRING_PAD,
+		&"terraced_nursery": Grid.GimmickType.SPRING_PAD,
+		&"starleaf_plaza": Grid.GimmickType.CHARGE_SHRINE,
+		&"newyear_fair": Grid.GimmickType.CHARGE_SHRINE,
+		&"rose_corridor": Grid.GimmickType.BOMB_TURRET,
+		&"christmas_town": Grid.GimmickType.BOMB_TURRET,
+	}
+	var all_maps_ok: bool = true
+	var detail_parts: Array[String] = []
+	for mid: StringName in expected_map_gimmicks.keys():
+		var info: Dictionary = MapCatalog.get_map_info(mid)
+		var g: Grid = MapLoader.load_map(String(info.get("path", "")))
+		var target_gt: int = int(expected_map_gimmicks[mid])
+		var count: int = 0
+		if g != null:
+			for c_val: Variant in g.gimmicks.keys():
+				if g.get_gimmick_type(Vector2i(c_val)) == target_gt:
+					count += 1
+		if g == null or g.size != Constants.GRID_SIZE or count != 2:
+			all_maps_ok = false
+			detail_parts.append("%s=%d" % [String(mid), count])
+	var icons_ok: bool = (
+		MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.SPRING_PAD)
+		and MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.CHARGE_SHRINE)
+		and MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.BOMB_TURRET)
+		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.SPRING_PAD)
+		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.CHARGE_SHRINE)
+		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.BOMB_TURRET)
+	)
+	_check(
+		all_maps_ok and icons_ok,
+		"special-buildings-all-6-maps-placement-sprites-and-connectivity",
+		"maps=%s icons=%s bad=%s" % [str(all_maps_ok), str(icons_ok), ",".join(detail_parts)]
+	)
+
+	# 2) SPRING_PAD: vaults actor 3 tiles OVER a crate AND catapults bomb over obstacle!
+	var sp_main: MatchController = await _open_main(&"garden_arena", true)
+	sp_main.gimmick_system.set_physics_process(true)
+	var sp_grid: Grid = sp_main.board.grid
+	var spring_cell := Vector2i(3, 3)
+	sp_grid.set_cell(Vector2i(4, 3), Grid.CellType.CRATE)
+	sp_grid.set_cell(Vector2i(5, 3), Grid.CellType.FLOOR)
+	sp_grid.set_cell(Vector2i(6, 3), Grid.CellType.FLOOR)
+	sp_main.board.sync_grid()
+	# Park bots away from landing tile
+	for bi: int in range(1, sp_main.actors.size()):
+		sp_main.actors[bi].teleport_to(Vector2i(15, 13))
+	sp_main.player.facing_direction = Vector2i.RIGHT
+	sp_main.player.invincible_remaining = 0.0
+	sp_main.player.teleport_to(spring_cell)
+	await _wait_physics(24)
+	var p_cell_after_vault: Vector2i = sp_main.player.grid_position
+	var player_vaulted: bool = p_cell_after_vault == Vector2i(6, 3) and not sp_main.player.jump_active
+	# Now drop a bomb on the spring pad facing RIGHT -> should catapult over the crate to (6, 3)!
+	sp_main.player.teleport_to(Vector2i(1, 1))
+	sp_main.player.facing_direction = Vector2i.RIGHT
+	var bomb_placed: bool = sp_main.token_system.try_place_token(spring_cell, sp_main.player, 3, 2)
+	await _wait_physics(24)
+	var catapult_tok: Token = sp_main.token_system.get_token_at(Vector2i(6, 3))
+	var bomb_catapulted: bool = (
+		bomb_placed
+		and not sp_main.token_system.has_token(spring_cell)
+		and catapult_tok != null
+		and sp_main.gimmick_system.total_spring_launches >= 2
+	)
+	_check(
+		player_vaulted and bomb_catapulted,
+		"special-building-spring-pad-actor-vaults-over-crate-and-catapults-bomb",
+		"p_cell=%s bomb_cat=%s launches=%d" % [str(p_cell_after_vault), str(bomb_catapulted), sp_main.gimmick_system.total_spring_launches]
+	)
+	await _close_main(sp_main)
+
+	# 3) CHARGE_SHRINE: +32% ult charge + speed boost + recharge cooldown + full-ult shield/magnet blessing!
+	var sh_main: MatchController = await _open_main(&"starleaf_plaza", true)
+	sh_main.gimmick_system.set_physics_process(true)
+	var shrine_cell := Vector2i(8, 2)
+	sh_main.player.ultimate_charge = 10.0
+	sh_main.player.boost_remaining = 0.0
+	sh_main.player.has_shield = false
+	sh_main.player.magnet_remaining = 0.0
+	sh_main.player.teleport_to(shrine_cell)
+	await _wait_physics(4)
+	var gained_ult: bool = (
+		sh_main.player.ultimate_charge >= 41.5
+		and sh_main.player.boost_remaining > 1.0
+		and not sh_main.board.grid.is_shrine_ready(shrine_cell)
+	)
+	# Reset shrine cooldown and step again with 100% ultimate -> Full-Ult Shield & Magnet Blessing!
+	sh_main.board.grid.set_gimmick_state_value(shrine_cell, "cooldown", 0.0)
+	sh_main.player.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	sh_main.player.has_shield = false
+	sh_main.player.magnet_remaining = 0.0
+	await _wait_physics(4)
+	var full_blessing_ok: bool = sh_main.player.has_shield and sh_main.player.magnet_remaining > 2.0 and sh_main.gimmick_system.total_shrine_activations >= 2
+	_check(
+		gained_ult and full_blessing_ok,
+		"special-building-charge-shrine-ult-boost-cooldown-and-full-blessing",
+		"ult=%.1f shield=%s mag=%.1f acts=%d" % [sh_main.player.ultimate_charge, str(sh_main.player.has_shield), sh_main.player.magnet_remaining, sh_main.gimmick_system.total_shrine_activations]
+	)
+	await _close_main(sh_main)
+
+	# 4) BOMB_TURRET: step trigger auto-aims & hits enemy down corridor + explosion blast triggers turret remotely!
+	var tu_main: MatchController = await _open_main(&"rose_corridor", true)
+	tu_main.gimmick_system.set_physics_process(true)
+	var turret_a := Vector2i(13, 3)
+	var turret_b := Vector2i(3, 11)
+	for cx: int in range(8, 13):
+		tu_main.board.grid.set_cell(Vector2i(cx, 3), Grid.CellType.FLOOR)
+	tu_main.board.grid.set_gate_state(Vector2i(10, 3), Grid.GateState.OPEN)
+	tu_main.board.sync_grid()
+	var foe: Player = tu_main.actors[1]
+	foe.invincible_remaining = 0.0
+	foe.has_shield = false
+	foe.teleport_to(Vector2i(9, 3))
+	var foe_hp_before: int = foe.health
+	tu_main.player.teleport_to(turret_a)
+	await _wait_physics(32)
+	var step_shot_hit: bool = (
+		foe.health < foe_hp_before
+		and not tu_main.board.grid.is_turret_ready(turret_a)
+		and Vector2i(tu_main.board.grid.get_gimmick_state(turret_a).get("aim_dir", Vector2i.ZERO)) == Vector2i.LEFT
+	)
+	# Remote explosion blast triggers turret_b at (3, 11)
+	tu_main.gimmick_system.on_explosion_blast([turret_b], tu_main.player)
+	var blast_triggered: bool = not tu_main.board.grid.is_turret_ready(turret_b) and tu_main.gimmick_system.total_turret_fires >= 2
+	_check(
+		step_shot_hit and blast_triggered,
+		"special-building-bomb-turret-step-blast-and-auto-aim",
+		"foe_hp=%d->%d blast=%s fires=%d" % [foe_hp_before, foe.health, str(blast_triggered), tu_main.gimmick_system.total_turret_fires]
+	)
+
+	# 5) Bot AI seeks nearby ready BOMB_TURRET & CHARGE_SHRINE + Sudden Death / Sky Drop clean teardown
+	var bot_u: Bot = tu_main.actors[2] as Bot
+	tu_main.player.teleport_to(Vector2i(1, 1))
+	tu_main.board.grid.set_gimmick_state_value(turret_a, "cooldown", 0.0)
+	bot_u.teleport_to(Vector2i(12, 3))
+	var bot_goals: Dictionary = {}
+	bot_u._append_ready_special_building_goals(bot_goals, {}, 8)
+	var bot_sees_turret: bool = bot_goals.has(turret_a)
+	tu_main.gimmick_system.invalidate_gimmick(turret_a)
+	tu_main.board.grid.clear_gimmick(turret_a)
+	var sd_cleared: bool = tu_main.board.grid.get_gimmick_type(turret_a) < 0 and tu_main.board.grid.get_gimmick_state(turret_a).is_empty()
+	tu_main.board.apply_sky_drop_open_arena()
+	var sky_cleared: bool = tu_main.board.grid.gimmicks.is_empty() and tu_main.board.grid.gimmick_states.is_empty()
+	_check(
+		bot_sees_turret and sd_cleared and sky_cleared,
+		"special-buildings-bot-ai-sudden-death-and-sky-drop-clean",
+		"bot=%s sd=%s sky=%s" % [str(bot_sees_turret), str(sd_cleared), str(sky_cleared)]
+	)
+	await _close_main(tu_main)
 
 
 func _test_live_four_maps_no_errors() -> void:

@@ -16,6 +16,9 @@ const PORTAL: Texture2D = preload("res://art/gimmicks/portal_01.png")
 const CONVEYOR: Texture2D = preload("res://art/gimmicks/conveyor_01.png")
 const BOOST_PAD: Texture2D = preload("res://art/gimmicks/boost_01.png")
 const GATE: Texture2D = preload("res://art/gimmicks/gate_open.png")
+const SPRING_PAD: Texture2D = preload("res://art/gimmicks/spring_pad_01.png")
+const CHARGE_SHRINE: Texture2D = preload("res://art/gimmicks/charge_shrine_ready.png")
+const BOMB_TURRET: Texture2D = preload("res://art/gimmicks/turret_idle.png")
 const SKY_ABYSS: Texture2D = preload("res://art/ui/sky_drop_abyss.png")
 const SKY_SLAB_A: Texture2D = preload("res://art/tiles/sky_slab_01.png")
 const SKY_SLAB_B: Texture2D = preload("res://art/tiles/sky_slab_02.png")
@@ -384,3 +387,27 @@ func _draw_gimmick(cell: Vector2i, cell_rect: Rect2) -> void:
 				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.45, Color(0.98, 0.90, 0.36, 0.28 * pulse))
 		Grid.GimmickType.GATE:
 			draw_texture_rect(GATE, cell_rect, false)
+		Grid.GimmickType.SPRING_PAD:
+			if highlighted or panoramic_mode:
+				var sp_p: float = 0.5 + 0.5 * sin(_elapsed * 5.2)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.48, Color(1.0, 0.56, 0.44, 0.24 + 0.14 * sp_p))
+			draw_texture_rect(SPRING_PAD, cell_rect.grow(cell_rect.size.x * 0.04), false)
+		Grid.GimmickType.CHARGE_SHRINE:
+			if highlighted or panoramic_mode:
+				var sh_p: float = 0.5 + 0.5 * sin(_elapsed * 4.6)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.52, Color(0.36, 0.94, 0.96, 0.24 + 0.14 * sh_p))
+				draw_arc(cell_rect.get_center(), cell_rect.size.x * (0.50 + 0.12 * sh_p), 0.0, TAU, 16, Color(1.0, 0.88, 0.36, 0.72), 1.5, true)
+			var sh_rect := Rect2(
+				cell_rect.position + Vector2(-cell_rect.size.x * 0.06, -cell_rect.size.y * 0.16),
+				cell_rect.size * Vector2(1.12, 1.18)
+			)
+			draw_texture_rect(CHARGE_SHRINE, sh_rect, false)
+		Grid.GimmickType.BOMB_TURRET:
+			var aim_dir: Vector2i = _grid.get_gimmick(cell).get("direction", Vector2i.RIGHT)
+			if highlighted or panoramic_mode:
+				var tp: float = 0.5 + 0.5 * sin(_elapsed * 5.6)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.48, Color(1.0, 0.60, 0.24, 0.22 + 0.14 * tp))
+			var centered_t := Rect2(-cell_rect.size * 0.54, cell_rect.size * 1.08)
+			draw_set_transform(cell_rect.get_center(), Vector2(aim_dir).angle(), Vector2.ONE)
+			draw_texture_rect(BOMB_TURRET, centered_t, false)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -686,3 +686,12 @@
   - 每次进入选图页默认固定选中第一张地图（`MAP_IDS[0]` 即 `花园竞技场`）并在右侧即时展示其全景，支持鼠标点击左侧卡片及键盘 `↑/↓`（或 `W/S`）快速切换，`Enter/Space` 直接开战。
 - **模式感知全景沙盘渲染（`scripts/screens/map_preview.gd`）**：
   - `MapPreview` 新增 `panoramic_mode` 与 `preview_game_mode`：在常规/节日模式下渲染完整 `17×15` 地形、两翼 `2×1` 市集摊位、中央 `3×3` 地标、动态传送门/加速板光效、四角出生点光环及圣诞飘雪/新春金灯火点缀；在 Boss 突袭模式下自动展示中央镇守的真实巨型 Boss（愤怒雪人王 / 失控算力巨兽）与 `5×5` 攻坚区；在落板求生模式下展示晴空云海浮板与四象限阵营区域。回归测试扩展至 **268 / 268 PASS**。
+- **13.25 三大全新特色交互建筑与六图全覆盖实装（2026-12-03）**：
+  - 扩充 `Grid.GimmickType`（`SPRING_PAD` / `CHARGE_SHRINE` / `BOMB_TURRET`）、`Grid.gimmick_states` 与 `MapLoader` ASCII 地图符（`J` / `E` / `T`），保持对未知符号的严格校验与 17×15 全图连通性；
+  - 新增手绘绘本风 4× 超采样生成管线 `tools/generate_special_buildings.py` 与 10 张透明素材：`art/gimmicks/{spring_pad_01..03,charge_shrine_ready,charge_shrine_cooldown,turret_idle,turret_fire}.png`（`64×64`）与 `art/ui/{ui_icon_spring,ui_icon_shrine,ui_icon_turret}.png`（`48×48`），统一暖象牙石雕、深可可描边与柔光配色；
+  - 实装三大建筑完整实机机制（`GimmickSystem` / `Player` / `Token` / `TokenSystem` / `FireballProjectile` / `Board` / `Bot`）：
+    1. **弹跳蘑菇台（`J`，应用至花园竞技场 `(3,3)/(13,11)`、阶梯花圃 `(13,3)/(3,11)`）**：角色踏上触发 `launch_spring_jump` 凌空飞跃 3 格越过木箱/墙壁/炸弹（含 `0.34s` 腾空无敌、`0.90s` 冷却防弹跳循环）；炸弹放置或滑行至台上触发 `launch_catapult_arc` 凌空越障弹射 3 格；
+    2. **灵光充能塔（`E`，应用至星叶广场 `(8,2)/(8,12)`、新春庙会 `(5,3)/(11,11)`）**：`10.0s` 充能循环配冷却进度环，就绪时赐予 `+32%` 终极技充能与 `2.5s` 加速，大招满 100% 时转为 `圣盾 + 5.0s 磁吸祝福`；
+    3. **花园烟花炮台（`T`，应用至蔷薇回廊 `(13,3)/(3,11)`、圣诞雪镇 `(5,3)/(11,11)`）**：`7.5s` 装填循环，支持角色踩踏或爆炸波远程触发（归属放弹者），自动优先瞄准 Boss 突袭本体或无硬墙阻挡的最近敌方走廊轰出高速金红烟花炮弹（`430 px/s`，可碎箱、连锁引爆并命中 Boss）；
+  - AI 与全模式联动：`Bot` 落地自动刷新路径并在常规与 Boss 突袭中主动争夺就绪的灵光充能塔与花园炮台；`SuddenDeathSystem` 落石与 `SkyDrop` 开阔浮板均洁净清理建筑状态；
+  - `MapPreview` 全景实时渲染三大新建筑，`MapSelectScreen` 将 `PanoramaFeatureRow` 独立成定高横带以容纳 4+ 特性徽章同时保持 `0.0px` 零位移；回归测试扩展至 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**。

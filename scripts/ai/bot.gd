@@ -111,6 +111,32 @@ func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
 	_boss_raid = boss_sys
 
 
+func _on_jump_landed() -> void:
+	_path.clear()
+	grid_step_active = false
+	step_target_cell = grid_position
+	_decision_remaining = 0.0
+
+
+func _append_ready_special_building_goals(goals: Dictionary, danger: Dictionary, max_dist: int = 8) -> void:
+	if _board == null or _board.grid == null or sky_drop_mode:
+		return
+	for g_val: Variant in _board.grid.gimmicks.keys():
+		var g_cell: Vector2i = Vector2i(g_val)
+		var g_type: int = _board.grid.get_gimmick_type(g_cell)
+		if g_type != Grid.GimmickType.CHARGE_SHRINE and g_type != Grid.GimmickType.BOMB_TURRET:
+			continue
+		var dist: int = absi(g_cell.x - grid_position.x) + absi(g_cell.y - grid_position.y)
+		if dist <= 0 or dist > max_dist:
+			continue
+		if not _can_enter(g_cell, danger):
+			continue
+		if g_type == Grid.GimmickType.CHARGE_SHRINE and _board.grid.is_shrine_ready(g_cell):
+			goals[g_cell] = true
+		elif g_type == Grid.GimmickType.BOMB_TURRET and _board.grid.is_turret_ready(g_cell):
+			goals[g_cell] = true
+
+
 func configure_ai(actors: Array, pickups: PickupSystem, seed_value: int) -> void:
 	_actors = actors.duplicate()
 	_pickups = pickups
@@ -301,18 +327,19 @@ func _decide_boss_raid(danger: Dictionary) -> void:
 				_path = r_path
 				return
 
-	# 5) 拾取附近实用道具与回血花蜜
+	# 5) 拾取附近实用道具与回血花蜜，顺路踩下就绪的灵光充能塔与花园炮台轰炸 Boss！
+	var pk_goals: Dictionary = {}
 	if _pickups != null:
-		var pk_goals: Dictionary = {}
 		for p_cell: Vector2i in _pickups.get_pickup_cells():
 			if _can_enter(p_cell, danger) and _pickups.can_actor_collect_cell(self, p_cell):
 				pk_goals[p_cell] = true
-		if not pk_goals.is_empty():
-			var pk_path: Array[Vector2i] = _find_path(grid_position, pk_goals, danger)
-			if not pk_path.is_empty() and pk_path.size() <= 7:
-				state = State.COLLECT
-				_path = pk_path
-				return
+	_append_ready_special_building_goals(pk_goals, danger, 7)
+	if not pk_goals.is_empty():
+		var pk_path: Array[Vector2i] = _find_path(grid_position, pk_goals, danger)
+		if not pk_path.is_empty() and pk_path.size() <= 7:
+			state = State.COLLECT
+			_path = pk_path
+			return
 
 	# 6) 若正站在 Boss 攻击位且安全，放下炸弹轰炸 Boss！
 	var boss_goals: Dictionary = {}
@@ -461,6 +488,7 @@ func _decide(danger: Dictionary) -> void:
 				# 仅追逐对自身仍有提升空间的道具，避免属性满级后站在无法消费的道具上死锁。
 				if _pickups.can_actor_collect_cell(self, cell) and _can_enter(cell, danger):
 					pickup_goals[cell] = true
+		_append_ready_special_building_goals(pickup_goals, danger, 8)
 		if not pickup_goals.is_empty():
 			var collect_path: Array[Vector2i] = _find_path(grid_position, pickup_goals, danger)
 			if not collect_path.is_empty() or pickup_goals.has(grid_position):

@@ -676,10 +676,11 @@ theme_override_fonts/font = ExtResource("3_bold")
 theme_override_font_sizes/font_size = 13
 text = "中央地标：暖阳花车 · 17×15 全景"
 
-[node name="PanoramaFeatureRow" type="HBoxContainer" parent="Margin/Layout/MainSplit/PanoramaPanel/Margin/Col/TopBar"]
+[node name="PanoramaFeatureRow" type="HBoxContainer" parent="Margin/Layout/MainSplit/PanoramaPanel/Margin/Col"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
-size_flags_vertical = 4
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 6
 

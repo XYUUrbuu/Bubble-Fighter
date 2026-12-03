@@ -32,6 +32,9 @@ const FEATURE_ICONS: Dictionary = {
 	Grid.GimmickType.GATE: preload("res://art/ui/ui_icon_gate.png"),
 	Grid.GimmickType.CONVEYOR: preload("res://art/ui/ui_icon_conveyor.png"),
 	Grid.GimmickType.BOOST_PAD: preload("res://art/ui/ui_icon_boost.png"),
+	Grid.GimmickType.SPRING_PAD: preload("res://art/ui/ui_icon_spring.png"),
+	Grid.GimmickType.CHARGE_SHRINE: preload("res://art/ui/ui_icon_shrine.png"),
+	Grid.GimmickType.BOMB_TURRET: preload("res://art/ui/ui_icon_turret.png"),
 	MapPreview.STONE_FEATURE: preload("res://art/ui/ui_icon_stone.png"),
 }
 
@@ -40,16 +43,19 @@ const FEATURE_LABELS: Dictionary = {
 	Grid.GimmickType.GATE: "定时滑门",
 	Grid.GimmickType.CONVEYOR: "传送带",
 	Grid.GimmickType.BOOST_PAD: "加速板",
+	Grid.GimmickType.SPRING_PAD: "弹跳蘑菇台",
+	Grid.GimmickType.CHARGE_SHRINE: "灵光充能塔",
+	Grid.GimmickType.BOMB_TURRET: "烟花炮台",
 	MapPreview.STONE_FEATURE: "推石块",
 }
 
 const MAP_SHORT_DESCRIPTIONS: Dictionary = {
-	&"garden_arena": "经典草坪与暖阳花车，开阔十字步道畅快对战。",
-	&"rose_corridor": "双向传送门绕后，趁定时滑门开启抢占中庭。",
-	&"terraced_nursery": "南北双线高速传送带送弹，带尾加速板撤离。",
-	&"starleaf_plaza": "推动星叶石块封路挡爆，借两翼加速板奇袭。",
-	&"newyear_fair": "点亮中庭迎春爆竹全图齐鸣，漫天红包雨充能。",
-	&"christmas_town": "16 格冰道冰壶滑弹，雪橇空投礼盒与巨型雪球。",
+	&"garden_arena": "经典草坪配弹跳蘑菇台，越障飞跃与弹射飞弹奇袭。",
+	&"rose_corridor": "传送门+定时滑门配烟花炮台，穿门炮击制霸长廊。",
+	&"terraced_nursery": "高速传送带接加速板与弹跳蘑菇台，飞檐走壁撤离。",
+	&"starleaf_plaza": "推石块封路攻防，抢占南北灵光充能塔秒充终极技。",
+	&"newyear_fair": "中庭迎春爆竹齐鸣、红包雨与灵光充能塔狂放大招。",
+	&"christmas_town": "16 格冰道滑弹配烟花炮台压制，雪橇空投与巨雪球。",
 }
 
 const MAP_TAGS: Dictionary = {

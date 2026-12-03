@@ -1866,3 +1866,24 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
   - `scenes/screens/map_select_screen.tscn` & `scripts/screens/map_select_screen.gd`：重构为左栏 6 张精简地图简介卡 + 右栏高清全景展板；默认进入选中第 1 张地图（`garden_arena` 花园竞技场）并在右侧即时展示全景；支持点击与 `↑/↓` 切换并锁定底部说明栏 `64px` 最小高度，实现 6 图切换 `0.0px` 零位移；
   - `tests/bnb_audit_and_feel_test.gd`：更新并新增默认首图全景、分栏间距、点击同步全景与全景框零位移断言，全量 **268 / 268 PASS（0 FAIL，0 ERR，0 LEAKS）**；
   - 完成 `1280×800` 实机 GPU 4 态目检（默认花园竞技场、圣诞雪镇、新春庙会、Boss 突袭雪人王全景），刷新 `docs/screenshots/03_map_select_five_maps.png` 并同步 `README.md` 与 `docs/DESIGN.md`。
+
+
+---
+[2026-12-03 11:20 +0800] 新增三大绘本风特色交互建筑（弹跳蘑菇台 / 灵光充能塔 / 花园烟花炮台）并对称应用至六大地图
+
+- 改动目标：
+  响应用户要求“除了传送门以外别的有意思的特殊建筑物也生成一些应用到部分地图上”，设计、生成素材并实装 3 类玩法鲜明的交互特殊建筑，对称布置到六大地图并同步至实战、AI、全景选图与自动化回归测试。
+
+- 完成项：
+  - 美术素材与生成脚本（`tools/generate_special_buildings.py`、`art/gimmicks/`、`art/ui/`）：
+    - 4× 超采样生成 10 张温馨绘本风透明 PNG：`spring_pad_01..03.png`、`charge_shrine_ready/cooldown.png`、`turret_idle/fire.png`（64×64）与 `ui_icon_{spring,shrine,turret}.png`（48×48），已完成双底色品控图目检并无错误导入 Godot。
+  - 核心机制、地图配置与渲染（`scripts/core/{constants,grid,map_loader,map_catalog}.gd`、`scripts/entities/{gimmick_system,board,player,token,token_system,fireball_projectile,match_controller}.gd`、`scripts/ai/bot.gd`、`data/maps/*.txt`）：
+    - 弹跳蘑菇台（`J` → 花园竞技场、阶梯花圃）：角色踏上凌空抛物飞跃 3 格越障（含 0.34s 腾空无敌与 0.90s 防循环冷却），炸弹放置/滑入亦凌空弹射越墙 3 格；
+    - 灵光充能塔（`E` → 星叶广场、新春庙会）：10s 循环附实景冷却环，就绪赐 +32% 终极技充能 + 2.5s 加速，满能改赐护盾泡泡 + 5s 全图磁吸；
+    - 花园烟花炮台（`T` → 蔷薇回廊、圣诞雪镇）：7.5s 循环，踩踏或爆炸波均可触发，自动锁定 Boss 或无墙阻挡走廊敌方轰出 430 px/s 金红烟花炮弹（碎箱/连爆/伤敌/打 Boss）；
+    - Bot 落地自动刷新寻路并主动抢占就绪充能塔与炮台；落石缩圈与落板求生均洁净清理状态。
+  - 全景预览与界面联动（`scripts/screens/{map_preview,map_select_screen,title_screen}.gd`、`scenes/screens/map_select_screen.tscn`）：
+    - 右栏地图全景实时绘制三大新建筑及朝向光晕；将 `PanoramaFeatureRow` 升级为独立定高特性徽章条，支持 4+ 特性徽章零挤压且 6 图切换保持 `0.0px` 零位移；同步更新玩法图鉴与六图文案。
+  - 自动化验证与实机 GPU 目检（`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
+    - 新增 5 组专项断言覆盖六图对称布局、弹跳越障+飞弹弹射、灵光充能+满能圣盾、炮台踩踏/爆炸触发自瞄、Bot 寻路与缩圈/落板清理，全量 **273 / 273 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 1280×800 实机 GPU 目检 6 组画面（3 张全景选图 + 3 张实机战斗触发），刷新 `docs/screenshots/03_map_select_five_maps.png` 并新增 `docs/screenshots/11_special_buildings_battle.png`。

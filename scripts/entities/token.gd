@@ -29,6 +29,12 @@ var _spark_timer: float = 0.0
 var _sparks: Array[Dictionary] = []
 var _urgent_applied: bool = false
 var _pass_through_actors: Array[Node2D] = []
+var _catapult_active: bool = false
+var _catapult_elapsed: float = 0.0
+var _catapult_duration: float = 0.26
+var _catapult_start_pos: Vector2 = Vector2.ZERO
+var _catapult_end_pos: Vector2 = Vector2.ZERO
+var _catapult_height: float = 0.0
 
 @onready var _sprite: AnimatedSprite2D = $Sprite
 
@@ -59,6 +65,25 @@ func setup(token_cell: Vector2i, owner_node: Node2D, range: int) -> void:
 	_elapsed = 0.0
 	_urgent_applied = false
 	_pass_through_actors.clear()
+	_catapult_active = false
+	_catapult_elapsed = 0.0
+	_catapult_height = 0.0
+
+
+func launch_catapult_arc(start_pos: Vector2, end_pos: Vector2, duration: float = 0.26) -> void:
+	_catapult_active = true
+	_catapult_elapsed = 0.0
+	_catapult_duration = maxf(duration, 0.08)
+	_catapult_start_pos = start_pos
+	_catapult_end_pos = end_pos
+	_catapult_height = 0.0
+	global_position = start_pos
+	z_index = 24
+	queue_redraw()
+
+
+func is_catapulting() -> bool:
+	return _catapult_active
 
 
 func upgrade_to_mega(merged_range: int, merged_by: Node2D = null) -> void:
@@ -161,7 +186,22 @@ func _process(delta: float) -> void:
 		if _sprite.sprite_frames != null and _sprite.sprite_frames.has_animation(&"urgent"):
 			_sprite.play(&"urgent")
 	# 泡泡堂式充气呼吸与临爆微颤反馈，便于余光判断引爆节奏。
-	if _elapsed >= 0.14:
+	if _catapult_active:
+		_catapult_elapsed += delta
+		var cp: float = clampf(_catapult_elapsed / maxf(_catapult_duration, 0.01), 0.0, 1.0)
+		var arc_h: float = sin(cp * PI)
+		_catapult_height = arc_h * 38.0 * (float(Constants.TILE_SIZE) / 64.0)
+		global_position = _catapult_start_pos.lerp(_catapult_end_pos, cp)
+		_sprite.position = Vector2(0.0, -_catapult_height)
+		var b_scale: float = MEGA_SPRITE_SCALE if is_mega else BASE_SPRITE_SCALE
+		_sprite.scale = Vector2(1.0 - 0.12 * arc_h, 1.0 + 0.14 * arc_h) * b_scale
+		if cp >= 1.0:
+			_catapult_active = false
+			_catapult_height = 0.0
+			global_position = _catapult_end_pos
+			_sprite.position = Vector2.ZERO
+			z_index = 2
+	elif _elapsed >= 0.14:
 		var base_scale: float = MEGA_SPRITE_SCALE if is_mega else BASE_SPRITE_SCALE
 		var pulse_freq: float = 18.0 if (urgent or is_mega) else 7.5
 		var pulse_amp: float = 0.12 if (urgent or is_mega) else 0.055

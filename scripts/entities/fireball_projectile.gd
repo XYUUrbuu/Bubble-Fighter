@@ -12,6 +12,7 @@ var _velocity: Vector2 = Vector2.ZERO
 var _elapsed: float = 0.0
 var _bursting: bool = false
 var _burst_elapsed: float = 0.0
+var _cannon_style: bool = false
 
 
 func setup(
@@ -20,7 +21,9 @@ func setup(
 	actors: Array,
 	shooter: Node2D,
 	start_global: Vector2,
-	dir_vector: Vector2
+	dir_vector: Vector2,
+	speed_override: float = -1.0,
+	cannon_style: bool = false
 ) -> void:
 	z_index = 23
 	_board = board
@@ -28,7 +31,9 @@ func setup(
 	_actors = actors
 	_shooter = shooter
 	global_position = start_global
-	_velocity = dir_vector.normalized() * Constants.FIREBALL_SPEED
+	var spd: float = speed_override if speed_override > 0.0 else Constants.FIREBALL_SPEED
+	_velocity = dir_vector.normalized() * spd
+	_cannon_style = cannon_style
 	_elapsed = 0.0
 	_bursting = false
 	_burst_elapsed = 0.0
@@ -113,6 +118,15 @@ func _draw() -> void:
 
 	var back: Vector2 = -_velocity.normalized()
 	var pulse: float = 0.90 + 0.14 * sin(_elapsed * 26.0)
+	if _cannon_style:
+		# 花园烟花炮台专属：金红彗星烟花弹（高对比易辨认）
+		draw_line(Vector2.ZERO, back * (30.0 * tile_scale), Color(0.98, 0.28, 0.20, 0.58), 16.0 * tile_scale * pulse, true)
+		draw_line(Vector2.ZERO, back * (20.0 * tile_scale), Color(1.0, 0.84, 0.28, 0.90), 9.5 * tile_scale * pulse, true)
+		draw_circle(Vector2.ZERO, 13.5 * tile_scale * pulse, Color(0.92, 0.30, 0.22, 0.96))
+		draw_circle(Vector2.ZERO, 9.6 * tile_scale * pulse, Color(1.0, 0.82, 0.26, 0.98))
+		draw_arc(Vector2.ZERO, 13.5 * tile_scale * pulse, 0.0, TAU, 18, Color(1.0, 0.96, 0.72, 0.88), 2.2 * tile_scale, true)
+		draw_circle(Vector2(-2.0, -2.0), 4.6 * tile_scale, Color(1.0, 0.99, 0.92, 1.0))
+		return
 	# 火焰尾焰
 	draw_line(Vector2.ZERO, back * (24.0 * tile_scale), Color(1.0, 0.36, 0.18, 0.55), 14.0 * tile_scale * pulse, true)
 	draw_line(Vector2.ZERO, back * (16.0 * tile_scale), Color(1.0, 0.76, 0.26, 0.85), 8.0 * tile_scale * pulse, true)

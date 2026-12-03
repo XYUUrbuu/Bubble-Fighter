@@ -88,6 +88,15 @@ const BOOST_FRAMES = [
 const GATE_OPEN: Texture2D = preload("res://art/gimmicks/gate_open.png")
 const GATE_WARNING: Texture2D = preload("res://art/gimmicks/gate_warning.png")
 const GATE_CLOSED: Texture2D = preload("res://art/gimmicks/gate_closed.png")
+const SPRING_FRAMES: Array[Texture2D] = [
+	preload("res://art/gimmicks/spring_pad_01.png"),
+	preload("res://art/gimmicks/spring_pad_02.png"),
+	preload("res://art/gimmicks/spring_pad_03.png"),
+]
+const SHRINE_READY: Texture2D = preload("res://art/gimmicks/charge_shrine_ready.png")
+const SHRINE_COOLDOWN: Texture2D = preload("res://art/gimmicks/charge_shrine_cooldown.png")
+const TURRET_IDLE: Texture2D = preload("res://art/gimmicks/turret_idle.png")
+const TURRET_FIRE: Texture2D = preload("res://art/gimmicks/turret_fire.png")
 const ANIMATION_INTERVAL: float = 0.15
 
 var map_id: StringName = &"garden_arena"
@@ -207,6 +216,7 @@ func apply_sky_drop_open_arena() -> void:
 	grid.side_buildings.clear()
 	grid.side_building_cells.clear()
 	grid.gimmicks.clear()
+	grid.gimmick_states.clear()
 	grid.gate_states.clear()
 	grid.falling_stones.clear()
 	for y: int in range(1, grid.size.y - 1):
@@ -281,10 +291,17 @@ func _randomize_obstacles() -> void:
 		var g_dir: Vector2i = g_info.get("direction", Vector2i.ZERO)
 		if g_dir != Vector2i.ZERO and _is_interior(g_cell + g_dir):
 			protected_floor[g_cell + g_dir] = true
-		if int(g_info.get("type", -1)) == Grid.GimmickType.GATE or int(g_info.get("type", -1)) == Grid.GimmickType.PORTAL:
+		var gtype_i: int = int(g_info.get("type", -1))
+		if (
+			gtype_i == Grid.GimmickType.GATE
+			or gtype_i == Grid.GimmickType.PORTAL
+			or gtype_i == Grid.GimmickType.CHARGE_SHRINE
+			or gtype_i == Grid.GimmickType.BOMB_TURRET
+		):
 			for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				if _is_interior(g_cell + dir):
-					protected_floor[g_cell + dir] = true
+				var nb: Vector2i = g_cell + dir
+				if _is_interior(nb) and grid.get_cell(nb) != Grid.CellType.HARD_WALL and grid.get_cell(nb) != Grid.CellType.STONE_BLOCK:
+					protected_floor[nb] = true
 
 	# 保护地图中央 3×3 地标占位格及其外圈 5×5 环绕广场步道，确保大型中央建筑与四周通道始终畅通美观。
 	var center_cell := Vector2i(grid.size.x / 2, grid.size.y / 2)
@@ -749,6 +766,56 @@ func _draw_gimmick(cell: Vector2i, rect: Rect2) -> void:
 			if gstate == Grid.GateState.WARNING:
 				var warn_a: float = 0.45 + 0.45 * sin(_visual_time * 16.0)
 				draw_rect(rect.grow(-2.0), Color(0.98, 0.50, 0.26, warn_a), false, 2.5)
+		Grid.GimmickType.SPRING_PAD:
+			var st: Dictionary = grid.get_gimmick_state(cell)
+			var bt: float = float(st.get("bounce_timer", 0.0))
+			var sp_tex: Texture2D = SPRING_FRAMES[0]
+			var sp_rect: Rect2 = rect.grow(1.0)
+			if bt > 0.22:
+				sp_tex = SPRING_FRAMES[2]
+				var shock: float = 1.0 - (bt - 0.22) / 0.22
+				draw_arc(center, rect.size.x * (0.34 + 0.28 * shock), 0.0, TAU, 22, Color(1.0, 0.84, 0.34, 0.86 * (1.0 - shock)), 2.6, true)
+			elif bt > 0.0:
+				sp_tex = SPRING_FRAMES[1]
+			else:
+				var sp_pulse: float = 0.5 + 0.5 * sin(_visual_time * 4.4)
+				draw_circle(center, rect.size.x * 0.42, Color(1.0, 0.62, 0.46, 0.14 + 0.08 * sp_pulse))
+			draw_texture_rect(sp_tex, sp_rect, false)
+		Grid.GimmickType.CHARGE_SHRINE:
+			var cst: Dictionary = grid.get_gimmick_state(cell)
+			var cd: float = float(cst.get("cooldown", 0.0))
+			var max_cd: float = maxf(float(cst.get("max_cooldown", Constants.CHARGE_SHRINE_RECHARGE_SECONDS)), 0.1)
+			var ready: bool = cd <= 0.0
+			var draw_r: Rect2 = Rect2(rect.position + Vector2(-2.0, -7.0), rect.size + Vector2(4.0, 8.0))
+			if ready:
+				var pulse: float = 0.5 + 0.5 * sin(_visual_time * 4.6)
+				draw_circle(center, rect.size.x * (0.44 + 0.06 * pulse), Color(0.38, 0.94, 0.96, 0.20 + 0.10 * pulse))
+				draw_arc(center, rect.size.x * 0.45, _visual_time * 1.8, _visual_time * 1.8 + PI * 1.45, 22, Color(1.0, 0.88, 0.36, 0.78), 2.0, true)
+				draw_texture_rect(SHRINE_READY, draw_r, false)
+			else:
+				var prog: float = clampf(1.0 - cd / max_cd, 0.0, 1.0)
+				draw_texture_rect(SHRINE_COOLDOWN, draw_r, false, Color(0.92, 0.94, 1.0, 0.92))
+				draw_arc(center, rect.size.x * 0.44, -PI * 0.5, -PI * 0.5 + TAU * prog, 24, Color(0.46, 0.86, 0.96, 0.84), 2.4, true)
+		Grid.GimmickType.BOMB_TURRET:
+			var tst: Dictionary = grid.get_gimmick_state(cell)
+			var tcd: float = float(tst.get("cooldown", 0.0))
+			var tmax: float = maxf(float(tst.get("max_cooldown", Constants.TURRET_COOLDOWN_SECONDS)), 0.1)
+			var flash: float = float(tst.get("fire_flash", 0.0))
+			var aim_dir: Vector2i = tst.get("aim_dir", grid.get_gimmick(cell).get("direction", Vector2i.RIGHT))
+			var ready_t: bool = tcd <= 0.0
+			if ready_t:
+				var tp: float = 0.5 + 0.5 * sin(_visual_time * 5.0)
+				draw_circle(center, rect.size.x * 0.44, Color(1.0, 0.64, 0.26, 0.16 + 0.10 * tp))
+				draw_arc(center, rect.size.x * 0.46, 0.0, TAU, 22, Color(0.98, 0.46, 0.26, 0.52 + 0.26 * tp), 1.8, true)
+			var t_tex: Texture2D = TURRET_FIRE if flash > 0.0 else TURRET_IDLE
+			var t_tint: Color = Color.WHITE if (ready_t or flash > 0.0) else Color(0.82, 0.82, 0.86, 0.92)
+			var local_r := Rect2(-rect.size * 0.52, rect.size * 1.04)
+			draw_set_transform(center, Vector2(aim_dir).angle(), Vector2.ONE)
+			draw_texture_rect(t_tex, local_r, false, t_tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if not ready_t and flash <= 0.0:
+				var tprog: float = clampf(1.0 - tcd / tmax, 0.0, 1.0)
+				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * tprog, 24, Color(1.0, 0.66, 0.28, 0.86), 2.4, true)
 
 
 func _draw_cozy_floor_accent(cell: Vector2i, rect: Rect2, theme_id: StringName) -> void:

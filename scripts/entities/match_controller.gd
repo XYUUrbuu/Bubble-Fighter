@@ -88,6 +88,7 @@ func _ready() -> void:
 		actor.setup(board, token_system)
 	token_system.set_actors(actors)
 	gimmick_system.setup(board, token_system, actors)
+	token_system.set_gimmick_system(gimmick_system)
 	pickup_system.setup(board, player, actors, token_system)
 	token_system.set_pickup_system(pickup_system)
 	sudden_death_system = SuddenDeathSystem.new()
@@ -152,6 +153,7 @@ func _ready() -> void:
 		boss_raid_system.boss_phase_changed.connect(_on_boss_phase_changed)
 		boss_raid_system.boss_damaged.connect(_on_boss_damaged)
 		token_system.set_boss_raid_system(boss_raid_system)
+		gimmick_system.set_boss_raid_system(boss_raid_system)
 	elif gold_rush_mode:
 		_remaining_time = Constants.GOLD_RUSH_DURATION_SECONDS
 		time_limit_enabled = true

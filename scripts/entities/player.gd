@@ -846,6 +846,32 @@ func get_sky_jump_preview_direction() -> Vector2i:
 	return facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
 
 
+func launch_spring_jump(target_cell: Vector2i, dir: Vector2i, duration: float = Constants.SPRING_PAD_JUMP_DURATION_SECONDS) -> bool:
+	if not alive or not controls_enabled or jump_active or _board == null or _board.grid == null:
+		return false
+	if not _board.grid.is_walkable(target_cell):
+		return false
+	if dir != Vector2i.ZERO:
+		facing_direction = dir
+	jump_active = true
+	jump_elapsed = 0.0
+	jump_duration = maxf(duration, 0.10)
+	jump_start_pos = global_position
+	jump_end_pos = _board.grid_to_global(target_cell)
+	jump_target_cell = target_cell
+	grid_step_active = false
+	step_target_cell = target_cell
+	_step_start_cell = target_cell
+	dash_remaining = 0.0
+	velocity = Vector2.ZERO
+	invincible_remaining = maxf(invincible_remaining, Constants.SPRING_PAD_AIR_INVINCIBILITY_SECONDS)
+	_dash_ghost_timer = 0.0
+	_spawn_dash_ghost()
+	_spawn_footstep_dust()
+	trigger_action_pop(1.0)
+	return true
+
+
 func try_sky_jump(preferred_dir: Vector2i = Vector2i.ZERO) -> bool:
 	if not alive or not controls_enabled or freeze_remaining > 0.0:
 		return false
@@ -891,10 +917,17 @@ func _update_sky_jump(delta: float) -> void:
 		jump_active = false
 		global_position = jump_end_pos
 		grid_position = jump_target_cell
+		_prev_visual_pos = global_position
+		_sync_depth_order()
 		trigger_action_pop(0.95)
 		_spawn_footstep_dust()
+		_on_jump_landed()
 		if _sky_drop_ref != null:
 			_sky_drop_ref.on_actor_jump_landed(self, jump_target_cell)
+
+
+func _on_jump_landed() -> void:
+	pass
 
 
 func set_sky_drop_mode(enabled: bool) -> void:

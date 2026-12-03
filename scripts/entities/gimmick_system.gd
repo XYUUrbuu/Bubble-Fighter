@@ -1,11 +1,24 @@
 class_name GimmickSystem
 extends Node2D
 
+const CARDINAL_DIRS: Array[Vector2i] = [
+	Vector2i.RIGHT,
+	Vector2i.LEFT,
+	Vector2i.DOWN,
+	Vector2i.UP,
+]
+
+var total_spring_launches: int = 0
+var total_shrine_activations: int = 0
+var total_turret_fires: int = 0
+
 var _board: Board = null
 var _tokens: TokenSystem = null
 var _actors: Array = []
+var _boss_raid: BossRaidSystem = null
 var _portal_pairs: Dictionary = {}
 var _portal_cooldowns: Dictionary = {}
+var _spring_cooldowns: Dictionary = {}
 var _gate_remaining: Dictionary = {}
 var _gimmick_contacts: Dictionary = {}
 
@@ -14,15 +27,24 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
+func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
+	_boss_raid = boss_sys
+
+
 func setup(board: Board, tokens: TokenSystem, actors: Array) -> void:
 	set_physics_process(false)
 	_board = board
 	_tokens = tokens
 	_actors = actors
+	_boss_raid = null
 	_portal_pairs.clear()
 	_portal_cooldowns.clear()
+	_spring_cooldowns.clear()
 	_gate_remaining.clear()
 	_gimmick_contacts.clear()
+	total_spring_launches = 0
+	total_shrine_activations = 0
+	total_turret_fires = 0
 	if _board == null or _board.grid == null or _tokens == null:
 		return
 
@@ -34,11 +56,16 @@ func _physics_process(delta: float) -> void:
 	if _board == null or _board.grid == null or _tokens == null:
 		return
 
-	_update_portal_cooldowns(delta)
+	_update_cooldowns(_portal_cooldowns, delta)
+	_update_cooldowns(_spring_cooldowns, delta)
 	_update_gates(delta)
+	_update_special_building_timers(delta)
+
 	var current_contacts: Dictionary = {}
 	for actor in _actors:
 		if not is_instance_valid(actor) or not actor.alive:
+			continue
+		if actor is Player and ((actor as Player).jump_active or (actor as Player).is_ghost):
 			continue
 		var cell: Vector2i = actor.grid_position
 		var phys_cell: Vector2i = _board.global_to_grid(actor.global_position)
@@ -49,14 +76,35 @@ func _physics_process(delta: float) -> void:
 			actor.apply_speed_boost(Constants.BOOST_PAD_DURATION_SECONDS)
 		var contact_cell: Vector2i = phys_cell if _board.grid.get_gimmick_type(phys_cell) >= 0 else cell
 		_track_gimmick_contact(actor, contact_cell, current_contacts)
+		if actor is Player:
+			var p: Player = actor as Player
+			if _try_charge_shrine(p, contact_cell):
+				continue
+			if _try_fire_turret_from_actor(p, contact_cell):
+				continue
+			if _try_spring_actor(p, contact_cell):
+				continue
 		_move_entity(actor, contact_cell, delta)
 
-	for token in _tokens.get_active_tokens():
+	for token in _tokens.get_active_tokens().duplicate():
 		if not is_instance_valid(token) or token.exploded:
 			continue
+		if token.is_catapulting():
+			continue
 		_track_gimmick_contact(token, token.cell, current_contacts)
+		if _try_spring_token(token, token.cell):
+			continue
 		_move_entity(token, token.cell, delta)
 	_gimmick_contacts = current_contacts
+
+
+func on_explosion_blast(blast_cells: Array[Vector2i], attacker: Node2D) -> void:
+	if _board == null or _board.grid == null or _tokens == null:
+		return
+	for cell: Vector2i in blast_cells:
+		if _board.grid.get_gimmick_type(cell) == Grid.GimmickType.BOMB_TURRET and _board.grid.is_turret_ready(cell):
+			var aim_dir: Vector2i = _choose_turret_aim_direction(cell, attacker)
+			_fire_turret(cell, attacker, aim_dir)
 
 
 func _configure_gimmicks() -> void:
@@ -69,6 +117,17 @@ func _configure_gimmicks() -> void:
 			Grid.GimmickType.GATE:
 				_board.grid.set_gate_state(cell, Grid.GateState.OPEN)
 				_gate_remaining[cell] = Constants.GATE_OPEN_SECONDS
+			Grid.GimmickType.SPRING_PAD:
+				_board.grid.set_gimmick_state_value(cell, "bounce_timer", 0.0)
+			Grid.GimmickType.CHARGE_SHRINE:
+				_board.grid.set_gimmick_state_value(cell, "cooldown", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.CHARGE_SHRINE_RECHARGE_SECONDS)
+			Grid.GimmickType.BOMB_TURRET:
+				var g_dir: Vector2i = _board.grid.get_gimmick(cell).get("direction", Vector2i.RIGHT)
+				_board.grid.set_gimmick_state_value(cell, "cooldown", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.TURRET_COOLDOWN_SECONDS)
+				_board.grid.set_gimmick_state_value(cell, "fire_flash", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "aim_dir", g_dir)
 
 	if portal_cells.size() == 2:
 		_portal_pairs[portal_cells[0]] = portal_cells[1]
@@ -90,9 +149,320 @@ func invalidate_gimmick(cell: Vector2i) -> void:
 			_board.sync_grid()
 
 
-func _update_portal_cooldowns(delta: float) -> void:
-	for entity_id in _portal_cooldowns:
-		_portal_cooldowns[entity_id] = maxf(float(_portal_cooldowns[entity_id]) - delta, 0.0)
+func _update_cooldowns(cooldowns: Dictionary, delta: float) -> void:
+	for entity_id in cooldowns:
+		cooldowns[entity_id] = maxf(float(cooldowns[entity_id]) - delta, 0.0)
+
+
+func _update_special_building_timers(delta: float) -> void:
+	for cell_val: Variant in _board.grid.gimmicks.keys():
+		var cell: Vector2i = Vector2i(cell_val)
+		var gtype: int = _board.grid.get_gimmick_type(cell)
+		var state: Dictionary = _board.grid.get_gimmick_state(cell)
+		if state.is_empty():
+			continue
+		match gtype:
+			Grid.GimmickType.SPRING_PAD:
+				var bt: float = float(state.get("bounce_timer", 0.0))
+				if bt > 0.0:
+					state["bounce_timer"] = maxf(bt - delta, 0.0)
+			Grid.GimmickType.CHARGE_SHRINE:
+				var cd: float = float(state.get("cooldown", 0.0))
+				if cd > 0.0:
+					state["cooldown"] = maxf(cd - delta, 0.0)
+			Grid.GimmickType.BOMB_TURRET:
+				var tcd: float = float(state.get("cooldown", 0.0))
+				if tcd > 0.0:
+					state["cooldown"] = maxf(tcd - delta, 0.0)
+				var ff: float = float(state.get("fire_flash", 0.0))
+				if ff > 0.0:
+					state["fire_flash"] = maxf(ff - delta, 0.0)
+
+
+func _try_spring_actor(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.SPRING_PAD:
+		return false
+	if actor.sky_drop_mode or not actor.controls_enabled:
+		return false
+	var entity_id: int = actor.get_instance_id()
+	if float(_spring_cooldowns.get(entity_id, 0.0)) > 0.0:
+		return false
+
+	var pref_dir: Vector2i = actor.facing_direction
+	if actor.velocity.length() > 8.0:
+		if absf(actor.velocity.x) >= absf(actor.velocity.y):
+			pref_dir = Vector2i.RIGHT if actor.velocity.x > 0.0 else Vector2i.LEFT
+		else:
+			pref_dir = Vector2i.DOWN if actor.velocity.y > 0.0 else Vector2i.UP
+	if not CARDINAL_DIRS.has(pref_dir):
+		pref_dir = _inward_direction(cell)
+
+	var landing: Dictionary = _find_spring_landing(cell, pref_dir, actor)
+	if landing.is_empty():
+		return false
+	var target_cell: Vector2i = landing["cell"] as Vector2i
+	var chosen_dir: Vector2i = landing["dir"] as Vector2i
+	if not actor.launch_spring_jump(target_cell, chosen_dir, Constants.SPRING_PAD_JUMP_DURATION_SECONDS):
+		return false
+
+	_spring_cooldowns[entity_id] = Constants.SPRING_PAD_COOLDOWN_SECONDS
+	_board.grid.set_gimmick_state_value(cell, "bounce_timer", 0.44)
+	total_spring_launches += 1
+	Audio.play_sfx(&"boost")
+	Events.floating_text_requested.emit(
+		actor.global_position + Vector2(0.0, -26.0),
+		"弹跳飞跃!",
+		Color(1.0, 0.56, 0.42)
+	)
+	return true
+
+
+func _try_spring_token(token: Token, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.SPRING_PAD:
+		return false
+	var token_id: int = token.get_instance_id()
+	if float(_spring_cooldowns.get(token_id, 0.0)) > 0.0:
+		return false
+
+	var pref_dir: Vector2i = Vector2i.ZERO
+	if token.is_sliding():
+		pref_dir = token.slide_direction
+	elif token.is_wind_drifting():
+		pref_dir = token.wind_direction
+	elif is_instance_valid(token.placed_by) and token.placed_by is Player:
+		pref_dir = (token.placed_by as Player).facing_direction
+	if not CARDINAL_DIRS.has(pref_dir):
+		pref_dir = _inward_direction(cell)
+
+	var landing: Dictionary = _find_spring_landing(cell, pref_dir, token)
+	if landing.is_empty():
+		return false
+	var target_cell: Vector2i = landing["cell"] as Vector2i
+	var start_pos: Vector2 = _board.grid_to_global(cell)
+	var end_pos: Vector2 = _board.grid_to_global(target_cell)
+
+	token.stop_slide(_board)
+	token.stop_wind_drift(_board)
+	if not _tokens.sync_token_cell(token, target_cell):
+		return false
+	token.launch_catapult_arc(start_pos, end_pos, 0.26)
+	_spring_cooldowns[token_id] = Constants.SPRING_PAD_COOLDOWN_SECONDS
+	_board.grid.set_gimmick_state_value(cell, "bounce_timer", 0.44)
+	total_spring_launches += 1
+	Audio.play_sfx(&"push")
+	Events.floating_text_requested.emit(
+		start_pos + Vector2(0.0, -22.0),
+		"飞弹弹射!",
+		Color(1.0, 0.80, 0.34)
+	)
+	return true
+
+
+func _find_spring_landing(origin: Vector2i, preferred_dir: Vector2i, entity: Node2D) -> Dictionary:
+	var dir_order: Array[Vector2i] = []
+	if CARDINAL_DIRS.has(preferred_dir):
+		dir_order.append(preferred_dir)
+	var inward: Vector2i = _inward_direction(origin)
+	if not dir_order.has(inward):
+		dir_order.append(inward)
+	for d: Vector2i in CARDINAL_DIRS:
+		if not dir_order.has(d):
+			dir_order.append(d)
+
+	for dir: Vector2i in dir_order:
+		for dist: int in range(Constants.SPRING_PAD_JUMP_CELLS, 0, -1):
+			var cand: Vector2i = origin + dir * dist
+			if not _is_interior(cand):
+				continue
+			if _boss_raid != null and _boss_raid.is_boss_cell(cand):
+				continue
+			if _can_entity_enter(cand, entity):
+				return {"cell": cand, "dir": dir}
+	return {}
+
+
+func _try_charge_shrine(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.CHARGE_SHRINE:
+		return false
+	if actor.sky_drop_mode or not _board.grid.is_shrine_ready(cell):
+		return false
+
+	_board.grid.set_gimmick_state_value(cell, "cooldown", Constants.CHARGE_SHRINE_RECHARGE_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.CHARGE_SHRINE_RECHARGE_SECONDS)
+	total_shrine_activations += 1
+
+	actor.apply_speed_boost(Constants.CHARGE_SHRINE_BOOST_SECONDS)
+	actor.trigger_action_pop(0.95)
+	if actor.ultimate_charge < Constants.ULTIMATE_MAX_CHARGE - 0.1:
+		actor.add_ultimate_charge(Constants.CHARGE_SHRINE_ULT_BONUS)
+		Events.floating_text_requested.emit(
+			actor.global_position + Vector2(0.0, -28.0),
+			"✦ 灵光充能 +%d%%!" % roundi(Constants.CHARGE_SHRINE_ULT_BONUS),
+			Color(0.36, 0.94, 0.96)
+		)
+	else:
+		actor.magnet_remaining = maxf(actor.magnet_remaining, Constants.CHARGE_SHRINE_MAGNET_SECONDS)
+		if not actor.has_shield:
+			actor.has_shield = true
+			actor._sync_shield_visual()
+		Events.floating_text_requested.emit(
+			actor.global_position + Vector2(0.0, -28.0),
+			"✦ 满能圣盾祝福!",
+			Color(1.0, 0.88, 0.34)
+		)
+	Audio.play_sfx(&"pickup")
+	Audio.play_sfx(&"ui_confirm")
+	return true
+
+
+func _try_fire_turret_from_actor(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.BOMB_TURRET:
+		return false
+	if actor.sky_drop_mode or not _board.grid.is_turret_ready(cell):
+		return false
+	var aim_dir: Vector2i = _choose_turret_aim_direction(cell, actor)
+	_fire_turret(cell, actor, aim_dir)
+	actor.trigger_action_pop(0.85)
+	return true
+
+
+func _choose_turret_aim_direction(cell: Vector2i, activator: Node2D) -> Vector2i:
+	# 1) Boss 突袭模式下，自动优先锁定 Boss 本体方向！
+	if _boss_raid != null and _boss_raid.is_active():
+		for dir: Vector2i in CARDINAL_DIRS:
+			var cursor: Vector2i = cell + dir
+			for _step: int in range(1, 14):
+				if not _board.grid.is_inside(cursor):
+					break
+				if _boss_raid.is_boss_cell(cursor):
+					return dir
+				var ct: int = _board.grid.get_cell(cursor)
+				if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cursor):
+					break
+				cursor += dir
+		var boss_center := Vector2i(_board.grid.size.x / 2, _board.grid.size.y / 2)
+		var bdiff: Vector2i = boss_center - cell
+		var cand_boss: Array[Vector2i] = []
+		if absi(bdiff.x) >= absi(bdiff.y):
+			if bdiff.x != 0:
+				cand_boss.append(Vector2i(signi(bdiff.x), 0))
+			if bdiff.y != 0:
+				cand_boss.append(Vector2i(0, signi(bdiff.y)))
+		else:
+			if bdiff.y != 0:
+				cand_boss.append(Vector2i(0, signi(bdiff.y)))
+			if bdiff.x != 0:
+				cand_boss.append(Vector2i(signi(bdiff.x), 0))
+		for bd: Vector2i in cand_boss:
+			if _is_turret_lane_open(cell + bd):
+				return bd
+
+	# 2) 扫描四个正交走廊，优先锁定无硬墙阻挡且最近的敌方目标！
+	var best_line_dir: Vector2i = Vector2i.ZERO
+	var best_line_dist: int = 999
+	for dir: Vector2i in CARDINAL_DIRS:
+		var cursor: Vector2i = cell + dir
+		for step: int in range(1, 15):
+			if not _board.grid.is_inside(cursor):
+				break
+			var ct: int = _board.grid.get_cell(cursor)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(cursor):
+				break
+			for actor_val: Variant in _actors:
+				var opp: Player = actor_val as Player
+				if not _is_valid_turret_target(opp, activator):
+					continue
+				if opp.grid_position == cursor and step < best_line_dist:
+					best_line_dist = step
+					best_line_dir = dir
+			if ct == Grid.CellType.CRATE:
+				break
+			cursor += dir
+	if best_line_dir != Vector2i.ZERO:
+		return best_line_dir
+
+	# 3) 次选：朝向最近存活敌人的主轴方向（前提是炮口正前方无硬墙阻挡）
+	var nearest_enemy: Player = null
+	var nearest_dist: int = 999
+	for actor_val: Variant in _actors:
+		var opp: Player = actor_val as Player
+		if not _is_valid_turret_target(opp, activator):
+			continue
+		var d: int = absi(opp.grid_position.x - cell.x) + absi(opp.grid_position.y - cell.y)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest_enemy = opp
+	if nearest_enemy != null:
+		var diff: Vector2i = nearest_enemy.grid_position - cell
+		var candidates: Array[Vector2i] = []
+		if absi(diff.x) >= absi(diff.y):
+			if diff.x != 0:
+				candidates.append(Vector2i(signi(diff.x), 0))
+			if diff.y != 0:
+				candidates.append(Vector2i(0, signi(diff.y)))
+		else:
+			if diff.y != 0:
+				candidates.append(Vector2i(0, signi(diff.y)))
+			if diff.x != 0:
+				candidates.append(Vector2i(signi(diff.x), 0))
+		for cd: Vector2i in candidates:
+			if _is_turret_lane_open(cell + cd):
+				return cd
+
+	# 4) 兜底：使用触发者朝向或默认朝向棋盘内侧
+	if activator is Player:
+		var fd: Vector2i = (activator as Player).facing_direction
+		if CARDINAL_DIRS.has(fd) and _is_turret_lane_open(cell + fd):
+			return fd
+	var def_dir: Vector2i = _board.grid.get_gimmick(cell).get("direction", _inward_direction(cell))
+	if CARDINAL_DIRS.has(def_dir) and _is_turret_lane_open(cell + def_dir):
+		return def_dir
+	for d: Vector2i in CARDINAL_DIRS:
+		if _is_turret_lane_open(cell + d):
+			return d
+	return Vector2i.RIGHT
+
+
+func _is_valid_turret_target(opp: Player, activator: Node2D) -> bool:
+	if opp == null or not is_instance_valid(opp) or not opp.alive or opp == activator:
+		return false
+	if opp.co_op_ally_team and activator is Player and (activator as Player).co_op_ally_team:
+		return false
+	return true
+
+
+func _is_turret_lane_open(next_cell: Vector2i) -> bool:
+	if not _board.grid.is_inside(next_cell):
+		return false
+	var ct: int = _board.grid.get_cell(next_cell)
+	return ct != Grid.CellType.HARD_WALL and ct != Grid.CellType.STONE_BLOCK and not _board.grid.is_gate_closed(next_cell)
+
+
+func _fire_turret(cell: Vector2i, activator: Node2D, aim_dir: Vector2i) -> void:
+	_board.grid.set_gimmick_state_value(cell, "aim_dir", aim_dir)
+	_board.grid.set_gimmick_state_value(cell, "cooldown", Constants.TURRET_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.TURRET_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "fire_flash", Constants.TURRET_FIRE_FLASH_SECONDS)
+	total_turret_fires += 1
+	var world_pos: Vector2 = _board.grid_to_global(cell)
+	_tokens.fire_turret_cannonball(activator, world_pos, aim_dir)
+	Events.floating_text_requested.emit(
+		world_pos + Vector2(0.0, -26.0),
+		"💥 炮台开火!",
+		Color(1.0, 0.56, 0.24)
+	)
+
+
+func _inward_direction(cell: Vector2i) -> Vector2i:
+	var center := Vector2i(_board.grid.size.x / 2, _board.grid.size.y / 2)
+	var diff: Vector2i = center - cell
+	if absi(diff.x) >= absi(diff.y):
+		return Vector2i.RIGHT if diff.x >= 0 else Vector2i.LEFT
+	return Vector2i.DOWN if diff.y >= 0 else Vector2i.UP
+
+
+func _is_interior(cell: Vector2i) -> bool:
+	return cell.x >= 1 and cell.x < _board.grid.size.x - 1 and cell.y >= 1 and cell.y < _board.grid.size.y - 1
 
 
 func _update_gates(delta: float) -> void:

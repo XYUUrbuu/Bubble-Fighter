@@ -23,6 +23,7 @@ var _board: Board = null
 var _actors: Array = []
 var _pickups: PickupSystem = null
 var _boss_raid: BossRaidSystem = null
+var _gimmicks: GimmickSystem = null
 var _extra_danger_provider: Callable = Callable()
 var _tokens: Array[Token] = []
 var _token_cells: Dictionary = {}
@@ -79,6 +80,31 @@ func set_extra_danger_provider(provider: Callable) -> void:
 
 func set_boss_raid_system(boss_sys: BossRaidSystem) -> void:
 	_boss_raid = boss_sys
+
+
+func set_gimmick_system(gimmicks: GimmickSystem) -> void:
+	_gimmicks = gimmicks
+
+
+func fire_turret_cannonball(shooter: Node2D, from_global: Vector2, direction: Vector2i) -> bool:
+	if _board == null or _board.grid == null or not DIRECTIONS.has(direction):
+		return false
+	var dir_vec: Vector2 = Vector2(direction).normalized()
+	var spawn_pos: Vector2 = from_global + dir_vec * (float(Constants.TILE_SIZE) * 0.40)
+	var cannonball := FireballProjectile.new()
+	add_child(cannonball)
+	cannonball.setup(
+		_board,
+		self,
+		_actors,
+		shooter,
+		spawn_pos,
+		dir_vec,
+		Constants.TURRET_PROJECTILE_SPEED,
+		true
+	)
+	Audio.play_sfx(&"fireball")
+	return true
 
 
 func has_boss_at(cell: Vector2i) -> bool:
@@ -923,6 +949,8 @@ func _detonate_token(token: Token) -> void:
 		var actor: Player = actor_value as Player
 		if actor != null and is_instance_valid(actor) and actor.alive and blast_cells.has(actor.grid_position):
 			actor.set_pending_attacker(token.placed_by, token.is_ghost_bomb)
+	if _gimmicks != null:
+		_gimmicks.on_explosion_blast(blast_cells, token.placed_by)
 	Events.explosion_resolved.emit(blast_cells)
 	token.queue_free()
 
