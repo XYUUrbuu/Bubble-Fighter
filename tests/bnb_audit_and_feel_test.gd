@@ -407,12 +407,14 @@ func _test_character_select_terminology() -> void:
 
 
 func _test_map_select_spacing_and_zero_shift() -> void:
+	# 即使上次游玩了其他地图，每次打开选图页默认选中第一张地图并在右侧展示全景
+	Session.set_selected_map(&"christmas_town")
 	var screen: MapSelectScreen = MAP_SELECT_SCENE.instantiate() as MapSelectScreen
 	get_tree().root.add_child(screen)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	var ids: Array[StringName] = [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair"]
+	var ids: Array[StringName] = MapSelectScreen.MAP_IDS
 	var cards: Array[Control] = []
 	var baseline_rects: Dictionary = {}
 	for id: StringName in ids:
@@ -426,16 +428,49 @@ func _test_map_select_spacing_and_zero_shift() -> void:
 			"title": title.get_global_rect(),
 		}
 
-	var h_gap: float = cards[1].get_global_rect().position.x - cards[0].get_global_rect().end.x
-	var v_gap: float = cards[2].get_global_rect().position.y - cards[0].get_global_rect().end.y
-	_check(h_gap >= 36.0 and v_gap >= 28.0, "map-select-cards-well-separated",
-		"h_gap=%.1f v_gap=%.1f" % [h_gap, v_gap])
+	var panorama_panel: Control = screen.get_node("%PanoramaPanel") as Control
+	var panorama_holder: Control = screen.get_node("%PanoramaPreviewHolder") as Control
+	var panorama_preview: MapPreview = screen.get_node("%PanoramaPreview") as MapPreview
+	var panorama_title: Label = screen.get_node("%PanoramaTitle") as Label
+	var base_holder_rect: Rect2 = panorama_holder.get_global_rect()
+	var default_first_ok: bool = (
+		screen._selected_id == MapSelectScreen.MAP_IDS[0]
+		and panorama_preview != null
+		and panorama_preview.panoramic_mode
+		and panorama_preview.map_id == MapSelectScreen.MAP_IDS[0]
+		and panorama_title != null
+		and panorama_title.text == "花园竞技场"
+	)
+	_check(
+		default_first_ok,
+		"map-select-defaults-to-first-map-panorama",
+		"sel=%s preview=%s title=%s" % [String(screen._selected_id), String(panorama_preview.map_id) if panorama_preview != null else "null", panorama_title.text if panorama_title != null else ""]
+	)
+
+	var min_v_gap: float = 999.0
+	for i: int in range(cards.size() - 1):
+		var g: float = cards[i + 1].get_global_rect().position.y - cards[i].get_global_rect().end.y
+		min_v_gap = minf(min_v_gap, g)
+	var split_gap: float = panorama_panel.get_global_rect().position.x - cards[0].get_global_rect().end.x
+	var panorama_wide: bool = panorama_panel.get_global_rect().size.x >= 450.0 and panorama_preview.get_global_rect().size.y >= 300.0
+	_check(
+		min_v_gap >= 8.0 and split_gap >= 20.0 and panorama_wide,
+		"map-select-cards-well-separated",
+		"min_v_gap=%.1f split_gap=%.1f pano=%s" % [min_v_gap, split_gap, str(panorama_preview.get_global_rect().size)]
+	)
 
 	var max_shift: float = 0.0
+	var panorama_sync_ok: bool = true
 	for target_id: StringName in ids:
 		screen._select_map(target_id)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		var expected_name: String = String(MapCatalog.get_map_info(target_id).get("display_name", ""))
+		if panorama_preview.map_id != target_id or panorama_title.text != expected_name:
+			panorama_sync_ok = false
+		var cur_holder_rect: Rect2 = panorama_holder.get_global_rect()
+		max_shift = maxf(max_shift, cur_holder_rect.position.distance_to(base_holder_rect.position))
+		max_shift = maxf(max_shift, cur_holder_rect.size.distance_to(base_holder_rect.size))
 		for id: StringName in ids:
 			var card: Control = screen.get_node("%MapCard_" + String(id)) as Control
 			var desc: Control = card.get_node("Margin/Body/Column/Description") as Control
@@ -450,7 +485,9 @@ func _test_map_select_spacing_and_zero_shift() -> void:
 				var orig: Rect2 = pair[1]
 				max_shift = maxf(max_shift, cur.position.distance_to(orig.position))
 				max_shift = maxf(max_shift, cur.size.distance_to(orig.size))
+	_check(panorama_sync_ok, "map-select-panorama-updates-on-click")
 	_check(max_shift <= 0.1, "map-select-zero-layout-shift-on-change", "max_shift=%.3f" % max_shift)
+	Session.set_selected_map(Session.DEFAULT_MAP_ID)
 	screen.queue_free()
 	await get_tree().process_frame
 

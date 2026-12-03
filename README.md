@@ -10,9 +10,9 @@
 
 ## 游戏画面一览
 
-| 五大对战模式与 1P / 2P 同屏切换 | 六大主题机关地图与机器人数量自定义 |
+| 五大对战模式与 1P / 2P 同屏切换 | 地图选择页（左栏 6 图简介 + 右栏高清地图全景与自定义 AI） |
 | :---: | :---: |
-| ![模式选择界面](docs/screenshots/02_mode_select.png) | ![六大地图与机器人数量选择界面](docs/screenshots/03_map_select_five_maps.png) |
+| ![模式选择界面](docs/screenshots/02_mode_select.png) | ![六大地图左右分栏全景展示界面](docs/screenshots/03_map_select_five_maps.png) |
 
 | 新春庙会 · 爆竹台与红包雨实战 | 圣诞雪镇 · 冰面滑弹、雪橇空投与巨型滚雪球 |
 | :---: | :---: |
@@ -121,7 +121,7 @@
 ## 运行与测试
 
 1. 使用 **Godot 4.7.2** 打开项目根目录 [project.godot](project.godot)，按 `F5` 运行主场景 [title_screen.tscn](scenes/screens/title_screen.tscn)。
-2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **266 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、五位角色防冷板凳轮换阵容（含「豆包」63 帧手绘精修全资产、双弹 1.7s 速爆与连爆 +8% 回能被动、三叉暖金增幅大招与 Boss 贴边 150 连爆增伤、选人暖金星芒特效）、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色解耦与五角色目标/技能上下文及火山方舟预设、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
+2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **268 项自动化断言**，全面覆盖移动手感、机关、道具武器、五大模式、五位角色防冷板凳轮换阵容（含「豆包」63 帧手绘精修全资产、双弹 1.7s 速爆与连爆 +8% 回能被动、三叉暖金增幅大招与 Boss 贴边 150 连爆增伤、选人暖金星芒特效）、选图页左列表+右全景默认首图与零位移布局、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色解耦与五角色目标/技能上下文及火山方舟预设、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
 3. 导出 Windows 可执行包（需安装 Godot 4.7.2 Export Templates）：
    ```bash
    GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64.exe tools/export_windows.sh

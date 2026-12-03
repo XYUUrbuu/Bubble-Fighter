@@ -35,6 +35,32 @@ const FEATURE_ICONS: Dictionary = {
 	MapPreview.STONE_FEATURE: preload("res://art/ui/ui_icon_stone.png"),
 }
 
+const FEATURE_LABELS: Dictionary = {
+	Grid.GimmickType.PORTAL: "传送门",
+	Grid.GimmickType.GATE: "定时滑门",
+	Grid.GimmickType.CONVEYOR: "传送带",
+	Grid.GimmickType.BOOST_PAD: "加速板",
+	MapPreview.STONE_FEATURE: "推石块",
+}
+
+const MAP_SHORT_DESCRIPTIONS: Dictionary = {
+	&"garden_arena": "经典草坪与暖阳花车，开阔十字步道畅快对战。",
+	&"rose_corridor": "双向传送门绕后，趁定时滑门开启抢占中庭。",
+	&"terraced_nursery": "南北双线高速传送带送弹，带尾加速板撤离。",
+	&"starleaf_plaza": "推动星叶石块封路挡爆，借两翼加速板奇袭。",
+	&"newyear_fair": "点亮中庭迎春爆竹全图齐鸣，漫天红包雨充能。",
+	&"christmas_town": "16 格冰道冰壶滑弹，雪橇空投礼盒与巨型雪球。",
+}
+
+const MAP_TAGS: Dictionary = {
+	&"garden_arena": "✦ 经典草坪",
+	&"rose_corridor": "✦ 传送滑门",
+	&"terraced_nursery": "✦ 极速传带",
+	&"starleaf_plaza": "✦ 石块攻防",
+	&"newyear_fair": "✦ 节日特色",
+	&"christmas_town": "✦ 冰雪新图",
+}
+
 const MAP_THEME_COLORS: Dictionary = {
 	&"garden_arena": [Color(0.38, 0.92, 0.56), Color(0.24, 0.78, 0.84)],
 	&"rose_corridor": [Color(0.95, 0.44, 0.68), Color(0.66, 0.36, 0.92)],
@@ -52,6 +78,17 @@ const MAP_THEME_COLORS: Dictionary = {
 	&"newyear_fair": %MapCard_newyear_fair,
 	&"christmas_town": %MapCard_christmas_town,
 }
+@onready var _panorama_panel: PanelContainer = %PanoramaPanel
+@onready var _panorama_preview_holder: PanelContainer = %PanoramaPreviewHolder
+@onready var _panorama_preview: MapPreview = %PanoramaPreview
+@onready var _panorama_title: Label = %PanoramaTitle
+@onready var _panorama_english: Label = %PanoramaEnglish
+@onready var _panorama_tag: Label = %PanoramaTag
+@onready var _panorama_landmark: Label = %PanoramaLandmark
+@onready var _panorama_feature_row: HBoxContainer = %PanoramaFeatureRow
+@onready var _panorama_footer: PanelContainer = %PanoramaFooter
+@onready var _panorama_description: Label = %PanoramaDescription
+@onready var _panorama_hint: Label = %PanoramaHint
 @onready var _character_name: Label = %CharacterName
 @onready var _character_portrait: TextureRect = %CharacterPortrait
 @onready var _back_button: Button = %BackButton
@@ -68,13 +105,14 @@ var _mode_switch_button: Button = null
 var _llm_config_button: Button = null
 var _llm_modal: LlmConfigModal = null
 var _card_holos: Dictionary = {}
-var _card_previews: Dictionary = {}
+var _map_features_cache: Dictionary = {}
 var _backdrop: PastelGardenBackdrop = null
 var _start_hovered: bool = false
 
 
 func _ready() -> void:
 	_mount_backdrop()
+	_setup_panorama_panel()
 	_build_cards()
 	_selected_id = _initial_selection()
 	_refresh_cards(false)
@@ -145,16 +183,68 @@ func _apply_random_layout_hint() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _llm_modal != null and _llm_modal.visible:
+	if _navigating or (_llm_modal != null and _llm_modal.visible):
 		return
 	if event.is_action_pressed(&"pause") or event.is_action_pressed(&"ui_cancel"):
 		_on_back_pressed()
 		get_viewport().set_input_as_handled()
+		return
+	var cur_idx: int = MAP_IDS.find(_selected_id)
+	if cur_idx < 0:
+		cur_idx = 0
+	if event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"move_down"):
+		_select_map(MAP_IDS[(cur_idx + 1) % MAP_IDS.size()])
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_up") or event.is_action_pressed(&"move_up"):
+		_select_map(MAP_IDS[(cur_idx - 1 + MAP_IDS.size()) % MAP_IDS.size()])
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_accept"):
+		_on_start_pressed()
+		get_viewport().set_input_as_handled()
+
+
+func _setup_panorama_panel() -> void:
+	if _panorama_preview != null:
+		_panorama_preview.set_panoramic_mode(true, Session.game_mode)
+	if _panorama_preview_holder != null:
+		var holder_style := StyleBoxFlat.new()
+		holder_style.bg_color = Color(0.95, 0.93, 0.87, 0.98)
+		holder_style.set_corner_radius_all(14)
+		holder_style.set_border_width_all(2)
+		holder_style.border_color = Color(0.84, 0.77, 0.65, 0.90)
+		_panorama_preview_holder.add_theme_stylebox_override("panel", holder_style)
+	if _panorama_footer != null:
+		var f_st := StyleBoxFlat.new()
+		f_st.bg_color = Color(0.985, 0.975, 0.945, 0.96)
+		f_st.border_color = Color(0.86, 0.80, 0.68, 0.82)
+		f_st.set_border_width_all(1)
+		f_st.set_corner_radius_all(12)
+		_panorama_footer.add_theme_stylebox_override("panel", f_st)
+
+
+func _extract_map_features(id: StringName, info: Dictionary) -> Array[int]:
+	if _map_features_cache.has(id):
+		return _map_features_cache[id] as Array[int]
+	var features: Array[int] = []
+	var path: String = String(info.get("path", ""))
+	if not path.is_empty():
+		var grid: Grid = MapLoader.load_map(path)
+		if grid != null:
+			for cell: Vector2i in grid.gimmicks:
+				var g_type: int = grid.get_gimmick_type(cell)
+				if g_type >= 0 and not features.has(g_type):
+					features.append(g_type)
+			for c_type: int in grid.cells:
+				if c_type == Grid.CellType.STONE_BLOCK:
+					features.append(MapPreview.STONE_FEATURE)
+					break
+	_map_features_cache[id] = features
+	return features
 
 
 func _build_cards() -> void:
 	_card_holos.clear()
-	_card_previews.clear()
+	_map_features_cache.clear()
 	for id: StringName in MAP_IDS:
 		var card: PanelContainer = _cards.get(id)
 		if card == null:
@@ -174,22 +264,17 @@ func _build_cards() -> void:
 		card.gui_input.connect(_on_card_gui_input.bind(id))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
-		var preview_holder: PanelContainer = card.get_node("Margin/Body/PreviewHolder") as PanelContainer
-		var holder_style := StyleBoxFlat.new()
-		holder_style.bg_color = Color(0.95, 0.93, 0.87, 0.98)
-		holder_style.set_corner_radius_all(12)
-		holder_style.set_border_width_all(2)
-		holder_style.border_color = Color(0.84, 0.77, 0.65, 0.88)
-		preview_holder.add_theme_stylebox_override("panel", holder_style)
-
-		var preview: MapPreview = card.get_node("Margin/Body/PreviewHolder/Preview")
-		preview.set_map_id(id)
-		_card_previews[id] = preview
+		var accent_bar: Panel = card.get_node_or_null("Margin/Body/AccentBar") as Panel
+		if accent_bar != null:
+			var bar_st := StyleBoxFlat.new()
+			bar_st.bg_color = accent
+			bar_st.set_corner_radius_all(3)
+			accent_bar.add_theme_stylebox_override("panel", bar_st)
 
 		var name_label: Label = card.get_node("Margin/Body/Column/Name")
 		var description_label: Label = card.get_node("Margin/Body/Column/Description")
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.custom_minimum_size = Vector2(76.0, 24.0)
+		selected_label.custom_minimum_size = Vector2(72.0, 20.0)
 		selected_label.add_theme_font_override("font", FONT_BOLD)
 		name_label.text = String(info.get("display_name", String(id)))
 		if id == &"newyear_fair":
@@ -200,13 +285,14 @@ func _build_cards() -> void:
 			name_label.add_theme_color_override("font_color", Color(0.14, 0.42, 0.72, 1.0))
 		else:
 			name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
-		description_label.text = String(info.get("description", ""))
+		description_label.text = String(MAP_SHORT_DESCRIPTIONS.get(id, info.get("description", "")))
 		description_label.add_theme_color_override("font_color", TEXT_MINT)
 
 		var feature_row: HBoxContainer = card.get_node(
 			"Margin/Body/Column/Footer/FeatureRow"
 		)
-		_populate_feature_row(feature_row, preview)
+		var features: Array[int] = _extract_map_features(id, info)
+		_populate_feature_row(feature_row, features, false)
 
 		# 零位移全息特效层（PRESET_FULL_RECT + MOUSE_FILTER_IGNORE，不影响任何布局矩形）
 		var holo := HoloCardFx.new()
@@ -222,11 +308,9 @@ func _on_card_hover(id: StringName, entered: bool) -> void:
 		_play_hover()
 		if holo != null:
 			holo.hovered = true
-		_apply_backdrop_theme(id)
 	else:
 		if holo != null:
 			holo.hovered = false
-		_apply_backdrop_theme(_selected_id)
 
 
 func _get_map_accent(id: StringName, info: Dictionary) -> Color:
@@ -249,11 +333,11 @@ func _apply_backdrop_theme(id: StringName) -> void:
 		_backdrop.set_theme_accent(GRASS)
 
 
-func _populate_feature_row(row: HBoxContainer, preview: MapPreview) -> void:
+func _populate_feature_row(row: HBoxContainer, features: Array[int], with_labels: bool = false) -> void:
 	for child: Node in row.get_children():
 		child.queue_free()
 
-	for feature: int in preview.get_feature_types():
+	for feature: int in features:
 		var texture: Texture2D = FEATURE_ICONS.get(feature)
 		if texture == null:
 			continue
@@ -264,24 +348,64 @@ func _populate_feature_row(row: HBoxContainer, preview: MapPreview) -> void:
 		bs.border_color = Color(0.84, 0.77, 0.66, 0.85)
 		bs.set_border_width_all(1)
 		bs.set_corner_radius_all(8)
-		bs.set_content_margin_all(3)
+		bs.content_margin_left = 6 if with_labels else 2
+		bs.content_margin_right = 7 if with_labels else 2
+		bs.content_margin_top = 3 if with_labels else 2
+		bs.content_margin_bottom = 3 if with_labels else 2
 		badge.add_theme_stylebox_override("panel", bs)
+
+		var inner := HBoxContainer.new()
+		inner.add_theme_constant_override("separation", 4)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.add_child(inner)
 
 		var icon := TextureRect.new()
 		icon.texture = texture
-		icon.custom_minimum_size = Vector2(26, 26)
+		var icon_sz: float = 20.0 if with_labels else 18.0
+		icon.custom_minimum_size = Vector2(icon_sz, icon_sz)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_child(icon)
+		inner.add_child(icon)
+
+		if with_labels and FEATURE_LABELS.has(feature):
+			var flbl := Label.new()
+			flbl.text = String(FEATURE_LABELS[feature])
+			flbl.add_theme_font_override("font", FONT_BOLD)
+			flbl.add_theme_font_size_override("font_size", 12)
+			flbl.add_theme_color_override("font_color", TEXT_BRIGHT)
+			flbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			inner.add_child(flbl)
+
 		row.add_child(badge)
 
 
+func _add_text_feature_chip(row: HBoxContainer, text_val: String, accent: Color) -> void:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(1.0, 0.99, 0.96, 0.96).lerp(accent, 0.14)
+	bs.border_color = Color(accent.r, accent.g, accent.b, 0.68)
+	bs.set_border_width_all(1)
+	bs.set_corner_radius_all(8)
+	bs.content_margin_left = 8
+	bs.content_margin_right = 8
+	bs.content_margin_top = 3
+	bs.content_margin_bottom = 3
+	badge.add_theme_stylebox_override("panel", bs)
+	var lbl := Label.new()
+	lbl.text = text_val
+	lbl.add_theme_font_override("font", FONT_BOLD)
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", accent.darkened(0.32))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(lbl)
+	row.add_child(badge)
+
+
 func _initial_selection() -> StringName:
-	var stored: StringName = Session.selected_map_id
-	if MapCatalog.is_valid_map_id(stored):
-		return stored
-	return Session.DEFAULT_MAP_ID
+	# 每次打开选择地图界面默认选中第一张地图（花园竞技场），右侧即时展示全景！
+	return MAP_IDS[0]
 
 
 func _refresh_cards(emit_pulse: bool = true) -> void:
@@ -296,7 +420,7 @@ func _refresh_cards(emit_pulse: bool = true) -> void:
 
 		card.add_theme_stylebox_override("panel", _make_card_style(accent, selected))
 		var selected_label: Label = card.get_node("Margin/Body/Column/Footer/Selected")
-		selected_label.text = "✦ 已选择" if selected else ""
+		selected_label.text = "✦ 全景展示中" if selected else ""
 		selected_label.add_theme_color_override("font_color", accent.darkened(0.32))
 
 		var holo: HoloCardFx = _card_holos.get(id) as HoloCardFx
@@ -304,14 +428,83 @@ func _refresh_cards(emit_pulse: bool = true) -> void:
 			holo.active = selected
 			holo.accent_color = accent
 
-		var preview: MapPreview = _card_previews.get(id) as MapPreview
-		if preview != null:
-			preview.set_highlighted(selected)
-
 		if selected and emit_pulse and _backdrop != null:
 			_backdrop.trigger_pulse(card.global_position + card.size * 0.5, accent)
 
+	_refresh_panorama()
 	_apply_backdrop_theme(_selected_id)
+
+
+func _refresh_panorama() -> void:
+	var info: Dictionary = MapCatalog.get_map_info(_selected_id)
+	if info.is_empty():
+		return
+	var accent: Color = _get_map_accent(_selected_id, info)
+
+	if _panorama_panel != null:
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(1.0, 0.996, 0.982, 0.98).lerp(accent, 0.04)
+		pst.border_color = accent.darkened(0.10)
+		pst.set_border_width_all(3)
+		pst.set_corner_radius_all(22)
+		pst.shadow_color = Color(accent.r, accent.g, accent.b, 0.24)
+		pst.shadow_size = 18
+		pst.shadow_offset = Vector2(0, 6)
+		pst.anti_aliasing = true
+		_panorama_panel.add_theme_stylebox_override("panel", pst)
+
+	if _panorama_preview != null:
+		_panorama_preview.set_panoramic_mode(true, Session.game_mode)
+		_panorama_preview.set_map_id(_selected_id)
+		_panorama_preview.set_highlighted(true)
+
+	if _panorama_title != null:
+		_panorama_title.text = String(info.get("display_name", String(_selected_id)))
+		if _selected_id == &"newyear_fair":
+			_panorama_title.add_theme_color_override("font_color", Color(0.66, 0.14, 0.12, 1.0))
+		elif _selected_id == &"christmas_town":
+			_panorama_title.add_theme_color_override("font_color", Color(0.14, 0.40, 0.70, 1.0))
+		else:
+			_panorama_title.add_theme_color_override("font_color", Color(0.11, 0.31, 0.21, 1.0))
+	if _panorama_english != null:
+		_panorama_english.text = String(info.get("english_name", ""))
+	if _panorama_tag != null:
+		_panorama_tag.text = String(MAP_TAGS.get(_selected_id, "✦ 主题地图"))
+		_panorama_tag.add_theme_color_override("font_color", accent.darkened(0.28))
+
+	if _panorama_landmark != null:
+		var lm_name: String = String(info.get("landmark_name", "花园地标"))
+		if Session.is_sky_drop_mode():
+			_panorama_landmark.text = "☁ 落板求生全景：16 人 4 阵营全开阔浮空石板 · 每波瞬隐 1/3 地板"
+			_panorama_landmark.add_theme_color_override("font_color", Color(0.16, 0.48, 0.78, 1.0))
+		elif Session.is_boss_raid_mode():
+			var boss_label: String = "愤怒雪人王 · 霜冠暴君" if _selected_id == &"christmas_town" else "失控算力巨兽 · 过载机甲"
+			_panorama_landmark.text = "🔥 Boss 突袭全景：中央镇守「%s」 · 5×5 环绕攻坚区" % boss_label
+			_panorama_landmark.add_theme_color_override("font_color", Color(0.78, 0.20, 0.22, 1.0))
+		else:
+			_panorama_landmark.text = "✦ 中央 3×3 地标：%s  ·  两翼市集特惠摊位  ·  17×15 对称全景" % lm_name
+			_panorama_landmark.add_theme_color_override("font_color", TEXT_MINT)
+
+	if _panorama_feature_row != null:
+		if Session.is_sky_drop_mode():
+			_populate_feature_row(_panorama_feature_row, [], true)
+			_add_text_feature_chip(_panorama_feature_row, "☁ 云海浮板", Color(0.20, 0.56, 0.88))
+			_add_text_feature_chip(_panorama_feature_row, "✦ 空格跨跳", Color(0.24, 0.68, 0.46))
+		else:
+			var features: Array[int] = _extract_map_features(_selected_id, info)
+			_populate_feature_row(_panorama_feature_row, features, true)
+			if _selected_id == &"christmas_town":
+				_add_text_feature_chip(_panorama_feature_row, "❄ 16格冰道", Color(0.22, 0.58, 0.88))
+			elif _selected_id == &"newyear_fair":
+				_add_text_feature_chip(_panorama_feature_row, "🧨 爆竹红包雨", Color(0.88, 0.28, 0.22))
+			elif features.is_empty():
+				_add_text_feature_chip(_panorama_feature_row, "✦ 经典开阔", accent)
+
+	if _panorama_description != null:
+		_panorama_description.text = String(info.get("description", ""))
+	if _panorama_hint != null:
+		var idx: int = MAP_IDS.find(_selected_id) + 1
+		_panorama_hint.text = "地图 %d / %d  ·  ↑/↓ 或点击切换" % [idx, MAP_IDS.size()]
 
 
 func _refresh_character() -> void:
@@ -741,21 +934,21 @@ func _make_pill_style(
 
 func _make_card_style(accent: Color, selected: bool) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.set_corner_radius_all(20)
-	# 选中与未选中保持完全一致的边框宽度，确保切换地图时介绍框与文字位置、换行零变化。
+	style.set_corner_radius_all(16)
+	# 选中与未选中保持完全一致的边框宽度，确保切换地图时左侧简介卡与文字位置、换行零变化。
 	style.set_border_width_all(3)
 	style.anti_aliasing = true
 	if selected:
-		style.bg_color = Color(1.0, 0.996, 0.982, 0.99).lerp(accent, 0.06)
+		style.bg_color = Color(1.0, 0.996, 0.982, 0.99).lerp(accent, 0.08)
 		style.border_color = accent.darkened(0.12)
 		style.shadow_color = Color(accent.r, accent.g, accent.b, 0.28)
-		style.shadow_size = 16
-		style.shadow_offset = Vector2(0, 5)
+		style.shadow_size = 12
+		style.shadow_offset = Vector2(0, 4)
 	else:
 		style.bg_color = CARD_CREAM
 		style.border_color = CARD_BORDER_IDLE
-		style.shadow_color = Color(0.26, 0.20, 0.14, 0.10)
-		style.shadow_size = 6
+		style.shadow_color = Color(0.26, 0.20, 0.14, 0.08)
+		style.shadow_size = 4
 		style.shadow_offset = Vector2(0, 2)
 	return style
 
