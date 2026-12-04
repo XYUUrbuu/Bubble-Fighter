@@ -112,6 +112,7 @@ func _run() -> void:
 	await _test_boss_buff_custom_bot_count_and_2p_select_order()
 	await _test_llm_api_brain_decoupled_models_and_runtime()
 	await _test_doubao_character_assets_talent_ultimate_and_ui()
+	await _test_chinatsu_character()
 	await _test_special_interactive_buildings()
 	await _test_sudden_death_ai_never_stuck_in_wall()
 	await _test_live_four_maps_no_errors()
@@ -3700,7 +3701,7 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 	var title_frames: Array[Texture2D] = CharacterCatalog.get_title_portrait_textures(&"doubao")
 	var sprite_frames: SpriteFrames = CharacterCatalog.build_sprite_frames(&"doubao")
 	var assets_ok: bool = (
-		ids.size() == 5
+		ids.size() >= 6
 		and ids.has(&"doubao")
 		and String(d_info.get("display_name", "")) == "豆包"
 		and title_frames.size() == CharacterCatalog.TITLE_PORTRAIT_FRAME_COUNT
@@ -3720,7 +3721,7 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 	var title_sc: TitleScreen = load("res://scenes/screens/title_screen.tscn").instantiate() as TitleScreen
 	get_tree().root.add_child(title_sc)
 	await _wait_physics(2)
-	var title_5_ok: bool = title_sc._showcase_ids.size() == 5 and title_sc._showcase_ids.has(&"doubao")
+	var title_5_ok: bool = title_sc._showcase_ids.size() >= 6 and title_sc._showcase_ids.has(&"doubao")
 	title_sc.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -3735,7 +3736,7 @@ func _test_doubao_character_assets_talent_ultimate_and_ui() -> void:
 	var db_card_node: Node = cs_db.get_node_or_null("Margin/Layout/Cards/CharacterCard_doubao")
 	var db_card_ok: bool = db_card != null and db_card_node != null
 	var db_detail_ok: bool = (cs_db.get_node("%DetailLabel") as Label).text.contains("Token 容量 2")
-	var db_modal_ok: bool = cs_db._llm_modal != null and cs_db._llm_modal._slot_buttons.size() == 5 and cs_db._llm_modal._slot_buttons.has(&"doubao")
+	var db_modal_ok: bool = cs_db._llm_modal != null and cs_db._llm_modal._slot_buttons.size() >= 6 and cs_db._llm_modal._slot_buttons.has(&"doubao")
 	var ark_preset: Dictionary = LlmBrain.get_provider_preset(&"doubao")
 	var ark_ok: bool = String(ark_preset.get("base_url", "")).contains("ark.cn-beijing.volces.com")
 	cs_db.queue_free()
@@ -4306,3 +4307,125 @@ func _finish() -> void:
 	else:
 		printerr("ALL TESTS: FAILURE count=%d (%s)" % [failures.size(), ", ".join(failures)])
 	Audio.stop_all_and_quit()
+
+
+func _test_chinatsu_character() -> void:
+	var ids: Array[StringName] = CharacterCatalog.get_ids()
+	var info: Dictionary = CharacterCatalog.get_info(&"chinatsu")
+	var portraits_ok: bool = (
+		ids.size() >= 6
+		and ids.has(&"chinatsu")
+		and CharacterCatalog.is_valid(&"chinatsu")
+		and String(info.get("display_name", "")) == "千夏"
+		and String(info.get("title", "")) == "音浪天使"
+		and ResourceLoader.exists(String(info.get("portrait_select", "")))
+		and ResourceLoader.exists(String(info.get("portrait_victory", "")))
+		and ResourceLoader.exists(String(info.get("portrait_defeat", "")))
+		and CharacterCatalog.get_title_portrait_textures(&"chinatsu").size() == 3
+	)
+	var sf: SpriteFrames = CharacterCatalog.build_sprite_frames(&"chinatsu")
+	var anims_ok: bool = (
+		sf != null
+		and sf.get_frame_count(&"idle_down") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sf.get_frame_count(&"idle_side") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sf.get_frame_count(&"idle_up") == CharacterCatalog.IDLE_FRAME_COUNT
+		and sf.get_frame_count(&"walk_down") == CharacterCatalog.WALK_FRAME_COUNT
+		and sf.get_frame_count(&"walk_side") == CharacterCatalog.WALK_FRAME_COUNT
+		and sf.get_frame_count(&"walk_up") == CharacterCatalog.WALK_FRAME_COUNT
+	)
+	_check(portraits_ok and anims_ok, "chinatsu-catalog-portraits-and-all-3view-sprites-valid")
+
+	var title_sc: TitleScreen = load("res://scenes/screens/title_screen.tscn").instantiate() as TitleScreen
+	add_child(title_sc)
+	await get_tree().process_frame
+	var title_6_ok: bool = title_sc._showcase_ids.size() >= 6 and title_sc._showcase_ids.has(&"chinatsu")
+	title_sc.queue_free()
+	await get_tree().process_frame
+
+	var cs_ch: CharacterSelectScreen = load("res://scenes/screens/character_select_screen.tscn").instantiate() as CharacterSelectScreen
+	add_child(cs_ch)
+	await get_tree().process_frame
+	var card_ok: bool = cs_ch._cards.has(&"chinatsu") and cs_ch._cards[&"chinatsu"] != null
+	cs_ch._play_character_pose(&"chinatsu")
+	await get_tree().process_frame
+	var vfx_node: CharacterPoseVfx = cs_ch._card_pose_vfx.get(&"chinatsu", null) as CharacterPoseVfx
+	var vfx_ok: bool = vfx_node != null and vfx_node._particles.size() >= 12
+	cs_ch.queue_free()
+	await get_tree().process_frame
+	_check(title_6_ok and card_ok and vfx_ok, "chinatsu-ui-6-character-title-select-and-pose-vfx")
+
+	_release_inputs()
+	Session.set_two_player_enabled(false)
+	Session.set_game_mode(&"survival")
+	Session.set_selected_character(&"chinatsu")
+	Session.set_selected_map(&"garden_arena")
+	Session.set_bot_count(3)
+	var ch_main: MatchController = MAIN_SCENE.instantiate() as MatchController
+	get_tree().root.add_child(ch_main)
+	get_tree().current_scene = ch_main
+	await _wait_physics(3)
+	ch_main.skip_start_countdown()
+	ch_main.set_physics_process(false)
+	ch_main.gimmick_system.set_physics_process(false)
+	ch_main.pickup_system.set_physics_process(false)
+	for actor: Player in ch_main.actors:
+		if actor != ch_main.player:
+			actor.set_physics_process(false)
+
+	var ch_player: Player = ch_main.player
+	var talent_ok: bool = (
+		ch_player.character_id == &"chinatsu"
+		and ch_player.fireball_charges == Constants.TALENT_CHINATSU_FIREBALL_AMMO
+		and ch_player.move_speed >= Constants.INITIAL_MOVE_SPEED + Constants.TALENT_CHINATSU_SPEED_BONUS - 0.1
+	)
+	_check(talent_ok, "chinatsu-talent-starts-with-fireball-ammo-and-agile-speed")
+
+	ch_player.facing_direction = Vector2i.RIGHT
+	ch_player.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+	var ult_ok: bool = ch_player.try_cast_ultimate()
+	var post_ok: bool = (
+		ult_ok
+		and ch_player.ultimate_charge < 1.0
+		and ch_player.boost_remaining >= Constants.ULTIMATE_CHINATSU_SPEED_SECONDS - 0.1
+		and ch_player.invincible_remaining >= Constants.ULTIMATE_CHINATSU_INVINCIBLE_SECONDS - 0.1
+	)
+	_check(post_ok, "chinatsu-ultimate-fires-sonic-laser-repels-bombs-and-boosts")
+
+	# Verify Fix 1: switching away from Chinatsu cleanly resets fireball_charges to 0
+	ch_player.fireball_charges = Constants.TALENT_CHINATSU_FIREBALL_AMMO
+	ch_player.apply_character(&"claude")
+	var reset_ammo_ok: bool = ch_player.fireball_charges == 0 and ch_player.has_shield
+	ch_player.apply_character(&"chinatsu")
+	_check(reset_ammo_ok, "chinatsu-talent-switch-resets-fireball-ammo", "ammo=%d" % ch_player.fireball_charges)
+
+	# Verify Fix 2: Chinatsu Bot aims facing_direction toward a lined-up opponent before casting sonic laser
+	var ch_bot: Bot = null
+	for a_c: Player in ch_main.actors:
+		if a_c is Bot:
+			ch_bot = a_c as Bot
+			break
+	var bot_aim_ok: bool = false
+	if ch_bot != null:
+		ch_bot.apply_character(&"chinatsu")
+		ch_bot.difficulty = &"normal"
+		for cx: int in range(7, 13):
+			ch_main.board.grid.set_cell(Vector2i(cx, 4), Grid.CellType.FLOOR)
+		ch_main.board.sync_grid()
+		ch_bot.teleport_to(Vector2i(8, 4))
+		ch_bot.facing_direction = Vector2i.UP
+		ch_player.teleport_to(Vector2i(11, 4))
+		ch_player.has_shield = false
+		ch_player.invincible_remaining = 0.0
+		var hp_before_sonic: int = ch_player.health
+		ch_bot.ultimate_charge = Constants.ULTIMATE_MAX_CHARGE
+		var bot_cast: bool = ch_bot._try_use_ultimate({})
+		bot_aim_ok = (
+			bot_cast
+			and ch_bot.facing_direction == Vector2i.RIGHT
+			and ch_bot.ultimate_charge < 1.0
+			and ch_player.health < hp_before_sonic
+		)
+	_check(bot_aim_ok, "chinatsu-bot-aims-toward-lined-up-enemy-before-sonic-ultimate")
+
+	await _close_main(ch_main)
+	Session.set_selected_character(&"claude")

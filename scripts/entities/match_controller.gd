@@ -353,9 +353,9 @@ func _apply_lineup() -> void:
 		for character_id: StringName in CharacterCatalog.get_ids():
 			if character_id != selected_id:
 				remaining_ids.append(character_id)
-	# 5 角色公平防冷板凳轮换：
+	# 6 角色公平防冷板凳轮换：
 	# 1) 配置了真实大模型 API 的未选角色始终最优先出场；
-	# 2) 上一局轮休坐冷板凳的角色本局优先补位，其余候选随机洗牌，确保五位伙伴（含豆包）全员高频活跃登场！
+	# 2) 上一局轮休坐冷板凳的角色本局优先补位，其余候选随机洗牌，确保六位伙伴（含豆包、千夏）全员高频活跃登场！
 	var ai_start_idx: int = 1 if two_player_mode else 0
 	var ai_slots_needed: int = maxi(active_bots.size() - ai_start_idx, 0)
 	if remaining_ids.size() > ai_start_idx + 1:

@@ -81,6 +81,25 @@ func trigger_pose(character_id: StringName) -> void:
 					"r": _rng.randf_range(3.4, 7.0),
 					"col": Color(0.46, 0.88, 1.0) if i % 2 == 0 else Color(0.84, 0.97, 1.0),
 				})
+		&"chinatsu":
+			# 千夏音浪天使：粉樱扩音音浪 + 薄荷星芒羽翼粒子扩散
+			var sonic_palette: Array[Color] = [
+				Color(0.96, 0.50, 0.70),
+				Color(0.56, 0.90, 0.78),
+				Color(1.0, 0.76, 0.86),
+				Color(1.0, 0.96, 0.82),
+			]
+			for i: int in range(18):
+				var a: float = (float(i) / 18.0) * TAU + _rng.randf_range(-0.14, 0.14)
+				var sp: float = _rng.randf_range(76.0, 175.0)
+				_particles.append({
+					"kind": "star" if i % 2 == 0 else "orb",
+					"pos": center + Vector2(cos(a), sin(a)) * _rng.randf_range(8.0, 22.0),
+					"vel": Vector2(cos(a), sin(a)) * sp + Vector2(0.0, -34.0),
+					"r": _rng.randf_range(4.2, 7.6),
+					"rot": _rng.randf() * TAU,
+					"col": sonic_palette[i % sonic_palette.size()],
+				})
 		&"doubao":
 			# 豆包元气团子：呼应手绘欢呼立绘的暖金星芒 + 糖果彩纸欢庆喷射
 			var candy_palette: Array[Color] = [
@@ -131,8 +150,13 @@ func _draw() -> void:
 			ring_col = Color(0.46, 0.86, 1.0)
 		&"doubao":
 			ring_col = Color(1.0, 0.84, 0.24)
+		&"chinatsu":
+			ring_col = Color(0.95, 0.52, 0.70)
 	var r1: float = lerpf(32.0, 96.0, t)
 	draw_arc(center, r1, 0.0, TAU, 32, Color(ring_col.r, ring_col.g, ring_col.b, 0.48 * fade), 2.2, true)
+	if _character_id == &"chinatsu":
+		var rc2: float = lerpf(18.0, 78.0, t)
+		draw_arc(center, rc2, 0.0, TAU, 28, Color(0.56, 0.90, 0.78, 0.45 * fade), 2.0, true)
 	if _character_id == &"doubao":
 		var r2: float = lerpf(20.0, 74.0, t)
 		draw_arc(center, r2, 0.0, TAU, 28, Color(1.0, 0.70, 0.34, 0.42 * fade), 1.8, true)

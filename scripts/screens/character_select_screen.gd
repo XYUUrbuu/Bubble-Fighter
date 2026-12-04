@@ -24,6 +24,7 @@ const FONT_BOLD: Font = preload("res://assets/fonts/SourceHanSansSC-Bold.otf")
 	&"grok": %CharacterCard_grok,
 	&"deepseek": %CharacterCard_deepseek,
 	&"doubao": %CharacterCard_doubao,
+	&"chinatsu": %CharacterCard_chinatsu,
 }
 @onready var _back_button: Button = %BackButton
 @onready var _confirm_button: Button = %ConfirmButton
@@ -189,7 +190,7 @@ func _polish_header_and_info_bar() -> void:
 	var subtitle: Label = get_node_or_null("Margin/Layout/Header/Subtitle") as Label
 	if subtitle != null:
 		subtitle.text = (
-			"从五位 AI 伙伴中集结 4 大阵营各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡自动接管同形象队友，全灭才算失败。"
+			"从六位 AI 伙伴中集结 4 大阵营各派 4 人同场竞技（共 16 人）！每人 1 条命，阵亡自动接管同形象队友，全灭才算失败。"
 			if is_sky_drop
 			else (
 				"1~4 人自选阵容讨伐强化巨型 Boss！支持单人/双人同屏与自定义 AI 队友，无友伤协作救援、躲弹幕破甲通关。"
@@ -562,23 +563,25 @@ func _build_cards() -> void:
 		card.gui_input.connect(_on_card_gui_input.bind(id))
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
+		var compact_six: bool = CharacterCatalog.get_ids().size() >= 6
 		var display_name: String = String(info.get("display_name", String(id)))
 		var card_margin: MarginContainer = card.get_node_or_null("Margin") as MarginContainer
 		if card_margin != null:
-			card_margin.add_theme_constant_override("margin_left", 12)
-			card_margin.add_theme_constant_override("margin_right", 12)
+			var h_pad: int = 10 if compact_six else 12
+			card_margin.add_theme_constant_override("margin_left", h_pad)
+			card_margin.add_theme_constant_override("margin_right", h_pad)
 			card_margin.add_theme_constant_override("margin_top", 12)
 			card_margin.add_theme_constant_override("margin_bottom", 12)
 		var role_title: Label = card.get_node("Margin/Column/Footer/RoleTitle")
 		var sel_lbl: Label = card.get_node("Margin/Column/Footer/Selected")
 		var name_label: Label = card.get_node("Margin/Column/Name")
 		name_label.text = display_name
-		name_label.add_theme_font_size_override("font_size", 25)
+		name_label.add_theme_font_size_override("font_size", 23 if compact_six else 25)
 		name_label.add_theme_color_override("font_color", TEXT_BRIGHT)
 		role_title.text = String(info.get("title", ""))
-		role_title.add_theme_font_size_override("font_size", 16)
+		role_title.add_theme_font_size_override("font_size", 14 if compact_six else 16)
 		role_title.add_theme_color_override("font_color", TEXT_MINT)
-		sel_lbl.add_theme_font_size_override("font_size", 14)
+		sel_lbl.add_theme_font_size_override("font_size", 13 if compact_six else 14)
 		_apply_card_talent_badge(card, info)
 		_apply_card_portrait(card, id, info, display_name)
 
@@ -637,8 +640,10 @@ func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
 	var accent_value: Variant = info.get("accent_color")
 	if accent_value is Color:
 		accent = accent_value
+	var compact_six: bool = CharacterCatalog.get_ids().size() >= 6
 	var pill := PanelContainer.new()
 	pill.name = "TalentBadge"
+	pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pill_style := StyleBoxFlat.new()
 	pill_style.bg_color = Color(1.0, 0.985, 0.95, 1.0).lerp(accent, 0.16)
@@ -653,8 +658,11 @@ func _apply_card_talent_badge(card: PanelContainer, info: Dictionary) -> void:
 	var label := Label.new()
 	label.text = "%s · %s" % [talent_tag, talent_desc]
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_override("font", FONT_BOLD)
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", 11 if compact_six else 12)
 	label.add_theme_color_override("font_color", accent.darkened(0.42))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
@@ -898,6 +906,9 @@ func _apply_static_text() -> void:
 			start_cap = mini(Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS, Constants.MAX_TOKEN_CAPACITY)
 			fuse_text = "%.1fs 速爆" % (Constants.TOKEN_FUSE_SECONDS * Constants.TALENT_DOUBAO_FUSE_MULTIPLIER)
 			perk_text = "  /  双弹连放 · 连爆回能"
+		&"chinatsu":
+			start_speed = roundi(minf(Constants.INITIAL_MOVE_SPEED + Constants.TALENT_CHINATSU_SPEED_BONUS, Constants.MAX_MOVE_SPEED))
+			perk_text = "  /  2发火炮 · 轻盈移速 %d" % start_speed
 	var hint: Label = %HintLabel
 	if not _conflict_notice.is_empty():
 		hint.text = _conflict_notice
@@ -1229,6 +1240,22 @@ func _play_character_pose(id: StringName) -> void:
 			tw.tween_property(portrait, "position", Vector2.ZERO, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.15)
 			tw.tween_property(portrait, "rotation", 0.0, 0.15)
+		&"chinatsu":
+			# 千夏 音浪天使：轻盈振翅高跳切换欢呼立绘 -> 俏皮摇摆 -> 柔和落稳
+			tw.set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2(0.0, 7.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.07, 0.93), 0.08)
+			tw.chain().set_parallel(true)
+			if vic_tex != null:
+				tw.tween_callback(func() -> void: portrait.texture = vic_tex)
+			tw.tween_property(portrait, "position", Vector2(0.0, -18.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.09, 1.09), 0.16)
+			tw.tween_property(portrait, "rotation", -0.06, 0.16)
+			tw.chain().tween_property(portrait, "rotation", 0.05, 0.12).set_trans(Tween.TRANS_SINE)
+			tw.chain().set_parallel(true)
+			tw.tween_property(portrait, "position", Vector2.ZERO, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_property(portrait, "scale", Vector2(1.03, 1.03), 0.16)
+			tw.tween_property(portrait, "rotation", 0.0, 0.16)
 		&"doubao":
 			# 豆包 元气团子：软萌弹性下蹲 -> 元气高跳切换举拳欢呼立绘 -> 左右俏皮小歪头 -> 轻盈落稳
 			tw.set_parallel(true)

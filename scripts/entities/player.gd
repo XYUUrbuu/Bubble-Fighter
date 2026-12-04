@@ -311,6 +311,11 @@ func _draw() -> void:
 		var ucol: Color = _accent_color.lightened(0.28)
 		draw_arc(Vector2.ZERO, ur, 0.0, TAU, 32, Color(ucol.r, ucol.g, ucol.b, 0.88 * (1.0 - ut)), 4.0 * (1.0 - ut * 0.5), true)
 		draw_circle(Vector2.ZERO, ur * 0.65, Color(1.0, 0.96, 0.72, 0.24 * (1.0 - ut)))
+		if character_id == &"chinatsu":
+			# 千夏「天使音浪炮」专属粉樱与薄荷双层音浪扩散环
+			var c_fade: float = 1.0 - ut
+			draw_arc(Vector2.ZERO, ur * 1.25, 0.0, TAU, 36, Color(0.98, 0.54, 0.72, 0.85 * c_fade), 3.4 * c_fade, true)
+			draw_arc(Vector2.ZERO, ur * 0.88, 0.0, TAU, 32, Color(0.54, 0.92, 0.78, 0.82 * c_fade), 2.6 * c_fade, true)
 		if character_id == &"doubao":
 			# 豆包「元气连环阵」专属暖金星芒绽放环
 			var s_fade: float = 1.0 - ut
@@ -591,6 +596,9 @@ func _apply_character_talent() -> void:
 	move_speed = Constants.INITIAL_MOVE_SPEED
 	can_kick = false
 	has_shield = false
+	laser_charges = 0
+	freeze_charges = 0
+	fireball_charges = 0
 	match character_id:
 		&"claude":
 			has_shield = true
@@ -611,6 +619,12 @@ func _apply_character_talent() -> void:
 				Constants.INITIAL_TOKEN_CAPACITY + Constants.TALENT_DOUBAO_CAPACITY_BONUS,
 				Constants.MAX_TOKEN_CAPACITY
 			)
+		&"chinatsu":
+			move_speed = minf(
+				Constants.INITIAL_MOVE_SPEED + Constants.TALENT_CHINATSU_SPEED_BONUS,
+				Constants.MAX_MOVE_SPEED
+			)
+			fireball_charges = Constants.TALENT_CHINATSU_FIREBALL_AMMO
 	_sync_shield_visual()
 
 
@@ -771,6 +785,12 @@ func try_cast_ultimate() -> bool:
 			apply_speed_boost(Constants.ULTIMATE_DOUBAO_SPEED_DURATION)
 			Audio.play_sfx(&"fuse_merge")
 			Audio.play_sfx(&"boost")
+		&"chinatsu":
+			var sonic_dir: Vector2i = facing_direction if facing_direction != Vector2i.ZERO else Vector2i.DOWN
+			_tokens.fire_laser(self, grid_position, sonic_dir)
+			_tokens.repel_nearby_tokens(self, grid_position, Constants.ULTIMATE_CHINATSU_REPEL_RADIUS)
+			invincible_remaining = maxf(invincible_remaining, Constants.ULTIMATE_CHINATSU_INVINCIBLE_SECONDS)
+			apply_speed_boost(Constants.ULTIMATE_CHINATSU_SPEED_SECONDS)
 		_:
 			_tokens.fire_cross_fireballs(self, global_position)
 

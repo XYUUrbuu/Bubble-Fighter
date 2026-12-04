@@ -157,7 +157,7 @@ func _polish_hero_ui() -> void:
 
 	var desc: Label = get_node_or_null("DescLabel") as Label
 	if desc != null:
-		desc.text = "五位 AI 伙伴专属终极技 · 冲刺闪避、遥控引爆、真实模型 API 与 Boss 突袭"
+		desc.text = "六位 AI 伙伴专属终极技 · 冲刺闪避、遥控引爆、真实模型 API 与 Boss 突袭"
 		desc.add_theme_font_size_override("font_size", 13)
 		desc.add_theme_color_override("font_color", INK_MUTED)
 
@@ -367,7 +367,7 @@ func _build_guide_overlay() -> void:
 	var sections: Array[Array] = [
 		["核心操控", "WASD / 方向键移动 · SPACE 放弹或发射武器 · SHIFT/J 冲刺闪避(3.5s) · E/K 角色终极技 · Q/R 遥控引爆 · F11 全屏"],
 		["五大对战模式", "① 生存战：60s 落石缩圈 + 淘汰变复仇幽灵夺舍复活  ② 淘金战 90s：碎箱爆金币 + 最后 20s 双倍冲刺\n③ 王座争夺 90s：轮换黄金王座圈，独占享 ×2 积分与充能加速  ④ 落板求生：16人4阵营无弹无道具，倒计时瞬隐 1/3 浮板+跨空跳\n⑤ Boss 合作突袭：1~4 人零友伤联手讨伐强化三阶段巨型 Boss（失控算力巨兽 / 愤怒雪人王），支持瞬救倒地队友！"],
-		["角色专属终极技 [E]", "GPT 炎龙十字爆（四向火球） · Claude 星芒领域（护盾净化加速+震飞炸弹） · Grok 皇冠巨弹（瞬放巨型穿透弹）\nDeepSeek 潮汐瞬影（穿障瞬移3格+留雷） · 豆包 元气连环阵（双弹1.7s速爆+连爆回能，三叉瞬铺3颗增幅金弹+护体加速）"],
+		["角色专属终极技 [E]", "GPT 炎龙十字爆（四向火球） · Claude 星芒领域（护盾净化加速+震飞炸弹） · Grok 皇冠巨弹（瞬放巨型穿透弹）\nDeepSeek 潮汐瞬影（穿障瞬移3格+留雷） · 豆包 元气连环阵（双弹1.7s速爆+三叉增幅金弹） · 千夏 天使音浪炮（开局2发火炮+穿透音浪震弹加速）"],
 		["六图专属建筑", "花园·弹跳蘑菇台（越障飞跃/弹射飞弹） · 蔷薇·花瓣炮台（自瞄炮击） · 花圃·清风风车亭（卷风吹弹加速）\n星叶·灵光充能塔（+32%大招/满能圣盾） · 庙会·福运金锣（音波震弹吸金） · 雪镇·寒霜冰塔（四向冰封波）"],
 	]
 	for sec: Array in sections:
@@ -593,15 +593,17 @@ func _update_responsive_layout() -> void:
 	if _llm_button != null:
 		_llm_button.position = Vector2(vw - 406.0, 24.0)
 
-	# 广场舞台：全部伙伴（5 位）错落自然地站立在阳光石板露台中央（左右留出花盆与花店）
+	# 广场舞台：全部伙伴（6 位）错落自然地站立在阳光石板露台中央（左右留出花盆与花店）
 	_cards_root.position = Vector2.ZERO
 	_cards_root.size = Vector2(vw, vh)
 	var actor_count: int = _showcase_cards.size()
-	var stage_center_x: float = vw * 0.465 if actor_count >= 5 else vw * 0.48
-	var spread: float = clampf(vw * 0.122, 144.0, 174.0) if actor_count >= 5 else clampf(vw * 0.145, 168.0, 212.0)
+	var stage_center_x: float = vw * 0.475 if actor_count >= 6 else (vw * 0.465 if actor_count >= 5 else vw * 0.48)
+	var spread: float = clampf(vw * 0.108, 128.0, 152.0) if actor_count >= 6 else (clampf(vw * 0.122, 144.0, 174.0) if actor_count >= 5 else clampf(vw * 0.145, 168.0, 212.0))
 	var base_y: float = vh * 0.445
 	var y_arcs: Array[float] = [14.0, -8.0, -4.0, 18.0]
-	if actor_count >= 5:
+	if actor_count >= 6:
+		y_arcs = [20.0, 0.0, -14.0, -14.0, 0.0, 20.0]
+	elif actor_count >= 5:
 		y_arcs = [18.0, -4.0, -14.0, -4.0, 18.0]
 	var half_span: float = float(maxi(actor_count - 1, 0)) * 0.5
 	for i: int in range(actor_count):

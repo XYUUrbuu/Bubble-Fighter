@@ -763,6 +763,16 @@ func _try_use_ultimate(danger: Dictionary) -> bool:
 			if has_line_target or _has_nearby_opponent(8) or cross_crates >= 2:
 				if try_cast_ultimate():
 					return true
+		&"chinatsu":
+			var best_ch_dir: Vector2i = _choose_best_chinatsu_direction()
+			var has_line_enemy: bool = best_ch_dir != Vector2i.ZERO and _has_enemy_in_laser_line(best_ch_dir, 14)
+			var sonic_crates: int = _count_cardinal_crates()
+			if danger.has(grid_position) or has_line_enemy or (best_ch_dir != Vector2i.ZERO and sonic_crates >= 2):
+				if best_ch_dir != Vector2i.ZERO:
+					facing_direction = best_ch_dir
+					_update_animation(false)
+				if try_cast_ultimate():
+					return true
 		&"doubao":
 			var near_crates: int = _count_cardinal_crates()
 			var near_foe: bool = _has_nearby_opponent(5)
@@ -782,6 +792,38 @@ func _try_use_ultimate(danger: Dictionary) -> bool:
 			if _has_nearby_opponent(8) and try_cast_ultimate():
 				return true
 	return false
+
+
+func _choose_best_chinatsu_direction() -> Vector2i:
+	if _board == null or _board.grid == null or _tokens == null:
+		return Vector2i.ZERO
+	var best_dir: Vector2i = Vector2i.ZERO
+	var best_score: int = 0
+	for dir: Vector2i in DIRECTIONS:
+		var score: int = 0
+		if _has_enemy_in_laser_line(dir, 14):
+			score += 100
+		var cursor: Vector2i = grid_position + dir
+		var steps: int = 0
+		while _board.grid.is_inside(cursor) and steps < 10:
+			steps += 1
+			var ctype: int = _board.grid.get_cell(cursor)
+			if (
+				ctype == Grid.CellType.HARD_WALL
+				or ctype == Grid.CellType.STONE_BLOCK
+				or _board.grid.is_gate_closed(cursor)
+			):
+				break
+			if _tokens.has_token(cursor):
+				score += 20
+			if ctype == Grid.CellType.CRATE:
+				score += 15
+				break
+			cursor += dir
+		if score > best_score:
+			best_score = score
+			best_dir = dir
+	return best_dir
 
 
 func _choose_best_doubao_direction() -> Vector2i:
@@ -1544,6 +1586,8 @@ func build_llm_state_prompt() -> String:
 			kit_desc = "high_speed,ult:3tile_blink+short_bomb"
 		&"doubao":
 			kit_desc = "2bombs+1.7s_fast_fuse+chain+8%ult,ult:3_golden_cluster_bombs+invuln+speed"
+		&"chinatsu":
+			kit_desc = "2_fireballs+agile_speed,ult:piercing_sonic_laser+repel_bombs+speed"
 
 	var lines: Array[String] = []
 	lines.append("mode=%s" % mode_str)
@@ -1631,7 +1675,7 @@ func _apply_llm_directive(danger: Dictionary) -> bool:
 
 	# 1) 60Hz 保命反射层：身处即刻引爆危险区时优先避险（仅允许 Claude/DeepSeek/豆包 防御型大招脱险）
 	if danger.has(grid_position):
-		if action == &"use_ultimate" and is_ultimate_ready() and (character_id == &"claude" or character_id == &"deepseek" or character_id == &"doubao"):
+		if action == &"use_ultimate" and is_ultimate_ready() and (character_id == &"claude" or character_id == &"deepseek" or character_id == &"doubao" or character_id == &"chinatsu"):
 			if _try_use_ultimate(danger):
 				llm_directives_applied += 1
 				_llm_directive["action"] = &"evade"

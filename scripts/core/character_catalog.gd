@@ -2,7 +2,7 @@ class_name CharacterCatalog
 extends RefCounted
 
 const DEFAULT_ID: StringName = &"claude"
-const CHARACTER_IDS: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek", &"doubao"]
+const CHARACTER_IDS: Array[StringName] = [&"gpt", &"claude", &"grok", &"deepseek", &"doubao", &"chinatsu"]
 const WALK_FRAME_COUNT: int = 12
 const WALK_FPS: float = 16.0
 const IDLE_FRAME_COUNT: int = 6
@@ -100,6 +100,24 @@ const CHARACTERS: Dictionary = {
 			"res://art/characters/doubao/portrait_title_03.png",
 		],
 		"accent_color": Color(0.95, 0.76, 0.22),
+	},
+	&"chinatsu": {
+		"id": &"chinatsu",
+		"display_name": "千夏",
+		"title": "音浪天使",
+		"talent_tag": "音浪",
+		"talent_desc": "2发火炮 · 轻盈移速",
+		"ultimate_name": "天使音浪炮",
+		"ultimate_desc": "向前轰出穿透音浪激光并震飞周围炸弹，附带天使疾跑",
+		"portrait_select": "res://art/characters/chinatsu/portrait_select.png",
+		"portrait_victory": "res://art/characters/chinatsu/portrait_victory.png",
+		"portrait_defeat": "res://art/characters/chinatsu/portrait_defeat.png",
+		"portrait_title_frames": [
+			"res://art/characters/chinatsu/portrait_title_01.png",
+			"res://art/characters/chinatsu/portrait_title_02.png",
+			"res://art/characters/chinatsu/portrait_title_03.png",
+		],
+		"accent_color": Color(0.94, 0.50, 0.68),
 	},
 }
 

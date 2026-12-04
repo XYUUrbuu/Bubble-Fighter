@@ -1958,3 +1958,23 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
     - `Bot` 新增主动争夺风车亭、福运金锣与寒霜冰塔逻辑；`MapPreview` 实时渲染 6 座专属建筑与动态旋转风车叶；选图切换 6 图保持 `0.0px` 零位移；
     - 完成 `1280×800` 实机 GPU 8 态目检并刷新 `docs/screenshots/{03,04,06,11}_*.png`；
     - 自动化回归测试全面通过 **279 / 279 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+
+
+---
+[2026-12-04 22:01 +0800] 接入第六位可玩角色「千夏 · 音浪天使（chinatsu）」并修复审查问题后合入 main
+
+- 改动目标：
+  基于 `feat/add-character-chinatsu` 分支解压完整 74 文件更新包（11 个代码/场景文件 + 63 张透明 PNG），修复静态审查与 1280×800 实机 GPU 目检发现的问题，经全量回归测试后合并至 `main`。
+
+- 完成项：
+  - 资源与核心接入（`art/characters/chinatsu/*.png`、`scripts/core/{constants,character_catalog}.gd`、`scripts/entities/player.gd`、`scripts/screens/{character_pose_vfx,character_select_screen,title_screen,mode_select_screen}.gd`、`scenes/screens/{character_select_screen,title_screen}.tscn`、`scripts/autoload/llm_brain.gd`）：
+    - 全部 63 张千夏透明 PNG（6 张 256×256 立绘 + 57 张 80×80 三向 6 帧待机/12 帧行走）经 Godot 4.7.2 `--headless --import` 零报错导入；
+    - 接入开局天赋「音浪」（2 发火炮 + +12 px/s 轻盈移速）与终极技「天使音浪炮」（穿透激光音浪 + 震飞 4 格炸弹 + 2.8s 疾跑 + 0.45s 无敌 + 粉樱薄荷双层音浪环）。
+  - 审查修复与 6 卡 UI 精修：
+    - `scripts/entities/player.gd`：`_apply_character_talent()` 开头重置 `laser_charges / freeze_charges / fireball_charges = 0`，根除角色切换残留火炮充能 Bug；
+    - `scripts/ai/bot.gd`：新增 `_choose_best_chinatsu_direction()`，千夏 AI 放终极技前自动转向直线敌方或高价值木箱/炸弹方向，杜绝背向敌人或朝墙空放激光；
+    - `scripts/screens/character_select_screen.gd` & `character_catalog.gd`：收紧 6 卡水平边距/字号、启用 `SIZE_EXPAND_FILL` 徽章并精炼千夏徽章文案为 `2发火炮 · 轻盈移速`，使全部 6 卡严格等宽 `191px` 且零截断；
+    - 同步清理主界面、玩法图鉴、选人页落板副标题等处残留的「五位/四位伙伴」文案，并移除已应用的临时补丁 `patches/add_character_chinatsu.patch`。
+  - 验证与文档：
+    - `tests/bnb_audit_and_feel_test.gd` 补充切换角色重置弹药与千夏 AI 瞄准大招回归断言，全量 **285 / 285 PASS（0 FAIL，0 ERR，0 LEAKS）**；
+    - 完成 `1280×800` 实机 GPU 6 态目检并刷新 `docs/screenshots/{01_title_plaza,08_llm_api_brain_config,09_doubao_character_select,12_chinatsu_sonic_battle}.png`，同步更新 `README.md` 与 `docs/DESIGN.md`。

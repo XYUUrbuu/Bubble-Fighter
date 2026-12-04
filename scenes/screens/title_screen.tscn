@@ -164,7 +164,7 @@ offset_right = 560.0
 offset_bottom = 378.0
 theme_override_colors/font_color = Color(0.361, 0.42, 0.341, 1)
 theme_override_font_sizes/font_size = 16
-text = "四位 AI 伙伴，一场格子竞技。\n用 Token 打开花园，成为最后的幸存者。"
+text = "六位 AI 伙伴，一场格子竞技。\n用 Token 打开花园，成为最后的幸存者。"
 
 [node name="StartButton" type="Button" parent="."]
 layout_mode = 0
