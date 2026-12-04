@@ -1933,3 +1933,28 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
     - `Bot._physics_process()` 新增防嵌墙自愈守卫；新增 `_choose_least_danger_step()` 使 AI 被缩圈预警包围时仍主动向较晚落石/内圈撤退。
   - `tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`：
     - 新增 4 组专项与高频压测断言（起格落石、碰撞箱擦挂、取消步进+空中弹跳目标落石、55+ 落石实机缩圈零嵌墙压测），全量 **277 / 277 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+
+
+---
+[2026-12-04 17:53 +0800] 六图独享主题专属功能建筑实装与彻底移除可推石块
+
+- 改动目标：
+  响应用户要求“最好每个地图都来一个专属的特殊功能建筑物，画风要与地图主题类似，还有把那个按空格能推动的箱子删了，一点用都没有”，实现 6 张地图 100% 各自独享一座画风高度贴合主题的功能建筑，并全链路移除可推石块。
+
+- 完成项：
+  - 彻底移除可推石块（`STONE_BLOCK` / `B`）：
+    - `data/maps/{garden_arena,starleaf_plaza}.txt` 移除全部 `B` 格并替换为柔和可炸景物 `C`；
+    - `scripts/core/map_loader.gd` 将历史 `"B"` 符号安全回退至 `FLOOR`；
+    - `scripts/entities/{player,token_system,board}.gd` 移除走撞推石块与 `stone_anchors` 随机生成（完整保留踢弹手套/Grok 走撞踢弹滑行）；
+    - `scripts/screens/{map_preview,map_select_screen,title_screen}.gd` 移除 `推石块` 特性徽章、图例与说明。
+  - 六图 100% 独享主题专属功能建筑与美术资产（`tools/generate_special_buildings.py`、`art/gimmicks/`、`art/ui/`）：
+    - 花园竞技场 → **暖阳弹跳蘑菇台（`J` / `SPRING_PAD`，`(3,3),(13,11)`）**：暖象牙石环 + 珊瑚波点弹簧蘑菇，越障飞跃 3 格与飞弹弹射；
+    - 蔷薇回廊 → **蔷薇花瓣炮台（`T` / `BOMB_TURRET`，`(13,3),(3,11)`）**：粉樱陶瓷底座 + 玫瑰金花瓣旋转炮筒与玫瑰金花瓣彗星炮弹（`fireball_projectile.gd`），踩踏/炸响自瞄开火；
+    - 阶梯花圃 → **青瓷清风风车亭（`W` / `WIND_MILL`，`(13,3),(3,11)`）**：新建 `windmill_base.png`、`windmill_vanes.png`、`ui_icon_windmill.png`，常转 4 叶风车触发 6× 疾转，卷风吹飞半径 5 格炸弹并疾行 3.0s；
+    - 星叶广场 → **星叶灵光充能塔（`E` / `CHARGE_SHRINE`，`(8,2),(8,12)`）**：精调丁香月白星晶石柱，瞬涨 +32% 终极技 + 2.5s 加速，满能赐护盾泡泡 + 5.0s 磁吸；
+    - 新春庙会 → **福运金锣鼓楼（`F` / `FORTUNE_GONG`，`(5,3),(11,11)`）**：新建 `fortune_gong_{ready,ring,cooldown}.png`、`ui_icon_gong.png`，朱红飞檐金锣踩踏/炸响释放音波震飞半径 4 格炸弹、震晕近敌 1.2s/重创 Boss 并赐 +22% 充能与 3.0s 吸金磁吸；
+    - 圣诞雪镇 → **寒霜雪晶冰塔（`I` / `FROST_TOTEM`，`(5,3),(11,11)`）**：新建 `frost_totem_{ready,cooldown}.png`、`ui_icon_frost.png`，覆雪松绿冰晶塔踩踏/炸响释出四向 5 格寒霜冰波，冰封敌方 1.8s、缓速重创 Boss 并赐 3.5s 踏雪疾行。
+  - 系统、AI、全景选图与实机验证（`scripts/core/{constants,grid,map_catalog}.gd`、`scripts/entities/{gimmick_system,board,token_system}.gd`、`scripts/ai/bot.gd`、`tests/bnb_audit_and_feel_test.gd`、`README.md`、`docs/DESIGN.md`、`docs/screenshots/`）：
+    - `Bot` 新增主动争夺风车亭、福运金锣与寒霜冰塔逻辑；`MapPreview` 实时渲染 6 座专属建筑与动态旋转风车叶；选图切换 6 图保持 `0.0px` 零位移；
+    - 完成 `1280×800` 实机 GPU 8 态目检并刷新 `docs/screenshots/{03,04,06,11}_*.png`；
+    - 自动化回归测试全面通过 **279 / 279 PASS（0 FAIL，0 ERR，0 LEAKS）**。

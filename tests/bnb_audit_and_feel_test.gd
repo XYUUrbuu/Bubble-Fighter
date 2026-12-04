@@ -197,17 +197,20 @@ func _test_bnb_rapid_placement_and_push_cooldown() -> void:
 	await _wait_physics(1)
 	_check(tokens.has_token(Vector2i(2, 1)), "bnb-rapid-second-bomb-placed")
 
-	# Walk-to-push stone at (6, 5) from (5, 5) by holding RIGHT for ~0.15s -> pushes stone & triggers cooldown!
+	# Walk-to-kick bomb at (6, 5) from (5, 5) by holding RIGHT for ~0.15s -> kicks bomb & triggers cooldown!
 	main.board.grid.set_cell(Vector2i(5, 5), Grid.CellType.FLOOR)
-	main.board.grid.set_cell(Vector2i(6, 5), Grid.CellType.STONE_BLOCK)
+	main.board.grid.set_cell(Vector2i(6, 5), Grid.CellType.FLOOR)
 	main.board.grid.set_cell(Vector2i(7, 5), Grid.CellType.FLOOR)
 	main.board.sync_grid()
+	player.can_kick = true
 	player.teleport_to(Vector2i(5, 5))
+	var kick_tok_placed: bool = tokens.try_place_token(Vector2i(6, 5), main.actors[1], 3, 2)
+	await _wait_physics(2)
 	player.facing_direction = Vector2i.RIGHT
 	Input.action_press(&"move_right")
 	await _wait_physics(16)
 	Input.action_release(&"move_right")
-	_check(main.board.grid.get_cell(Vector2i(7, 5)) == Grid.CellType.STONE_BLOCK and player.push_cooldown_remaining > 0.0,
+	_check(kick_tok_placed and not tokens.has_token(Vector2i(6, 5)) and player.push_cooldown_remaining > 0.0,
 		"push-still-triggers-cooldown", "cd=%.3f" % player.push_cooldown_remaining)
 
 	await _close_main(main)
@@ -254,16 +257,11 @@ func _test_stone_cannot_bury_pickup_and_random_spawn_legality() -> void:
 	var tokens: TokenSystem = main.token_system
 	var pickups: PickupSystem = main.pickup_system
 
-	# Set up stone at (6, 5), spawn pickup at (7, 5), try pushing stone from (5, 5) -> RIGHT into (7, 5)
-	main.board.grid.set_cell(Vector2i(5, 5), Grid.CellType.FLOOR)
-	main.board.grid.set_cell(Vector2i(6, 5), Grid.CellType.STONE_BLOCK)
-	main.board.grid.set_cell(Vector2i(7, 5), Grid.CellType.FLOOR)
-	main.board.sync_grid()
-	pickups.remove_pickup_at(Vector2i(7, 5))
+	# Pushable stone blocks are removed: try_push_stone always returns false and never moves blocks onto pickups
 	var spawned: bool = pickups.spawn_pickup(Vector2i(7, 5), Pickup.Type.RANGE)
-	var pushed: bool = tokens.try_push_from(player, Vector2i(5, 5), Vector2i.RIGHT)
-	_check(spawned and not pushed and main.board.grid.get_cell(Vector2i(6, 5)) == Grid.CellType.STONE_BLOCK,
-		"stone-push-blocked-by-pickup", "spawned=%s pushed=%s" % [str(spawned), str(pushed)])
+	var pushed: bool = tokens.try_push_stone(player, Vector2i(5, 5), Vector2i.RIGHT)
+	_check(spawned and not pushed,
+		"stone-push-removed-and-pickup-safe", "spawned=%s pushed=%s" % [str(spawned), str(pushed)])
 
 	# Random pickup legality: never spawns on active token; dead actor cell IS available
 	var token_cell: Vector2i = Vector2i(2, 1)
@@ -294,8 +292,8 @@ func _test_conveyor_blocked_token_settles() -> void:
 	gimmicks.set_physics_process(true)
 	await _wait_physics(15)
 	var mid_dist: float = token.global_position.distance_to(board.grid_to_global(start_cell))
-	# Now block next_cell with a stone block (so blocker doesn't ride the conveyor away)!
-	board.grid.set_cell(next_cell, Grid.CellType.STONE_BLOCK)
+	# Now block next_cell with a hard wall (so blocker doesn't ride the conveyor away)!
+	board.grid.set_cell(next_cell, Grid.CellType.HARD_WALL)
 	board.sync_grid()
 	await _wait_physics(30)
 	var settled_dist: float = token.global_position.distance_to(board.grid_to_global(start_cell))
@@ -1185,33 +1183,20 @@ func _test_themed_tiles_and_stone_push_boost_pad_guard() -> void:
 		"all-four-maps-use-distinct-themed-wall-pillar-crate-textures",
 		"borders=%d pillars=%d crates=%d" % [seen_borders.size(), seen_pillars.size(), seen_crates.size()])
 
-	# 2) Pushing STONE_BLOCK onto a BOOST_PAD or CONVEYOR gimmick is cleanly blocked
-	main.board.load_map(&"starleaf_plaza", false)
-	var board: Board = main.board
-	var tokens: TokenSystem = main.token_system
-	var boost_cell: Vector2i = Vector2i(-1, -1)
-	for g_val: Variant in board.grid.gimmicks.keys():
-		var c: Vector2i = Vector2i(g_val)
-		if board.grid.get_gimmick_type(c) == Grid.GimmickType.BOOST_PAD:
-			boost_cell = c
-			break
-	_check(boost_cell.x >= 0, "starleaf-has-boost-pad-for-push-test")
-	if boost_cell.x >= 0:
-		var stone_cell: Vector2i = boost_cell + Vector2i.LEFT
-		var pusher_cell: Vector2i = stone_cell + Vector2i.LEFT
-		board.grid.set_cell(pusher_cell, Grid.CellType.FLOOR)
-		board.grid.set_cell(stone_cell, Grid.CellType.STONE_BLOCK)
-		board.grid.set_cell(boost_cell, Grid.CellType.FLOOR)
-		board.sync_grid()
-		main.player.teleport_to(pusher_cell)
-		var pushed_onto_boost: bool = tokens.try_push_stone(main.player, pusher_cell, Vector2i.RIGHT)
-		_check(
-			not pushed_onto_boost
-			and board.grid.get_cell(stone_cell) == Grid.CellType.STONE_BLOCK
-			and board.grid.get_cell(boost_cell) == Grid.CellType.FLOOR,
-			"stone-push-blocked-by-boost-pad",
-			"pushed=%s stone=%d boost_tile=%d" % [str(pushed_onto_boost), board.grid.get_cell(stone_cell), board.grid.get_cell(boost_cell)]
-		)
+	# 2) Verify pushable stone blocks are completely removed from maps & UI feature icons
+	var zero_stones_all: bool = true
+	for mid_s: StringName in [&"garden_arena", &"rose_corridor", &"terraced_nursery", &"starleaf_plaza", &"newyear_fair", &"christmas_town"]:
+		main.board.load_map(mid_s, false)
+		for ct_s: int in main.board.grid.cells:
+			if ct_s == Grid.CellType.STONE_BLOCK:
+				zero_stones_all = false
+				break
+	_check(
+		zero_stones_all
+		and not MapSelectScreen.FEATURE_ICONS.has(MapPreview.STONE_FEATURE)
+		and not main.token_system.try_push_stone(main.player, Vector2i(5, 5), Vector2i.RIGHT),
+		"pushable-stone-blocks-completely-removed-from-maps-and-ui"
+	)
 
 	await _close_main(main)
 
@@ -3948,14 +3933,14 @@ func _test_special_interactive_buildings() -> void:
 	Session.set_bot_count(3)
 	Session.set_selected_character(&"claude")
 
-	# 1) All 6 maps load cleanly with symmetric new special buildings, connectivity, & MapSelectScreen icons
+	# 1) All 6 maps load cleanly with 6 DISTINCT exclusive special buildings (zero duplication, zero stone blocks!)
 	var expected_map_gimmicks: Dictionary = {
 		&"garden_arena": Grid.GimmickType.SPRING_PAD,
-		&"terraced_nursery": Grid.GimmickType.SPRING_PAD,
-		&"starleaf_plaza": Grid.GimmickType.CHARGE_SHRINE,
-		&"newyear_fair": Grid.GimmickType.CHARGE_SHRINE,
 		&"rose_corridor": Grid.GimmickType.BOMB_TURRET,
-		&"christmas_town": Grid.GimmickType.BOMB_TURRET,
+		&"terraced_nursery": Grid.GimmickType.WIND_MILL,
+		&"starleaf_plaza": Grid.GimmickType.CHARGE_SHRINE,
+		&"newyear_fair": Grid.GimmickType.FORTUNE_GONG,
+		&"christmas_town": Grid.GimmickType.FROST_TOTEM,
 	}
 	var all_maps_ok: bool = true
 	var detail_parts: Array[String] = []
@@ -3964,24 +3949,24 @@ func _test_special_interactive_buildings() -> void:
 		var g: Grid = MapLoader.load_map(String(info.get("path", "")))
 		var target_gt: int = int(expected_map_gimmicks[mid])
 		var count: int = 0
+		var has_stone: bool = false
 		if g != null:
 			for c_val: Variant in g.gimmicks.keys():
 				if g.get_gimmick_type(Vector2i(c_val)) == target_gt:
 					count += 1
-		if g == null or g.size != Constants.GRID_SIZE or count != 2:
+			for ct_i: int in g.cells:
+				if ct_i == Grid.CellType.STONE_BLOCK:
+					has_stone = true
+		if g == null or g.size != Constants.GRID_SIZE or count != 2 or has_stone:
 			all_maps_ok = false
-			detail_parts.append("%s=%d" % [String(mid), count])
-	var icons_ok: bool = (
-		MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.SPRING_PAD)
-		and MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.CHARGE_SHRINE)
-		and MapSelectScreen.FEATURE_ICONS.has(Grid.GimmickType.BOMB_TURRET)
-		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.SPRING_PAD)
-		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.CHARGE_SHRINE)
-		and MapSelectScreen.FEATURE_LABELS.has(Grid.GimmickType.BOMB_TURRET)
-	)
+			detail_parts.append("%s=%d(st=%s)" % [String(mid), count, str(has_stone)])
+	var icons_ok: bool = true
+	for gt_req: int in expected_map_gimmicks.values():
+		if not MapSelectScreen.FEATURE_ICONS.has(gt_req) or not MapSelectScreen.FEATURE_LABELS.has(gt_req):
+			icons_ok = false
 	_check(
 		all_maps_ok and icons_ok,
-		"special-buildings-all-6-maps-placement-sprites-and-connectivity",
+		"special-buildings-all-6-maps-exclusive-placement-sprites-and-zero-stones",
 		"maps=%s icons=%s bad=%s" % [str(all_maps_ok), str(icons_ok), ",".join(detail_parts)]
 	)
 
@@ -4101,6 +4086,76 @@ func _test_special_interactive_buildings() -> void:
 	)
 	await _close_main(tu_main)
 
+	# 6) WIND_MILL (Terraced Nursery exclusive): blows nearby bombs along gust dir + grants speed boost!
+	var wm_main: MatchController = await _open_main(&"terraced_nursery", true)
+	wm_main.gimmick_system.set_physics_process(true)
+	var wm_cell := Vector2i(13, 3)
+	var bomb_cell := Vector2i(12, 3)
+	wm_main.board.grid.set_cell(Vector2i(12, 3), Grid.CellType.FLOOR)
+	wm_main.board.grid.set_cell(Vector2i(11, 3), Grid.CellType.FLOOR)
+	wm_main.board.sync_grid()
+	wm_main.token_system.try_place_token(bomb_cell, wm_main.actors[1], 3, 2)
+	wm_main.player.boost_remaining = 0.0
+	wm_main.player.facing_direction = Vector2i.LEFT
+	wm_main.player.teleport_to(wm_cell)
+	await _wait_physics(10)
+	_check(
+		wm_main.gimmick_system.total_windmill_gusts >= 1
+		and not wm_main.board.grid.is_windmill_ready(wm_cell)
+		and wm_main.player.boost_remaining > 1.5
+		and not wm_main.token_system.has_token(bomb_cell),
+		"special-building-nursery-windmill-blows-bombs-and-boosts",
+		"gusts=%d boost=%.1f bomb_still=%s" % [wm_main.gimmick_system.total_windmill_gusts, wm_main.player.boost_remaining, str(wm_main.token_system.has_token(bomb_cell))]
+	)
+	await _close_main(wm_main)
+
+	# 7) FORTUNE_GONG (New Year Fair exclusive): repels bombs, dazes nearby enemy, grants +22% ult & magnet!
+	var fg_main: MatchController = await _open_main(&"newyear_fair", true)
+	fg_main.gimmick_system.set_physics_process(true)
+	var gong_cell := Vector2i(5, 3)
+	fg_main.board.grid.set_cell(Vector2i(7, 3), Grid.CellType.FLOOR)
+	fg_main.board.sync_grid()
+	var fg_foe: Player = fg_main.actors[1]
+	fg_foe.freeze_remaining = 0.0
+	fg_foe.teleport_to(Vector2i(7, 3))
+	fg_main.player.ultimate_charge = 10.0
+	fg_main.player.magnet_remaining = 0.0
+	fg_main.player.teleport_to(gong_cell)
+	await _wait_physics(4)
+	_check(
+		fg_main.gimmick_system.total_gong_rings >= 1
+		and not fg_main.board.grid.is_gong_ready(gong_cell)
+		and fg_main.player.ultimate_charge >= 31.5
+		and fg_main.player.magnet_remaining > 1.5
+		and fg_foe.freeze_remaining > 0.5,
+		"special-building-newyear-fortune-gong-ult-magnet-and-daze",
+		"rings=%d ult=%.1f mag=%.1f foe_frz=%.2f" % [fg_main.gimmick_system.total_gong_rings, fg_main.player.ultimate_charge, fg_main.player.magnet_remaining, fg_foe.freeze_remaining]
+	)
+	await _close_main(fg_main)
+
+	# 8) FROST_TOTEM (Christmas Town exclusive): 4-way frost cross freezes enemy down lane & grants frost-stride!
+	var ft_main: MatchController = await _open_main(&"christmas_town", true)
+	ft_main.gimmick_system.set_physics_process(true)
+	var frost_cell := Vector2i(5, 3)
+	for cx_f: int in range(6, 9):
+		ft_main.board.grid.set_cell(Vector2i(cx_f, 3), Grid.CellType.FLOOR)
+	ft_main.board.sync_grid()
+	var ft_foe: Player = ft_main.actors[1]
+	ft_foe.freeze_remaining = 0.0
+	ft_foe.teleport_to(Vector2i(8, 3))
+	ft_main.player.boost_remaining = 0.0
+	ft_main.player.teleport_to(frost_cell)
+	await _wait_physics(4)
+	_check(
+		ft_main.gimmick_system.total_frost_pulses >= 1
+		and not ft_main.board.grid.is_frost_totem_ready(frost_cell)
+		and ft_foe.freeze_remaining > 1.0
+		and ft_main.player.boost_remaining > 2.0,
+		"special-building-christmas-frost-totem-cross-freeze-and-stride",
+		"pulses=%d foe_frz=%.2f boost=%.1f" % [ft_main.gimmick_system.total_frost_pulses, ft_foe.freeze_remaining, ft_main.player.boost_remaining]
+	)
+	await _close_main(ft_main)
+
 
 func _test_sudden_death_ai_never_stuck_in_wall() -> void:
 	Session.set_two_player_enabled(false)
@@ -4127,13 +4182,19 @@ func _test_sudden_death_ai_never_stuck_in_wall() -> void:
 	var started: bool = bot._try_start_step(Vector2i.RIGHT)
 	# Bot's grid_position is now cell_b, while global_position is still centered in cell_a!
 	sd._land_stone(cell_a)
+	var imm_phys_1: Vector2i = board.global_to_grid(bot.global_position)
+	var imm_ok_1: bool = board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(imm_phys_1) and bot.grid_position != cell_a
 	await _wait_physics(8)
+	var wait_guard: int = 0
+	while bot.jump_active and wait_guard < 30:
+		await _wait_physics(1)
+		wait_guard += 1
 	var phys_1: Vector2i = board.global_to_grid(bot.global_position)
-	var case1_ok: bool = started and board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(phys_1) and bot.grid_position != cell_a
+	var case1_ok: bool = started and imm_ok_1 and board.grid.is_walkable(bot.grid_position) and board.grid.is_walkable(phys_1) and bot.grid_position != cell_a
 	_check(
 		case1_ok,
 		"sudden-death-mid-step-start-cell-stone-never-traps-bot",
-		"cell=%s phys=%s wall_a=%s" % [str(bot.grid_position), str(phys_1), str(board.grid.get_cell(cell_a))]
+		"imm=%s cell=%s phys=%s wall_a=%s" % [str(imm_ok_1), str(bot.grid_position), str(phys_1), str(board.grid.get_cell(cell_a))]
 	)
 
 	# 2) Trailing collider edge clip: Bot center just crossed into cell_d while 24x24 box still overlaps cell_c!

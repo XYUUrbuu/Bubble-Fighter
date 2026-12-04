@@ -119,13 +119,13 @@ func _draw() -> void:
 	var back: Vector2 = -_velocity.normalized()
 	var pulse: float = 0.90 + 0.14 * sin(_elapsed * 26.0)
 	if _cannon_style:
-		# 花园烟花炮台专属：金红彗星烟花弹（高对比易辨认）
-		draw_line(Vector2.ZERO, back * (30.0 * tile_scale), Color(0.98, 0.28, 0.20, 0.58), 16.0 * tile_scale * pulse, true)
-		draw_line(Vector2.ZERO, back * (20.0 * tile_scale), Color(1.0, 0.84, 0.28, 0.90), 9.5 * tile_scale * pulse, true)
-		draw_circle(Vector2.ZERO, 13.5 * tile_scale * pulse, Color(0.92, 0.30, 0.22, 0.96))
-		draw_circle(Vector2.ZERO, 9.6 * tile_scale * pulse, Color(1.0, 0.82, 0.26, 0.98))
-		draw_arc(Vector2.ZERO, 13.5 * tile_scale * pulse, 0.0, TAU, 18, Color(1.0, 0.96, 0.72, 0.88), 2.2 * tile_scale, true)
-		draw_circle(Vector2(-2.0, -2.0), 4.6 * tile_scale, Color(1.0, 0.99, 0.92, 1.0))
+		# 蔷薇花瓣炮台专属：玫瑰金粉樱花瓣彗星炮弹（柔和浪漫又高辨识度）
+		draw_line(Vector2.ZERO, back * (30.0 * tile_scale), Color(0.96, 0.44, 0.62, 0.56), 16.0 * tile_scale * pulse, true)
+		draw_line(Vector2.ZERO, back * (20.0 * tile_scale), Color(1.0, 0.84, 0.52, 0.90), 9.5 * tile_scale * pulse, true)
+		draw_circle(Vector2.ZERO, 13.5 * tile_scale * pulse, Color(0.94, 0.42, 0.60, 0.96))
+		draw_circle(Vector2.ZERO, 9.6 * tile_scale * pulse, Color(1.0, 0.86, 0.56, 0.98))
+		draw_arc(Vector2.ZERO, 13.5 * tile_scale * pulse, 0.0, TAU, 18, Color(1.0, 0.94, 0.86, 0.92), 2.2 * tile_scale, true)
+		draw_circle(Vector2(-2.0, -2.0), 4.6 * tile_scale, Color(1.0, 0.99, 0.96, 1.0))
 		return
 	# 火焰尾焰
 	draw_line(Vector2.ZERO, back * (24.0 * tile_scale), Color(1.0, 0.36, 0.18, 0.55), 14.0 * tile_scale * pulse, true)

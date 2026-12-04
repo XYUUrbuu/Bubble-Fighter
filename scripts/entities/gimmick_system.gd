@@ -11,6 +11,9 @@ const CARDINAL_DIRS: Array[Vector2i] = [
 var total_spring_launches: int = 0
 var total_shrine_activations: int = 0
 var total_turret_fires: int = 0
+var total_windmill_gusts: int = 0
+var total_gong_rings: int = 0
+var total_frost_pulses: int = 0
 
 var _board: Board = null
 var _tokens: TokenSystem = null
@@ -45,6 +48,9 @@ func setup(board: Board, tokens: TokenSystem, actors: Array) -> void:
 	total_spring_launches = 0
 	total_shrine_activations = 0
 	total_turret_fires = 0
+	total_windmill_gusts = 0
+	total_gong_rings = 0
+	total_frost_pulses = 0
 	if _board == null or _board.grid == null or _tokens == null:
 		return
 
@@ -82,6 +88,12 @@ func _physics_process(delta: float) -> void:
 				continue
 			if _try_fire_turret_from_actor(p, contact_cell):
 				continue
+			if _try_trigger_windmill(p, contact_cell):
+				continue
+			if _try_trigger_fortune_gong(p, contact_cell):
+				continue
+			if _try_trigger_frost_totem(p, contact_cell):
+				continue
 			if _try_spring_actor(p, contact_cell):
 				continue
 		_move_entity(actor, contact_cell, delta)
@@ -102,9 +114,20 @@ func on_explosion_blast(blast_cells: Array[Vector2i], attacker: Node2D) -> void:
 	if _board == null or _board.grid == null or _tokens == null:
 		return
 	for cell: Vector2i in blast_cells:
-		if _board.grid.get_gimmick_type(cell) == Grid.GimmickType.BOMB_TURRET and _board.grid.is_turret_ready(cell):
-			var aim_dir: Vector2i = _choose_turret_aim_direction(cell, attacker)
-			_fire_turret(cell, attacker, aim_dir)
+		match _board.grid.get_gimmick_type(cell):
+			Grid.GimmickType.BOMB_TURRET:
+				if _board.grid.is_turret_ready(cell):
+					var aim_dir: Vector2i = _choose_turret_aim_direction(cell, attacker)
+					_fire_turret(cell, attacker, aim_dir)
+			Grid.GimmickType.WIND_MILL:
+				if _board.grid.is_windmill_ready(cell):
+					_activate_windmill(cell, attacker)
+			Grid.GimmickType.FORTUNE_GONG:
+				if _board.grid.is_gong_ready(cell):
+					_activate_fortune_gong(cell, attacker)
+			Grid.GimmickType.FROST_TOTEM:
+				if _board.grid.is_frost_totem_ready(cell):
+					_activate_frost_totem(cell, attacker)
 
 
 func _configure_gimmicks() -> void:
@@ -128,6 +151,20 @@ func _configure_gimmicks() -> void:
 				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.TURRET_COOLDOWN_SECONDS)
 				_board.grid.set_gimmick_state_value(cell, "fire_flash", 0.0)
 				_board.grid.set_gimmick_state_value(cell, "aim_dir", g_dir)
+			Grid.GimmickType.WIND_MILL:
+				var w_dir: Vector2i = _board.grid.get_gimmick(cell).get("direction", _inward_direction(cell))
+				_board.grid.set_gimmick_state_value(cell, "cooldown", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.WIND_MILL_COOLDOWN_SECONDS)
+				_board.grid.set_gimmick_state_value(cell, "burst_timer", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "wind_dir", w_dir)
+			Grid.GimmickType.FORTUNE_GONG:
+				_board.grid.set_gimmick_state_value(cell, "cooldown", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.FORTUNE_GONG_COOLDOWN_SECONDS)
+				_board.grid.set_gimmick_state_value(cell, "ring_timer", 0.0)
+			Grid.GimmickType.FROST_TOTEM:
+				_board.grid.set_gimmick_state_value(cell, "cooldown", 0.0)
+				_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.FROST_TOTEM_COOLDOWN_SECONDS)
+				_board.grid.set_gimmick_state_value(cell, "pulse_timer", 0.0)
 
 	if portal_cells.size() == 2:
 		_portal_pairs[portal_cells[0]] = portal_cells[1]
@@ -177,6 +214,27 @@ func _update_special_building_timers(delta: float) -> void:
 				var ff: float = float(state.get("fire_flash", 0.0))
 				if ff > 0.0:
 					state["fire_flash"] = maxf(ff - delta, 0.0)
+			Grid.GimmickType.WIND_MILL:
+				var wcd: float = float(state.get("cooldown", 0.0))
+				if wcd > 0.0:
+					state["cooldown"] = maxf(wcd - delta, 0.0)
+				var wb: float = float(state.get("burst_timer", 0.0))
+				if wb > 0.0:
+					state["burst_timer"] = maxf(wb - delta, 0.0)
+			Grid.GimmickType.FORTUNE_GONG:
+				var gcd: float = float(state.get("cooldown", 0.0))
+				if gcd > 0.0:
+					state["cooldown"] = maxf(gcd - delta, 0.0)
+				var gr: float = float(state.get("ring_timer", 0.0))
+				if gr > 0.0:
+					state["ring_timer"] = maxf(gr - delta, 0.0)
+			Grid.GimmickType.FROST_TOTEM:
+				var fcd: float = float(state.get("cooldown", 0.0))
+				if fcd > 0.0:
+					state["cooldown"] = maxf(fcd - delta, 0.0)
+				var fp: float = float(state.get("pulse_timer", 0.0))
+				if fp > 0.0:
+					state["pulse_timer"] = maxf(fp - delta, 0.0)
 
 
 func _try_spring_actor(actor: Player, cell: Vector2i) -> bool:
@@ -448,8 +506,143 @@ func _fire_turret(cell: Vector2i, activator: Node2D, aim_dir: Vector2i) -> void:
 	_tokens.fire_turret_cannonball(activator, world_pos, aim_dir)
 	Events.floating_text_requested.emit(
 		world_pos + Vector2(0.0, -26.0),
-		"💥 炮台开火!",
-		Color(1.0, 0.56, 0.24)
+		"🌹 蔷薇炮开火!",
+		Color(0.98, 0.50, 0.66)
+	)
+
+
+func _try_trigger_windmill(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.WIND_MILL:
+		return false
+	if actor.sky_drop_mode or not _board.grid.is_windmill_ready(cell):
+		return false
+	_activate_windmill(cell, actor)
+	actor.trigger_action_pop(0.9)
+	return true
+
+
+func _activate_windmill(cell: Vector2i, activator: Node2D) -> void:
+	var wind_dir: Vector2i = _inward_direction(cell)
+	if activator is Player and CARDINAL_DIRS.has((activator as Player).facing_direction):
+		wind_dir = (activator as Player).facing_direction
+	_board.grid.set_gimmick_state_value(cell, "wind_dir", wind_dir)
+	_board.grid.set_gimmick_state_value(cell, "cooldown", Constants.WIND_MILL_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.WIND_MILL_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "burst_timer", Constants.WIND_MILL_SPIN_BURST_SECONDS)
+	total_windmill_gusts += 1
+
+	var blown: int = _tokens.blow_nearby_tokens(activator, cell, wind_dir, Constants.WIND_MILL_RADIUS_CELLS)
+	if activator is Player and is_instance_valid(activator):
+		var p: Player = activator as Player
+		p.apply_speed_boost(Constants.WIND_MILL_BOOST_SECONDS)
+		p.invincible_remaining = maxf(p.invincible_remaining, 0.25)
+	Audio.play_sfx(&"boost")
+	var label: String = "🍃 清风吹弹 ×%d!" % blown if blown > 0 else "🍃 清风疾行!"
+	Events.floating_text_requested.emit(
+		_board.grid_to_global(cell) + Vector2(0.0, -26.0),
+		label,
+		Color(0.36, 0.84, 0.72)
+	)
+
+
+func _try_trigger_fortune_gong(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.FORTUNE_GONG:
+		return false
+	if actor.sky_drop_mode or not _board.grid.is_gong_ready(cell):
+		return false
+	_activate_fortune_gong(cell, actor)
+	actor.trigger_action_pop(1.0)
+	return true
+
+
+func _activate_fortune_gong(cell: Vector2i, activator: Node2D) -> void:
+	_board.grid.set_gimmick_state_value(cell, "cooldown", Constants.FORTUNE_GONG_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.FORTUNE_GONG_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "ring_timer", Constants.FORTUNE_GONG_RING_SECONDS)
+	total_gong_rings += 1
+
+	# 1) 音波震飞半径 4 格内所有炸弹
+	_tokens.repel_nearby_tokens(activator, cell, Constants.FORTUNE_GONG_RADIUS_CELLS)
+
+	# 2) 震晕半径 4 格内非友方对手；若处于 Boss 突袭则共振重创 Boss！
+	for actor_val: Variant in _actors:
+		var opp: Player = actor_val as Player
+		if not _is_valid_turret_target(opp, activator):
+			continue
+		var d: int = absi(opp.grid_position.x - cell.x) + absi(opp.grid_position.y - cell.y)
+		if d <= Constants.FORTUNE_GONG_RADIUS_CELLS:
+			opp.apply_freeze(Constants.FORTUNE_GONG_FREEZE_SECONDS)
+
+	if _boss_raid != null and _boss_raid.is_active():
+		_boss_raid.apply_weapon_hit(activator, &"laser", _board.grid_to_global(cell))
+
+	# 3) 赐予敲锣者鸿运回能 +22% 与全图磁吸祝福（狂吸新春红包与道具！）
+	if activator is Player and is_instance_valid(activator):
+		var p: Player = activator as Player
+		p.add_ultimate_charge(Constants.FORTUNE_GONG_ULT_BONUS)
+		p.magnet_remaining = maxf(p.magnet_remaining, Constants.FORTUNE_GONG_MAGNET_SECONDS)
+
+	Audio.play_sfx(&"fuse_merge")
+	Audio.play_sfx(&"ui_confirm")
+	Events.floating_text_requested.emit(
+		_board.grid_to_global(cell) + Vector2(0.0, -28.0),
+		"🔔 福运金锣 +%d%%!" % roundi(Constants.FORTUNE_GONG_ULT_BONUS),
+		Color(1.0, 0.78, 0.24)
+	)
+
+
+func _try_trigger_frost_totem(actor: Player, cell: Vector2i) -> bool:
+	if _board.grid.get_gimmick_type(cell) != Grid.GimmickType.FROST_TOTEM:
+		return false
+	if actor.sky_drop_mode or not _board.grid.is_frost_totem_ready(cell):
+		return false
+	_activate_frost_totem(cell, actor)
+	actor.trigger_action_pop(0.95)
+	return true
+
+
+func _activate_frost_totem(cell: Vector2i, activator: Node2D) -> void:
+	_board.grid.set_gimmick_state_value(cell, "cooldown", Constants.FROST_TOTEM_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "max_cooldown", Constants.FROST_TOTEM_COOLDOWN_SECONDS)
+	_board.grid.set_gimmick_state_value(cell, "pulse_timer", Constants.FROST_TOTEM_PULSE_SECONDS)
+	total_frost_pulses += 1
+
+	var hit_cells: Array[Vector2i] = []
+	var boss_hit: bool = false
+	for dir: Vector2i in CARDINAL_DIRS:
+		for step: int in range(1, Constants.FROST_TOTEM_RANGE_CELLS + 1):
+			var c: Vector2i = cell + dir * step
+			if not _board.grid.is_inside(c):
+				break
+			if _boss_raid != null and _boss_raid.is_boss_cell(c):
+				boss_hit = true
+				hit_cells.append(c)
+				break
+			var ct: int = _board.grid.get_cell(c)
+			if ct == Grid.CellType.HARD_WALL or ct == Grid.CellType.STONE_BLOCK or _board.grid.is_gate_closed(c):
+				break
+			hit_cells.append(c)
+			if ct == Grid.CellType.CRATE:
+				break
+
+	for actor_val: Variant in _actors:
+		var opp: Player = actor_val as Player
+		if not _is_valid_turret_target(opp, activator):
+			continue
+		if hit_cells.has(opp.grid_position):
+			opp.apply_freeze(Constants.FROST_TOTEM_FREEZE_SECONDS)
+
+	if boss_hit and _boss_raid != null and _boss_raid.is_active():
+		_boss_raid.apply_weapon_hit(activator, &"freeze", _board.grid_to_global(cell))
+
+	if activator is Player and is_instance_valid(activator):
+		(activator as Player).apply_speed_boost(Constants.FROST_TOTEM_BOOST_SECONDS)
+
+	Audio.play_sfx(&"freeze")
+	Events.floating_text_requested.emit(
+		_board.grid_to_global(cell) + Vector2(0.0, -28.0),
+		"❄ 寒霜冰封波!",
+		Color(0.46, 0.86, 1.0)
 	)
 
 

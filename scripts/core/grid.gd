@@ -2,7 +2,18 @@ class_name Grid
 extends RefCounted
 
 enum CellType { FLOOR, HARD_WALL, CRATE, STONE_BLOCK }
-enum GimmickType { PORTAL, GATE, CONVEYOR, BOOST_PAD, SPRING_PAD, CHARGE_SHRINE, BOMB_TURRET }
+enum GimmickType {
+	PORTAL,
+	GATE,
+	CONVEYOR,
+	BOOST_PAD,
+	SPRING_PAD,
+	CHARGE_SHRINE,
+	BOMB_TURRET,
+	WIND_MILL,
+	FORTUNE_GONG,
+	FROST_TOTEM,
+}
 enum GateState { OPEN, WARNING, CLOSED }
 
 var size: Vector2i
@@ -74,6 +85,24 @@ func is_shrine_ready(cell: Vector2i) -> bool:
 
 func is_turret_ready(cell: Vector2i) -> bool:
 	if get_gimmick_type(cell) != GimmickType.BOMB_TURRET:
+		return false
+	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
+
+
+func is_windmill_ready(cell: Vector2i) -> bool:
+	if get_gimmick_type(cell) != GimmickType.WIND_MILL:
+		return false
+	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
+
+
+func is_gong_ready(cell: Vector2i) -> bool:
+	if get_gimmick_type(cell) != GimmickType.FORTUNE_GONG:
+		return false
+	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
+
+
+func is_frost_totem_ready(cell: Vector2i) -> bool:
+	if get_gimmick_type(cell) != GimmickType.FROST_TOTEM:
 		return false
 	return float(get_gimmick_state(cell).get("cooldown", 0.0)) <= 0.0
 

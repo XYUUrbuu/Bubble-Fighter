@@ -3,11 +3,11 @@
 #.#C#C#...#C#C#.#
 #.CJ.CC.C.CC.CC.#
 #.#C#C#...#C#C#.#
-#CC.CB.....BC.CC#
+#CC.CC.....CC.CC#
 #.C..C.....C..C.#
 #C.C.........C.C#
 #.C..C.....C..C.#
-#CC.CB.....BC.CC#
+#CC.CC.....CC.CC#
 #.#C#C#...#C#C#.#
 #.CC.CC.C.CC.JC.#
 #.#C#C#...#C#C#.#

@@ -129,16 +129,26 @@ func _append_ready_special_building_goals(goals: Dictionary, danger: Dictionary,
 	for g_val: Variant in _board.grid.gimmicks.keys():
 		var g_cell: Vector2i = Vector2i(g_val)
 		var g_type: int = _board.grid.get_gimmick_type(g_cell)
-		if g_type != Grid.GimmickType.CHARGE_SHRINE and g_type != Grid.GimmickType.BOMB_TURRET:
+		var is_ready_building: bool = false
+		match g_type:
+			Grid.GimmickType.CHARGE_SHRINE:
+				is_ready_building = _board.grid.is_shrine_ready(g_cell)
+			Grid.GimmickType.BOMB_TURRET:
+				is_ready_building = _board.grid.is_turret_ready(g_cell)
+			Grid.GimmickType.WIND_MILL:
+				is_ready_building = _board.grid.is_windmill_ready(g_cell)
+			Grid.GimmickType.FORTUNE_GONG:
+				is_ready_building = _board.grid.is_gong_ready(g_cell)
+			Grid.GimmickType.FROST_TOTEM:
+				is_ready_building = _board.grid.is_frost_totem_ready(g_cell)
+			_:
+				continue
+		if not is_ready_building:
 			continue
 		var dist: int = absi(g_cell.x - grid_position.x) + absi(g_cell.y - grid_position.y)
 		if dist <= 0 or dist > max_dist:
 			continue
-		if not _can_enter(g_cell, danger):
-			continue
-		if g_type == Grid.GimmickType.CHARGE_SHRINE and _board.grid.is_shrine_ready(g_cell):
-			goals[g_cell] = true
-		elif g_type == Grid.GimmickType.BOMB_TURRET and _board.grid.is_turret_ready(g_cell):
+		if _can_enter(g_cell, danger):
 			goals[g_cell] = true
 
 

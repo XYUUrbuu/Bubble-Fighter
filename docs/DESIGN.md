@@ -711,3 +711,13 @@
     1. `SuddenDeathSystem`：`_land_stone()` 全面覆盖 `grid_position` / `phys_cell` 直接命中、`jump_target_cell` 空中改道、`grid_step_active` 起格及 `24×24` 碰撞盒边界擦挂推离；升级 `_find_nearest_safe_cell()` 规避 1×1 孤立死角与已占格；每物理帧增加 `_recover_wall_trapped_actors()` 持续兜底脱困；
     2. `Player` & `Bot`：`teleport_to()` 同步清除 `jump_active` / `dash_remaining` 与 Bot 过期路径；`_advance_grid_step()` 预检目标格可行走性，并在起格变墙、目标格畅通时顺势落位到目标格而非倒退进墙；`_cancel_grid_step()` / `_settle_grid_step()` / `_update_sky_jump()` 落位前强制校验 `is_walkable` 并回退至 `find_nearest_walkable_cell()`；`Bot._physics_process()` 增设防嵌墙自愈守卫，并在被缩圈预警包围时通过 `_choose_least_danger_step()` 主动向安全内圈撤离。
   - 自动化回归测试扩展至 **277 / 277 PASS（0 FAIL，0 ERR，0 LEAKS）**，含 55+ 颗高速螺旋落石 + 3 名实机 AI 零嵌墙压测。
+- **13.28 六图独享主题专属功能建筑实装与彻底移除可推石块（2026-12-04）**：
+  - **全图移除可推石块（`STONE_BLOCK` / `B`）**：清空 `garden_arena.txt` 与 `starleaf_plaza.txt` 中的所有 `B` 格（改为柔和可炸景物 `C`）；`MapLoader` 对历史 `"B"` 符号安全回退至 `FLOOR`；`Board` 移除 `stone_anchors` 随机生成逻辑；`Player` / `TokenSystem` 停用推石块路径（完整保留踢弹手套与 Grok 走撞踢弹滑行）；`MapPreview` / `MapSelectScreen` 移除 `推石块` 特性标签与图标。
+  - **六图 100% 独享主题专属功能建筑（零跨图重复）**：扩展 `Grid.GimmickType`（新增 `WIND_MILL` / `FORTUNE_GONG` / `FROST_TOTEM`）、`MapLoader`（新增 `W` / `F` / `I`）与 `tools/generate_special_buildings.py`（4× 超采样绘本风重绘并生成全 6 套建筑精灵及 UI 图标，共 10 张新 PNG + 10 张风格贴图更新）：
+    1. **花园竞技场 → 暖阳弹跳蘑菇台（`J` / `SPRING_PAD`，`(3,3),(13,11)`）**：暖象牙草坪石环 + 珊瑚波点弹簧蘑菇，角色凌空越障 3 格、炸弹弹射飞雷 3 格；
+    2. **蔷薇回廊 → 蔷薇花瓣炮台（`T` / `BOMB_TURRET`，`(13,3),(3,11)`）**：重绘粉樱瓷底座 + 玫瑰金花瓣旋转炮筒与 `FireballProjectile` 玫瑰金花瓣彗星弹，踩踏/炸响自瞄敌方或 Boss；
+    3. **阶梯花圃 → 青瓷清风风车亭（`W` / `WIND_MILL`，`(13,3),(3,11)`）**：青瓷石台 + 薄荷天蓝 4 叶常转风车（`7.0s` 冷却，触发 `6×` 疾转 `1.4s`），踩踏或炸响吹飞半径 5 格内所有炸弹（`TokenSystem.blow_nearby_tokens()`）并赐 `3.0s` 清风疾行；
+    4. **星叶广场 → 星叶灵光充能塔（`E` / `CHARGE_SHRINE`，`(8,2),(8,12)`）**：精调月白星叶石柱 + 丁香星金双晶，瞬涨 `+32%` 终极技与 `2.5s` 加速，满能改赐护盾泡泡 + `5.0s` 磁吸；
+    5. **新春庙会 → 福运金锣鼓楼（`F` / `FORTUNE_GONG`，`(5,3),(11,11)`）**：朱红飞檐亭架 + 锻金福纹大锣（`9.0s` 冷却），踩踏或炸响释放金色声波环：震飞半径 4 格炸弹、震晕近敌 `1.2s`、重创 Boss，并赐 `+22%` 大招充能与 `3.0s` 吸金磁吸；
+    6. **圣诞雪镇 → 寒霜雪晶冰塔（`I` / `FROST_TOTEM`，`(5,3),(11,11)`）**：覆雪松绿灯台 + 冰蓝六角晶塔（`8.5s` 冷却），踩踏或炸响释出四向 5 格寒霜十字冰波，穿透冰封敌方 `1.8s`、缓速重创 Boss 并赐 `3.5s` 踏雪疾行。
+  - **AI、全景选图与验证**：`Bot._append_ready_special_building_goals()` 统一纳入全部 5 类可主动触发专属建筑；`MapPreview` 实时绘制全部 6 类专属建筑与旋转风车叶；`MapSelectScreen` 切换 6 图仍保持 `0.0px` 零位移；完成全 6 图 `1280×800` 实机 GPU 目检并刷新 showcase 截图；自动化回归测试扩展至 **279 / 279 PASS（0 FAIL，0 ERR，0 LEAKS）**。

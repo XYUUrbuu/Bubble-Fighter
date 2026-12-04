@@ -19,6 +19,10 @@ const GATE: Texture2D = preload("res://art/gimmicks/gate_open.png")
 const SPRING_PAD: Texture2D = preload("res://art/gimmicks/spring_pad_01.png")
 const CHARGE_SHRINE: Texture2D = preload("res://art/gimmicks/charge_shrine_ready.png")
 const BOMB_TURRET: Texture2D = preload("res://art/gimmicks/turret_idle.png")
+const WINDMILL_BASE: Texture2D = preload("res://art/gimmicks/windmill_base.png")
+const WINDMILL_VANES: Texture2D = preload("res://art/gimmicks/windmill_vanes.png")
+const FORTUNE_GONG: Texture2D = preload("res://art/gimmicks/fortune_gong_ready.png")
+const FROST_TOTEM: Texture2D = preload("res://art/gimmicks/frost_totem_ready.png")
 const SKY_ABYSS: Texture2D = preload("res://art/ui/sky_drop_abyss.png")
 const SKY_SLAB_A: Texture2D = preload("res://art/tiles/sky_slab_01.png")
 const SKY_SLAB_B: Texture2D = preload("res://art/tiles/sky_slab_02.png")
@@ -89,11 +93,6 @@ func get_feature_types() -> Array[int]:
 		var gimmick_type: int = _grid.get_gimmick_type(cell)
 		if gimmick_type >= 0 and not features.has(gimmick_type):
 			features.append(gimmick_type)
-
-	for cell_type: int in _grid.cells:
-		if cell_type == Grid.CellType.STONE_BLOCK:
-			features.append(STONE_FEATURE)
-			break
 	return features
 
 
@@ -406,8 +405,36 @@ func _draw_gimmick(cell: Vector2i, cell_rect: Rect2) -> void:
 			var aim_dir: Vector2i = _grid.get_gimmick(cell).get("direction", Vector2i.RIGHT)
 			if highlighted or panoramic_mode:
 				var tp: float = 0.5 + 0.5 * sin(_elapsed * 5.6)
-				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.48, Color(1.0, 0.60, 0.24, 0.22 + 0.14 * tp))
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.48, Color(0.96, 0.54, 0.68, 0.22 + 0.14 * tp))
 			var centered_t := Rect2(-cell_rect.size * 0.54, cell_rect.size * 1.08)
 			draw_set_transform(cell_rect.get_center(), Vector2(aim_dir).angle(), Vector2.ONE)
 			draw_texture_rect(BOMB_TURRET, centered_t, false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Grid.GimmickType.WIND_MILL:
+			if highlighted or panoramic_mode:
+				var wp: float = 0.5 + 0.5 * sin(_elapsed * 4.8)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.50, Color(0.42, 0.88, 0.80, 0.22 + 0.12 * wp))
+			draw_texture_rect(WINDMILL_BASE, cell_rect.grow(cell_rect.size.x * 0.03), false)
+			var vr := Rect2(-cell_rect.size * 0.54, cell_rect.size * 1.08)
+			draw_set_transform(cell_rect.get_center(), _elapsed * 2.2, Vector2.ONE)
+			draw_texture_rect(WINDMILL_VANES, vr, false)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Grid.GimmickType.FORTUNE_GONG:
+			if highlighted or panoramic_mode:
+				var gp: float = 0.5 + 0.5 * sin(_elapsed * 4.8)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.52, Color(1.0, 0.76, 0.28, 0.24 + 0.14 * gp))
+			var g_rect := Rect2(
+				cell_rect.position + Vector2(-cell_rect.size.x * 0.05, -cell_rect.size.y * 0.12),
+				cell_rect.size * Vector2(1.10, 1.14)
+			)
+			draw_texture_rect(FORTUNE_GONG, g_rect, false)
+		Grid.GimmickType.FROST_TOTEM:
+			if highlighted or panoramic_mode:
+				var fp: float = 0.5 + 0.5 * sin(_elapsed * 4.5)
+				draw_circle(cell_rect.get_center(), cell_rect.size.x * 0.52, Color(0.54, 0.88, 1.0, 0.24 + 0.14 * fp))
+				draw_arc(cell_rect.get_center(), cell_rect.size.x * (0.50 + 0.10 * fp), 0.0, TAU, 16, Color(0.76, 0.94, 1.0, 0.74), 1.5, true)
+			var f_rect := Rect2(
+				cell_rect.position + Vector2(-cell_rect.size.x * 0.06, -cell_rect.size.y * 0.16),
+				cell_rect.size * Vector2(1.12, 1.18)
+			)
+			draw_texture_rect(FROST_TOTEM, f_rect, false)

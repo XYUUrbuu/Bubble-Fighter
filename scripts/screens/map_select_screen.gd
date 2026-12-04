@@ -35,7 +35,9 @@ const FEATURE_ICONS: Dictionary = {
 	Grid.GimmickType.SPRING_PAD: preload("res://art/ui/ui_icon_spring.png"),
 	Grid.GimmickType.CHARGE_SHRINE: preload("res://art/ui/ui_icon_shrine.png"),
 	Grid.GimmickType.BOMB_TURRET: preload("res://art/ui/ui_icon_turret.png"),
-	MapPreview.STONE_FEATURE: preload("res://art/ui/ui_icon_stone.png"),
+	Grid.GimmickType.WIND_MILL: preload("res://art/ui/ui_icon_windmill.png"),
+	Grid.GimmickType.FORTUNE_GONG: preload("res://art/ui/ui_icon_gong.png"),
+	Grid.GimmickType.FROST_TOTEM: preload("res://art/ui/ui_icon_frost.png"),
 }
 
 const FEATURE_LABELS: Dictionary = {
@@ -43,28 +45,30 @@ const FEATURE_LABELS: Dictionary = {
 	Grid.GimmickType.GATE: "定时滑门",
 	Grid.GimmickType.CONVEYOR: "传送带",
 	Grid.GimmickType.BOOST_PAD: "加速板",
-	Grid.GimmickType.SPRING_PAD: "弹跳蘑菇台",
-	Grid.GimmickType.CHARGE_SHRINE: "灵光充能塔",
-	Grid.GimmickType.BOMB_TURRET: "烟花炮台",
-	MapPreview.STONE_FEATURE: "推石块",
+	Grid.GimmickType.SPRING_PAD: "暖阳弹跳蘑菇台",
+	Grid.GimmickType.CHARGE_SHRINE: "星叶灵光充能塔",
+	Grid.GimmickType.BOMB_TURRET: "蔷薇花瓣炮台",
+	Grid.GimmickType.WIND_MILL: "青瓷清风风车亭",
+	Grid.GimmickType.FORTUNE_GONG: "福运金锣鼓楼",
+	Grid.GimmickType.FROST_TOTEM: "寒霜雪晶冰塔",
 }
 
 const MAP_SHORT_DESCRIPTIONS: Dictionary = {
-	&"garden_arena": "经典草坪配弹跳蘑菇台，越障飞跃与弹射飞弹奇袭。",
-	&"rose_corridor": "传送门+定时滑门配烟花炮台，穿门炮击制霸长廊。",
-	&"terraced_nursery": "高速传送带接加速板与弹跳蘑菇台，飞檐走壁撤离。",
-	&"starleaf_plaza": "推石块封路攻防，抢占南北灵光充能塔秒充终极技。",
-	&"newyear_fair": "中庭迎春爆竹齐鸣、红包雨与灵光充能塔狂放大招。",
-	&"christmas_town": "16 格冰道滑弹配烟花炮台压制，雪橇空投与巨雪球。",
+	&"garden_arena": "专属暖阳弹跳蘑菇台，越障飞跃 3 格或凌空弹射飞弹。",
+	&"rose_corridor": "专属蔷薇花瓣炮台配传送滑门，穿门自瞄炮击压制长廊。",
+	&"terraced_nursery": "专属青瓷清风风车亭卷风吹弹，接力双线传送带奇袭。",
+	&"starleaf_plaza": "专属星叶灵光充能塔秒充大招，满能赐圣盾与磁吸祝福。",
+	&"newyear_fair": "专属福运金锣鼓楼音波震弹吸红包，点亮中庭爆竹齐鸣。",
+	&"christmas_town": "专属寒霜雪晶冰塔四向冰封波，配 16 格冰道与巨雪球。",
 }
 
 const MAP_TAGS: Dictionary = {
-	&"garden_arena": "✦ 经典草坪",
-	&"rose_corridor": "✦ 传送滑门",
-	&"terraced_nursery": "✦ 极速传带",
-	&"starleaf_plaza": "✦ 石块攻防",
-	&"newyear_fair": "✦ 节日特色",
-	&"christmas_town": "✦ 冰雪新图",
+	&"garden_arena": "✦ 弹跳奇袭",
+	&"rose_corridor": "✦ 炮台滑门",
+	&"terraced_nursery": "✦ 清风传带",
+	&"starleaf_plaza": "✦ 星晶充能",
+	&"newyear_fair": "✦ 金锣爆竹",
+	&"christmas_town": "✦ 寒霜雪镇",
 }
 
 const MAP_THEME_COLORS: Dictionary = {
@@ -240,10 +244,6 @@ func _extract_map_features(id: StringName, info: Dictionary) -> Array[int]:
 				var g_type: int = grid.get_gimmick_type(cell)
 				if g_type >= 0 and not features.has(g_type):
 					features.append(g_type)
-			for c_type: int in grid.cells:
-				if c_type == Grid.CellType.STONE_BLOCK:
-					features.append(MapPreview.STONE_FEATURE)
-					break
 	_map_features_cache[id] = features
 	return features
 

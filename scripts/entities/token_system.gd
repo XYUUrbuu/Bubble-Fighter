@@ -201,9 +201,7 @@ func try_place_line_tokens(
 
 
 func try_push_from(pushed_by: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:
-	if try_kick_token(pushed_by, from_cell, direction):
-		return true
-	return try_push_stone(pushed_by, from_cell, direction)
+	return try_kick_token(pushed_by, from_cell, direction)
 
 
 func try_kick_token(kicked_by: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:
@@ -284,27 +282,33 @@ func find_kickable_token_ahead(actor: Node2D, world_pos: Vector2, direction: Vec
 	return best_token
 
 
-func try_push_stone(pushed_by: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:
-	if _board == null or _board.grid == null or pushed_by == null:
-		return false
-	if not DIRECTIONS.has(direction):
-		return false
+func try_push_stone(_pushed_by: Node2D, _from_cell: Vector2i, _direction: Vector2i) -> bool:
+	# 可推动石块玩法已按用户需求移除，仅保留踢弹滑行与地图特色建筑交互。
+	return false
 
-	var adjacent_cell: Vector2i = from_cell + direction
-	var target_cell: Vector2i = adjacent_cell + direction
-	if _board.grid.get_cell(adjacent_cell) != Grid.CellType.STONE_BLOCK:
-		return false
-	if not _can_push_into(target_cell):
-		return false
-	if not _board.grid.get_gimmick(target_cell).is_empty():
-		return false
-	if _pickups != null and _pickups.has_pickup(target_cell):
-		return false
-	_board.grid.set_cell(adjacent_cell, Grid.CellType.FLOOR)
-	_board.grid.set_cell(target_cell, Grid.CellType.STONE_BLOCK)
-	_board.sync_grid()
-	Audio.play_sfx(&"push")
-	return true
+
+func blow_nearby_tokens(caster: Node2D, center_cell: Vector2i, direction: Vector2i, radius_cells: int = 5) -> int:
+	if _board == null or _board.grid == null or not DIRECTIONS.has(direction):
+		return 0
+	var blown: int = 0
+	for token: Token in _tokens.duplicate():
+		if not is_instance_valid(token) or token.exploded or token.is_sliding():
+			continue
+		var diff: Vector2i = token.cell - center_cell
+		var dist: int = absi(diff.x) + absi(diff.y)
+		if dist > radius_cells:
+			continue
+		if _can_slide_into(token.cell + direction, token):
+			if caster != null:
+				token.placed_by = caster
+			token.start_slide(direction)
+			blown += 1
+		else:
+			token.start_wind_drift(direction, 2)
+			blown += 1
+	if blown > 0:
+		Audio.play_sfx(&"push")
+	return blown
 
 
 func fire_laser(shooter: Node2D, from_cell: Vector2i, direction: Vector2i) -> bool:

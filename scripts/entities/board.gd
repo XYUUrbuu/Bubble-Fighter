@@ -97,6 +97,13 @@ const SHRINE_READY: Texture2D = preload("res://art/gimmicks/charge_shrine_ready.
 const SHRINE_COOLDOWN: Texture2D = preload("res://art/gimmicks/charge_shrine_cooldown.png")
 const TURRET_IDLE: Texture2D = preload("res://art/gimmicks/turret_idle.png")
 const TURRET_FIRE: Texture2D = preload("res://art/gimmicks/turret_fire.png")
+const WINDMILL_BASE: Texture2D = preload("res://art/gimmicks/windmill_base.png")
+const WINDMILL_VANES: Texture2D = preload("res://art/gimmicks/windmill_vanes.png")
+const GONG_READY: Texture2D = preload("res://art/gimmicks/fortune_gong_ready.png")
+const GONG_RING: Texture2D = preload("res://art/gimmicks/fortune_gong_ring.png")
+const GONG_COOLDOWN: Texture2D = preload("res://art/gimmicks/fortune_gong_cooldown.png")
+const FROST_READY: Texture2D = preload("res://art/gimmicks/frost_totem_ready.png")
+const FROST_COOLDOWN: Texture2D = preload("res://art/gimmicks/frost_totem_cooldown.png")
 const ANIMATION_INTERVAL: float = 0.15
 
 var map_id: StringName = &"garden_arena"
@@ -297,10 +304,13 @@ func _randomize_obstacles() -> void:
 			or gtype_i == Grid.GimmickType.PORTAL
 			or gtype_i == Grid.GimmickType.CHARGE_SHRINE
 			or gtype_i == Grid.GimmickType.BOMB_TURRET
+			or gtype_i == Grid.GimmickType.WIND_MILL
+			or gtype_i == Grid.GimmickType.FORTUNE_GONG
+			or gtype_i == Grid.GimmickType.FROST_TOTEM
 		):
 			for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				var nb: Vector2i = g_cell + dir
-				if _is_interior(nb) and grid.get_cell(nb) != Grid.CellType.HARD_WALL and grid.get_cell(nb) != Grid.CellType.STONE_BLOCK:
+				if _is_interior(nb) and grid.get_cell(nb) != Grid.CellType.HARD_WALL:
 					protected_floor[nb] = true
 
 	# 保护地图中央 3×3 地标占位格及其外圈 5×5 环绕广场步道，确保大型中央建筑与四周通道始终畅通美观。
@@ -352,39 +362,21 @@ func _randomize_obstacles() -> void:
 	if _is_interior(Vector2i(2, 2)) and not protected_floor.has(Vector2i(2, 2)):
 		protected_keep[Vector2i(2, 2)] = Grid.CellType.HARD_WALL
 
-	# 统计可推石块目标与空地候选池：石柱保持建筑对称美感，木箱与可推石块每局鲜活随机。
-	var stone_anchors: Array[Vector2i] = []
-	var candidates: Array[Vector2i] = []
+	# 统计可炸毁软景物候选池：石柱保持建筑对称美感，双样式柔和可炸毁景物每局鲜活随机。
+	var crate_pool: Array[Vector2i] = []
 	for y: int in range(1, grid.size.y - 1):
 		for x: int in range(1, grid.size.x - 1):
 			var cell := Vector2i(x, y)
-			var orig_type: int = grid.get_cell(cell)
 			if protected_keep.has(cell):
 				grid.set_cell(cell, int(protected_keep[cell]))
 				continue
 			if protected_floor.has(cell):
 				grid.set_cell(cell, Grid.CellType.FLOOR)
 				continue
-			if orig_type == Grid.CellType.STONE_BLOCK:
-				stone_anchors.append(cell)
 			grid.set_cell(cell, Grid.CellType.FLOOR)
-			candidates.append(cell)
-
-	# 1) 优先将地图专属可推石块摆放在对称锚点（确保全图连通），避免堵死通道。
-	var placed_stones: Dictionary = {}
-	for sc: Vector2i in stone_anchors:
-		grid.set_cell(sc, Grid.CellType.STONE_BLOCK)
-		if _spawns_connected():
-			placed_stones[sc] = true
-		else:
-			grid.set_cell(sc, Grid.CellType.FLOOR)
-
-	var crate_pool: Array[Vector2i] = []
-	for cell: Vector2i in candidates:
-		if not placed_stones.has(cell):
 			crate_pool.append(cell)
 
-	# 2) 在整齐通透的巷道口袋中随机布置双样式软箱（约 54% 密度，每局新鲜且易读）。
+	# 在整齐通透的巷道口袋中随机布置双样式柔和景物（约 54% 密度，每局新鲜且易读）。
 	_shuffle_cells(crate_pool)
 	var crate_target: int = roundi(float(crate_pool.size()) * maxf(Constants.RANDOM_CRATE_FILL_RATIO, 0.54))
 	for index: int in range(mini(crate_target, crate_pool.size())):
@@ -815,7 +807,77 @@ func _draw_gimmick(cell: Vector2i, rect: Rect2) -> void:
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			if not ready_t and flash <= 0.0:
 				var tprog: float = clampf(1.0 - tcd / tmax, 0.0, 1.0)
-				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * tprog, 24, Color(1.0, 0.66, 0.28, 0.86), 2.4, true)
+				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * tprog, 24, Color(0.96, 0.54, 0.68, 0.88), 2.4, true)
+		Grid.GimmickType.WIND_MILL:
+			var wst: Dictionary = grid.get_gimmick_state(cell)
+			var wcd: float = float(wst.get("cooldown", 0.0))
+			var wmax: float = maxf(float(wst.get("max_cooldown", Constants.WIND_MILL_COOLDOWN_SECONDS)), 0.1)
+			var burst: float = float(wst.get("burst_timer", 0.0))
+			var ready_w: bool = wcd <= 0.0
+			if ready_w:
+				var wp: float = 0.5 + 0.5 * sin(_visual_time * 4.4)
+				draw_circle(center, rect.size.x * 0.45, Color(0.42, 0.88, 0.78, 0.16 + 0.10 * wp))
+				draw_arc(center, rect.size.x * 0.47, _visual_time * 1.6, _visual_time * 1.6 + PI * 1.35, 22, Color(0.46, 0.86, 0.84, 0.72), 1.8, true)
+			elif burst > 0.0:
+				var bp_w: float = 1.0 - clampf(burst / Constants.WIND_MILL_SPIN_BURST_SECONDS, 0.0, 1.0)
+				draw_arc(center, rect.size.x * (0.48 + 1.35 * bp_w), 0.0, TAU, 26, Color(0.56, 0.94, 0.88, 0.78 * (1.0 - bp_w)), 2.8, true)
+			var w_tint: Color = Color.WHITE if (ready_w or burst > 0.0) else Color(0.84, 0.90, 0.90, 0.92)
+			draw_texture_rect(WINDMILL_BASE, rect.grow(1.0), false, w_tint)
+			var spin_rate: float = 13.5 if burst > 0.0 else (2.2 if ready_w else 0.45)
+			var vanes_r := Rect2(-rect.size * 0.54, rect.size * 1.08)
+			draw_set_transform(center, _visual_time * spin_rate, Vector2.ONE)
+			draw_texture_rect(WINDMILL_VANES, vanes_r, false, w_tint)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if not ready_w and burst <= 0.0:
+				var wprog: float = clampf(1.0 - wcd / wmax, 0.0, 1.0)
+				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * wprog, 24, Color(0.42, 0.86, 0.78, 0.86), 2.4, true)
+		Grid.GimmickType.FORTUNE_GONG:
+			var gst: Dictionary = grid.get_gimmick_state(cell)
+			var gcd: float = float(gst.get("cooldown", 0.0))
+			var gmax: float = maxf(float(gst.get("max_cooldown", Constants.FORTUNE_GONG_COOLDOWN_SECONDS)), 0.1)
+			var ring_t: float = float(gst.get("ring_timer", 0.0))
+			var ready_g: bool = gcd <= 0.0
+			var g_rect: Rect2 = Rect2(rect.position + Vector2(-2.0, -5.0), rect.size + Vector2(4.0, 6.0))
+			if ring_t > 0.0:
+				var rp: float = 1.0 - clampf(ring_t / Constants.FORTUNE_GONG_RING_SECONDS, 0.0, 1.0)
+				draw_arc(center, rect.size.x * (0.45 + 2.4 * rp), 0.0, TAU, 32, Color(1.0, 0.82, 0.28, 0.88 * (1.0 - rp)), 3.2, true)
+				draw_arc(center, rect.size.x * (0.30 + 1.7 * rp), 0.0, TAU, 28, Color(0.98, 0.44, 0.34, 0.75 * (1.0 - rp)), 2.4, true)
+				draw_texture_rect(GONG_RING, g_rect, false)
+			elif ready_g:
+				var gp: float = 0.5 + 0.5 * sin(_visual_time * 4.8)
+				draw_circle(center, rect.size.x * 0.45, Color(1.0, 0.76, 0.26, 0.18 + 0.10 * gp))
+				draw_arc(center, rect.size.x * 0.46, 0.0, TAU, 24, Color(0.98, 0.48, 0.32, 0.55 + 0.25 * gp), 1.8, true)
+				draw_texture_rect(GONG_READY, g_rect, false)
+			else:
+				var gprog: float = clampf(1.0 - gcd / gmax, 0.0, 1.0)
+				draw_texture_rect(GONG_COOLDOWN, g_rect, false, Color(0.92, 0.90, 0.90, 0.92))
+				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * gprog, 24, Color(1.0, 0.76, 0.28, 0.86), 2.4, true)
+		Grid.GimmickType.FROST_TOTEM:
+			var fst: Dictionary = grid.get_gimmick_state(cell)
+			var fcd: float = float(fst.get("cooldown", 0.0))
+			var fmax: float = maxf(float(fst.get("max_cooldown", Constants.FROST_TOTEM_COOLDOWN_SECONDS)), 0.1)
+			var pulse_t: float = float(fst.get("pulse_timer", 0.0))
+			var ready_f: bool = fcd <= 0.0
+			var f_rect: Rect2 = Rect2(rect.position + Vector2(-2.0, -7.0), rect.size + Vector2(4.0, 8.0))
+			if pulse_t > 0.0:
+				var fp_t: float = 1.0 - clampf(pulse_t / Constants.FROST_TOTEM_PULSE_SECONDS, 0.0, 1.0)
+				var fa: float = (1.0 - fp_t) * 0.85
+				var reach_px: float = rect.size.x * float(Constants.FROST_TOTEM_RANGE_CELLS) * clampf(fp_t * 1.6, 0.2, 1.0)
+				for dir: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					var end_p: Vector2 = center + Vector2(dir) * reach_px
+					draw_line(center, end_p, Color(0.54, 0.88, 1.0, fa * 0.55), 14.0 * (1.0 - fp_t * 0.4), true)
+					draw_line(center, end_p, Color(0.92, 0.98, 1.0, fa), 5.0, true)
+				draw_arc(center, rect.size.x * (0.45 + 1.4 * fp_t), 0.0, TAU, 26, Color(0.62, 0.92, 1.0, fa), 2.6, true)
+				draw_texture_rect(FROST_READY, f_rect, false)
+			elif ready_f:
+				var fp_idle: float = 0.5 + 0.5 * sin(_visual_time * 4.5)
+				draw_circle(center, rect.size.x * (0.44 + 0.05 * fp_idle), Color(0.56, 0.88, 1.0, 0.20 + 0.10 * fp_idle))
+				draw_arc(center, rect.size.x * 0.46, -_visual_time * 1.8, -_visual_time * 1.8 + PI * 1.4, 22, Color(0.72, 0.94, 1.0, 0.80), 2.0, true)
+				draw_texture_rect(FROST_READY, f_rect, false)
+			else:
+				var fprog: float = clampf(1.0 - fcd / fmax, 0.0, 1.0)
+				draw_texture_rect(FROST_COOLDOWN, f_rect, false, Color(0.92, 0.95, 1.0, 0.92))
+				draw_arc(center, rect.size.x * 0.45, -PI * 0.5, -PI * 0.5 + TAU * fprog, 24, Color(0.52, 0.86, 1.0, 0.88), 2.4, true)
 
 
 func _draw_cozy_floor_accent(cell: Vector2i, rect: Rect2, theme_id: StringName) -> void:

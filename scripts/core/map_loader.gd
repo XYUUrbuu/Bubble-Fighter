@@ -44,7 +44,8 @@ static func parse_map(text: String) -> Grid:
 				"C":
 					cell_type = Grid.CellType.CRATE
 				"B":
-					cell_type = Grid.CellType.STONE_BLOCK
+					# 可推动石块已按用户需求移除，历史地图中的 B 符号兼容降级为空地。
+					cell_type = Grid.CellType.FLOOR
 				"S":
 					grid.spawn_points.append(cell)
 				"P":
@@ -109,6 +110,38 @@ static func parse_map(text: String) -> Grid:
 						"max_cooldown": Constants.TURRET_COOLDOWN_SECONDS,
 						"fire_flash": 0.0,
 						"aim_dir": default_aim,
+					}
+				"W":
+					var wind_inward: Vector2i = Vector2i.LEFT if x > Constants.GRID_SIZE.x / 2 else Vector2i.RIGHT
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.WIND_MILL,
+						"direction": wind_inward,
+					}
+					grid.gimmick_states[cell] = {
+						"cooldown": 0.0,
+						"max_cooldown": Constants.WIND_MILL_COOLDOWN_SECONDS,
+						"burst_timer": 0.0,
+						"wind_dir": wind_inward,
+					}
+				"F":
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.FORTUNE_GONG,
+						"direction": Vector2i.ZERO,
+					}
+					grid.gimmick_states[cell] = {
+						"cooldown": 0.0,
+						"max_cooldown": Constants.FORTUNE_GONG_COOLDOWN_SECONDS,
+						"ring_timer": 0.0,
+					}
+				"I":
+					grid.gimmicks[cell] = {
+						"type": Grid.GimmickType.FROST_TOTEM,
+						"direction": Vector2i.ZERO,
+					}
+					grid.gimmick_states[cell] = {
+						"cooldown": 0.0,
+						"max_cooldown": Constants.FROST_TOTEM_COOLDOWN_SECONDS,
+						"pulse_timer": 0.0,
 					}
 				_:
 					push_error("Unknown map character '%s' at row %d, column %d." % [symbol, y + 1, x + 1])

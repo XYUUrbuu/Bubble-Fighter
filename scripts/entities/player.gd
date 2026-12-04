@@ -1337,9 +1337,7 @@ func _update_walk_push_and_kick(move_dir: Vector2i, delta: float) -> void:
 	if can_kick:
 		kick_target = collided_token if collided_token != null else _tokens.find_kickable_token_ahead(self, global_position, move_dir)
 
-	var adjacent_cell: Vector2i = grid_position + move_dir
-	var has_stone_block: bool = _board.grid.get_cell(adjacent_cell) == Grid.CellType.STONE_BLOCK
-	if kick_target == null and not has_stone_block:
+	if kick_target == null:
 		_push_intent_dir = Vector2i.ZERO
 		_push_intent_elapsed = 0.0
 		return
@@ -1363,11 +1361,7 @@ func _update_walk_push_and_kick(move_dir: Vector2i, delta: float) -> void:
 	if _push_intent_elapsed < Constants.TOKEN_KICK_HOLD_SECONDS or push_cooldown_remaining > 0.0:
 		return
 
-	if kick_target != null and _tokens.try_kick_token_node(self, kick_target, move_dir):
-		push_cooldown_remaining = Constants.PUSH_COOLDOWN_SECONDS
-		_push_intent_elapsed = 0.0
-		return
-	if has_stone_block and _tokens.try_push_stone(self, grid_position, move_dir):
+	if _tokens.try_kick_token_node(self, kick_target, move_dir):
 		push_cooldown_remaining = Constants.PUSH_COOLDOWN_SECONDS
 		_push_intent_elapsed = 0.0
 
@@ -1442,10 +1436,9 @@ func _compute_bnb_velocity(direction: Vector2i, speed: float) -> Vector2:
 			return (Vector2(direction) * fwd_w + perp_vec * side_w).normalized() * speed
 		return Vector2(direction) * speed
 
-	# 若前方格正是可踢炸弹或可推石块，直接顶向目标，不触发拐角侧滑绕开。
+	# 若前方格正是可踢炸弹，直接顶向目标，不触发拐角侧滑绕开。
 	var forward_is_kickable: bool = can_kick and _tokens != null and _tokens.find_kickable_token_ahead(self, global_position, direction) != null
-	var forward_is_stone: bool = _board.grid.get_cell(forward_cell) == Grid.CellType.STONE_BLOCK
-	if forward_is_kickable or forward_is_stone:
+	if forward_is_kickable:
 		return Vector2(direction) * speed
 
 	var assist_vec: Vector2 = _adjacent_lane_assist_vector(direction)
