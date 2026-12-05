@@ -42,9 +42,16 @@ ehthumbs.db
 Desktop.ini
 *~
 
-# Local secrets & logs
+# Local secrets, media & temporary files
 .env
 *.env
 *.log
+*.key
+*.pem
+*.mp4
+_tmp_*
+__pycache__/
+*.pyc
 settings.cfg
+llm_config.cfg
 .godot_test_appdata/

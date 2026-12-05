@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "art" / "characters" / "doubao"
-REF_DIR = Path(r"C:\Users\俞波\.gemini\antigravity\brain\47cdf024-e950-41fa-ba94-2072f9a47f15\.user_uploaded")
-REF_SELECT = REF_DIR / "media_1796185471947_2b15920b.webp"
-REF_VICTORY = REF_DIR / "media_1796185471947_53d4914a.webp"
-REF_WALK_3X3 = REF_DIR / "media_1796185471947_75c59bed.webp"
-REF_IDLE_3V = REF_DIR / "media_1796185471947_fe3ace07.webp"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = REPO_ROOT / "art" / "characters" / "doubao"
+REF_DIR = Path(os.environ.get("DOUBAO_REF_DIR", str(REPO_ROOT / "docs" / "reference" / "doubao")))
+REF_SELECT = REF_DIR / "doubao_select.webp"
+REF_VICTORY = REF_DIR / "doubao_victory.webp"
+REF_WALK_3X3 = REF_DIR / "doubao_walk_3x3.webp"
+REF_IDLE_3V = REF_DIR / "doubao_idle_3v.webp"
 
 PORTRAIT_SIZE = 256
 SPRITE_SIZE = 80
@@ -473,7 +475,7 @@ def main() -> None:
         im = Image.open(OUT_DIR / fn).resize((132, 132), Image.Resampling.NEAREST)
         sheet.alpha_composite(im, (sx, sy))
 
-    out_qa = Path(r"C:\Users\俞波\.gemini\antigravity\brain\47cdf024-e950-41fa-ba94-2072f9a47f15\scratch\doubao_studio_qa.png")
+    out_qa = Path(os.environ.get("DOUBAO_QA_OUT", str(REPO_ROOT / "_tmp_doubao_studio_qa.png")))
     sheet.save(out_qa)
     print(f"Done! Saved {len(list(OUT_DIR.glob('*.png')))} studio PNGs and QA sheet {out_qa}")
 

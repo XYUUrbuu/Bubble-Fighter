@@ -1474,7 +1474,7 @@ func _refresh_player_state(delta: float = 0.0) -> void:
 			right_footer.text = "★ " + " · ".join(badges)
 			right_footer.add_theme_color_override("font_color", Color(0.76, 0.28, 0.48, 1.0))
 		else:
-			right_footer.text = "盲盒 / 遥控 / 摊位特惠 / 激光·寒冰·炎爆"
+			right_footer.text = "盲盒·遥控·摊位·激光/寒冰/炎爆"
 			right_footer.add_theme_color_override("font_color", Color(0.42, 0.5, 0.41, 1.0))
 	if _ult_bar != null and _ult_bar_fill != null and _ult_status_label != null:
 		var ratio: float = clampf(_player.get_ultimate_ratio(), 0.0, 1.0)
