@@ -8,6 +8,16 @@
 
 ---
 
+## 🎮 直接下载开玩（Windows 免安装单文件版，无需 Godot）
+
+> **普通玩家无需安装 Godot 或任何运行库，下载后双击即可直接游玩！**
+
+1. 前往右侧 **[Releases 发行版页面](https://github.com/XYUUrbuu/Bubble-Fighter/releases/latest)** 下载最新的 **`TokenGarden-Windows-v1.0.0.zip`**（约 `74 MB`，解压后为单个独立绿色文件 `TokenGarden.exe`）。
+2. 直接双击 **`TokenGarden.exe`** 即可进入游戏（支持 `F11` 全屏、1P/2P 同屏与本机配置真实大模型 API）。
+3. *首次运行提示*：因开源个人作品未购买商业代码签名，Windows Defender SmartScreen 首次打开时可能提示“已保护你的电脑”，点击 **「更多信息」→「仍要运行」** 即可正常游玩。
+
+---
+
 ## 游戏画面一览
 
 | 五大对战模式与 1P / 2P 同屏切换 | 地图选择页（左栏 6 图简介 + 右栏高清地图全景与自定义 AI） |
@@ -127,7 +137,7 @@
 
 1. 使用 **Godot 4.7.2** 打开项目根目录 [project.godot](project.godot)，按 `F5` 运行主场景 [title_screen.tscn](scenes/screens/title_screen.tscn)。
 2. 自动化回归测试场景：[tests/bnb_audit_and_feel_test.tscn](tests/bnb_audit_and_feel_test.tscn)（共 **285 项自动化断言 + 35 项全图全模式实机扫图压测全通过**，0 FAIL / 0 ERR / 0 LEAKS，全面覆盖移动手感、机关与六图独享主题专属功能建筑（花园暖阳弹跳蘑菇台 / 蔷薇花瓣炮台 / 阶梯青瓷清风风车亭 / 星叶灵光充能塔 / 新春福运金锣鼓楼 / 圣诞寒霜雪晶冰塔）及全图零可推石块验证、缩圈落石全场景防 AI 嵌墙自愈与高频缩圈压测、道具武器、五大模式、六位角色防冷板凳轮换阵容（含「豆包」63 帧全资产与三叉金弹阵、「千夏 · 音浪天使」63 帧精修真双腿步态与满高立绘、2 发火炮+轻盈移速天赋、天使音浪炮大招、切换角色零弹药残留及 AI 自动瞄准释放、选人 6 卡等宽布局与专属粒子特效）、选图页左列表+右全景默认首图与零位移布局、非 16 人模式机器人数量自定义与 1v1/单挑局、本地双人同屏两步式选角顺序与键位隔离、强化版 Boss 合作突袭三阶段 5 招多波弹幕与阶段突破反击、AI 真实大模型 API 跨角色 6 槽位解耦与火山方舟预设、六大地图、分主题配乐与连击变调、AI 协作与技能决策、落板求生 16 人阵营接管与悬停 3 帧立绘）。
-3. 导出 Windows 可执行包（需安装 Godot 4.7.2 Export Templates）：
+3. 自行重新导出 Windows 独立单文件可执行包（v1.0.0，需安装 Godot 4.7.2 Export Templates；已自动剔除测试/文档/冗余 WAV 与概念原图，仅输出纯净单文件 `build/windows/TokenGarden.exe`）：
    ```bash
    GODOT_BIN=/path/to/Godot_v4.7.2-stable_win64.exe tools/export_windows.sh
    ```

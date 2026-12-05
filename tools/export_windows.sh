@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible Windows x86_64 release export for Token 花园 v0.1.0.
+# Reproducible Windows x86_64 release export for Token 花园 v1.0.0.
 # Usage: GODOT_BIN=/path/to/godot tools/export_windows.sh
 set -uo pipefail
 

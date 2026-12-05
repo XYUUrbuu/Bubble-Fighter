@@ -2012,3 +2012,19 @@ Bug 检查结论、验证方式与下一步。日志只追加，不修改历史�
     - 执行 35 项全链路实机扫图（6 张地图 × 6 位角色实机战斗 + 专属建筑触发 + 高频缩圈零嵌墙压测 + 淘金/王座/16 人落板 1P&2P/Boss 合作突袭 1P&2P/双人 1v1 + 全界面零位移校验）：**35 / 35 PASS（0 ERR / 0 嵌墙）**；
     - 执行全部 6 张地图 + 千夏胜利结算窗 `1280×800` 实机 GPU 目检，定位并修复左侧 HUD `你的属性` 底部道具提示文案贴边溢出问题（`scripts/entities/match_hud.gd` 精炼为 `盲盒·遥控·摊位·激光/寒冰/炎爆`）；
     - 更新 `README.md` 最终发版内容与全量验收状态，最终回归测试 **285 / 285 PASS（0 FAIL，0 ERR，0 LEAKS）**。
+
+
+---
+[2026-12-05 09:26 +0800] v1.0.0 Windows 单文件绿色免安装应用程序导出、独立启动验收与 README 下载引导
+
+- 改动目标：
+  响应用户要求将最终版打包为双击即可游玩的独立 Windows `.exe` 应用程序，无需玩家安装 Godot，并更新 README 下载引导。
+
+- 完成项：
+  - `project.godot` & `export_presets.cfg` & `tools/export_windows.sh`：
+    - 版本号升级至 `1.0.0`；关闭冗余控制台包装器（`debug/export_console_wrapper=0`），补充产品/文件描述与 `1.0.0.0` 版本元数据；
+    - 配置 `exclude_filter="tests/*,docs/*,tools/*,image/*,assets/audio/*.wav,*.docx,*.md,*.py,*.sh"`，剔除测试脚本、概念原图与重复 WAV 源文件，单文件 `TokenGarden.exe` 瘦身至 **142.71 MB**（压缩包 `TokenGarden-Windows-v1.0.0.zip` 仅 **74.33 MB**）；
+  - 导出与独立沙盒双击验收：
+    - 校验嵌入 PCK 完整包含全部 6 张地图、6 位角色（含豆包与精修千夏）、6 座专属建筑、2 位 Boss、全部 OGG 分主题配乐、字体与交互背景着色器，且 0 冗余文件；
+    - 将 `TokenGarden.exe` 复制到项目目录之外的独立临时沙盒（隔离空 `APPDATA`，脱离 Godot 与源码目录）真实 GPU 启动并优雅退出：`CLEAN_STANDALONE_EXIT=0`、`STDERR_LINES=0`、`ERR_HITS=0`、`FINAL_LEFTOVER_PROCS=0`；
+  - `README.md`：在顶部醒目位置新增「🎮 直接下载开玩（Windows 免安装单文件版）」指引与 GitHub Releases 链接及 SmartScreen 提示。
